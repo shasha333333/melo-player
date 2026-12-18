@@ -512,8 +512,20 @@ export class MeloPlayerSession {
   }
 
   async play(): Promise<void> {
+    await this.startPlayback(false)
+  }
+
+  async replay(): Promise<void> {
+    await this.startPlayback(true)
+  }
+
+  private async startPlayback(restartFromStart: boolean): Promise<void> {
     const song = this.state.song
-    if (this.state.screen !== 'poster' || song === null || song.playback.status === 'playing') {
+    if (
+      this.state.screen !== 'poster' ||
+      song === null ||
+      (!restartFromStart && song.playback.status === 'playing')
+    ) {
       return
     }
 
@@ -521,9 +533,7 @@ export class MeloPlayerSession {
     const epoch = ++this.playbackEpoch
     let durationSeconds = song.playback.durationSeconds
 
-    if (song.playback.status === 'ended') {
-      this.ports.audioEngine.restart()
-    } else if (song.playback.status === 'error') {
+    if (song.playback.status === 'error') {
       if (this.sourceFile === null) {
         return
       }
@@ -553,6 +563,8 @@ export class MeloPlayerSession {
         )
         return
       }
+    } else if (restartFromStart || song.playback.status === 'ended') {
+      this.ports.audioEngine.restart()
     }
 
     try {
@@ -579,7 +591,7 @@ export class MeloPlayerSession {
     const positionSeconds = clampPosition(this.ports.audioEngine.getCurrentTime(), durationSeconds)
     this.setState({
       ...this.state,
-      energy: song.playback.status === 'paused' ? this.state.energy : 0,
+      energy: !restartFromStart && song.playback.status === 'paused' ? this.state.energy : 0,
       errorMessage: null,
       song: {
         ...currentSong,

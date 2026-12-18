@@ -28,6 +28,7 @@ interface PosterStageViewProps {
   readonly errorMessage: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
+  readonly onReplay: () => void
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
@@ -39,6 +40,9 @@ interface PosterStageViewProps {
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
 }
+
+const TYPING_SHORTCUT_IGNORE_SELECTOR =
+  'input, select, textarea, [contenteditable], [role="textbox"], [role="combobox"], [role="searchbox"]'
 
 function playbackActionLabel(status: PlaybackStatus): string {
   switch (status) {
@@ -167,6 +171,7 @@ export function PosterStageView({
   errorMessage,
   onPlay,
   onPause,
+  onReplay,
   onSelectTheme,
   onSetTrackInfoField,
   onSetMotionEnabled,
@@ -224,6 +229,48 @@ export function PosterStageView({
       window.removeEventListener('keydown', handleKeyDown)
     }
   }, [isPureMode])
+
+  useEffect(() => {
+    const handlePlaybackKeyDown = (event: KeyboardEvent) => {
+      const isSpace = event.code === 'Space'
+      const isReplay = event.key.toLowerCase() === 'r'
+      if (
+        (!isSpace && !isReplay) ||
+        event.repeat ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (isSpace && event.shiftKey)
+      ) {
+        return
+      }
+
+      const target = event.target
+      if (
+        isReplay &&
+        target instanceof Element &&
+        target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null
+      ) {
+        return
+      }
+
+      event.preventDefault()
+      if (isReplay) {
+        onReplay()
+      } else if (playback.status === 'playing') {
+        onPause()
+      } else {
+        onPlay()
+      }
+    }
+
+    window.addEventListener('keydown', handlePlaybackKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handlePlaybackKeyDown)
+    }
+  }, [onPause, onPlay, onReplay, playback.status])
 
   return (
     <div className="poster-experience" style={themeStyle}>

@@ -500,6 +500,39 @@ describe('MeloPlayerSession', () => {
     })
   })
 
+  it('restarts from zero when replay is requested before playback has ended', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+
+    await session.replay()
+    expect(audio.audioEngine.restart).toHaveBeenCalledTimes(1)
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'playing',
+      positionSeconds: 0,
+    })
+
+    audio.setCurrentTime(2)
+    session.samplePlaybackClock()
+    await session.replay()
+    expect(audio.audioEngine.restart).toHaveBeenCalledTimes(2)
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(2)
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'playing',
+      positionSeconds: 0,
+    })
+
+    audio.setCurrentTime(1.5)
+    session.pause()
+    await session.replay()
+    expect(audio.audioEngine.restart).toHaveBeenCalledTimes(3)
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(3)
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'playing',
+      positionSeconds: 0,
+    })
+  })
+
   it('clamps sampled elapsed time to the total duration', async () => {
     const audio = createFakeAudioEngine()
     const session = createSession({ audioEngine: audio.audioEngine })
