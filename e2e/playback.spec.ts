@@ -64,3 +64,50 @@ test('pauses at the current audio position, freezes elapsed time, and resumes fr
   await expect(page.getByRole('button', { name: '重播' })).toBeVisible({ timeout: 5000 })
   await expect(timecode).toHaveText('00:03 / 00:03')
 })
+
+test('toggles playback with Space even while a form control owns focus', async ({ page }) => {
+  await openSong(page, 'long-tone.mp3')
+  await page.getByRole('button', { name: '设置' }).click()
+  const panel = page.getByRole('complementary', { name: '设置面板' })
+  const titleInput = panel.getByRole('textbox', { name: '标题', exact: true })
+
+  await titleInput.fill('Edited Title')
+  await titleInput.press('Space')
+  await expect(titleInput).toBeFocused()
+  await expect(titleInput).toHaveValue('Edited Title')
+  await expect(page.getByRole('heading', { level: 1, name: 'Edited Title' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+
+  await titleInput.press('Space')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+  await titleInput.press('Space')
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+})
+
+test('replays from the start with r before and after playback has ended', async ({ page }) => {
+  await openSong(page, 'long-tone.mp3')
+  const timecode = page.getByText(/^\d{2}:\d{2} \/ \d{2}:\d{2}$/)
+
+  await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
+  await page.keyboard.press('r')
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+  await expect(timecode).toHaveText('00:00 / 00:03')
+
+  await expect(timecode).toHaveText('00:01 / 00:03', { timeout: 2500 })
+  await page.keyboard.press('r')
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+  await expect(timecode).toHaveText('00:00 / 00:03')
+
+  await expect(timecode).toHaveText('00:01 / 00:03', { timeout: 2500 })
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+  await page.keyboard.press('r')
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+  await expect(timecode).toHaveText('00:00 / 00:03')
+
+  await expect(page.getByRole('button', { name: '重播' })).toBeVisible({ timeout: 5000 })
+  await expect(timecode).toHaveText('00:03 / 00:03')
+  await page.keyboard.press('r')
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+  await expect(timecode).toHaveText('00:00 / 00:03')
+})

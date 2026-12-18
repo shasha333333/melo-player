@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 import './App.css'
 import { ReducedMotionMediaQuery } from './environment/ReducedMotionMediaQuery'
@@ -22,6 +22,15 @@ export function App() {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
   const playbackStatus =
     snapshot.screen === 'poster' && snapshot.song !== null ? snapshot.song.playback.status : null
+  const handlePlay = useCallback(() => {
+    void session.play()
+  }, [])
+  const handlePause = useCallback(() => {
+    session.pause()
+  }, [])
+  const handleReplay = useCallback(() => {
+    void session.replay()
+  }, [])
 
   useEffect(() => {
     if (playbackStatus !== 'playing') {
@@ -52,12 +61,9 @@ export function App() {
         lyrics={snapshot.lyrics}
         lyricsError={snapshot.lyricsError}
         errorMessage={snapshot.errorMessage}
-        onPlay={() => {
-          void session.play()
-        }}
-        onPause={() => {
-          session.pause()
-        }}
+        onPlay={handlePlay}
+        onPause={handlePause}
+        onReplay={handleReplay}
         onSelectTheme={(strategy) => {
           session.setThemeStrategy(strategy)
         }}

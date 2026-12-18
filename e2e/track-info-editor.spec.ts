@@ -58,7 +58,7 @@ test('edits every song text field from the drawer and shows cleared or fallback 
   await expect(title).toHaveText('Manually Edited Dawn')
 
   await titleInput.fill('')
-  await titleInput.pressSequentially('Typed With Spaces')
+  await titleInput.fill('Typed With Spaces')
   await expect(title).toHaveText('Typed With Spaces')
   await expect(titleInput).toHaveValue('Typed With Spaces')
 
