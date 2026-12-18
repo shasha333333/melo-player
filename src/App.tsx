@@ -61,6 +61,9 @@ export function App() {
         onSelectTheme={(strategy) => {
           session.setThemeStrategy(strategy)
         }}
+        onSetTrackInfoField={(field, value) => {
+          session.setTrackInfoField(field, value)
+        }}
         onSetMotionEnabled={(layer, enabled) => {
           session.setMotionLayerEnabled(layer, enabled)
         }}

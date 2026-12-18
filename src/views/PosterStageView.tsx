@@ -6,7 +6,7 @@ import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
 import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
-import type { LoadedSong, PlaybackStatus } from '../session/MeloPlayerSession'
+import type { LoadedSong, PlaybackStatus, TrackInfoField } from '../session/MeloPlayerSession'
 import type { CoverArtwork } from '../session/ports'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
@@ -29,6 +29,7 @@ interface PosterStageViewProps {
   readonly onPlay: () => void
   readonly onPause: () => void
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
+  readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
   readonly onSetWindowShadowOpacity: (opacity: number) => void
   readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
@@ -167,6 +168,7 @@ export function PosterStageView({
   onPlay,
   onPause,
   onSelectTheme,
+  onSetTrackInfoField,
   onSetMotionEnabled,
   onSetWindowShadowOpacity,
   onSetCoverShadowBreathAmplitude,
@@ -325,6 +327,7 @@ export function PosterStageView({
 
       {!isPureMode && (
         <SettingsDrawer
+          trackInfo={song.trackInfo}
           themeStrategy={theme.strategy}
           motion={motion}
           layout={layout}
@@ -336,6 +339,7 @@ export function PosterStageView({
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
           onSelectTheme={onSelectTheme}
+          onSetTrackInfoField={onSetTrackInfoField}
           onSetMotionEnabled={onSetMotionEnabled}
           onSetWindowShadowOpacity={onSetWindowShadowOpacity}
           onSetCoverShadowBreathAmplitude={onSetCoverShadowBreathAmplitude}
