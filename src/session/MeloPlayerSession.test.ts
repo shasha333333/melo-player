@@ -1414,9 +1414,9 @@ describe('MeloPlayerSession embedded lyrics and clock-driven lines', () => {
 
   function createLyricsSession(
     lyrics: EmbeddedLyrics | undefined,
-    options: { durationSeconds?: number; reducedMotion?: boolean } = {},
+    options: { reducedMotion?: boolean } = {},
   ) {
-    const audio = createFakeAudioEngine({ durationSeconds: options.durationSeconds ?? 10 })
+    const audio = createFakeAudioEngine({ durationSeconds: 10 })
     const session = new MeloPlayerSession({
       mediaInspector: createInspectorReturning(
         Promise.resolve(createInspectedAudio({}, undefined, lyrics)),
@@ -1599,6 +1599,27 @@ describe('MeloPlayerSession embedded lyrics and clock-driven lines', () => {
       activeIndex: 1,
       activeText: 'Two',
       previousText: 'One',
+    })
+  })
+
+  it('activates millisecond timestamp lines exactly at their boundary', async () => {
+    const { session, audio } = createLyricsSession({
+      rawText: '[00:01.005]Precise boundary',
+      synchronized: true,
+    })
+    await session.selectAudioFile(createAudioFile('millisecond-boundary.flac'))
+    await session.play()
+
+    audio.setCurrentTime(1.005 - 0.000001)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().lyricDisplay).toEqual(EMPTY_DISPLAY)
+
+    audio.setCurrentTime(1.005)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().lyricDisplay).toEqual({
+      activeIndex: 0,
+      activeText: 'Precise boundary',
+      previousText: null,
     })
   })
 

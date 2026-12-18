@@ -47,8 +47,8 @@ ffmpeg -f lavfi -i "sine=frequency=392:sample_rate=44100:duration=1.2" \
   dark-cover-song.mp3
 
 # Embedded timed lyrics (Vorbis comment LYRICS carrying original LRC text):
-LYRICS=$'[ti:Synthetic Timed Lyrics]\n[ar:Fixture Artisan]\n[00:00.40]First synthetic line\n[00:00.90]Second synthetic line\n[00:01.90]Third synthetic line\n[00:02.90]Fourth synthetic line'
-ffmpeg -f lavfi -i "sine=frequency=330:sample_rate=44100:duration=3.5" \
+LYRICS=$'[ti:Synthetic Timed Lyrics]\n[ar:Fixture Artisan]\n[00:00.40]First synthetic line\n[00:01.80]Second synthetic line\n[00:03.20]Third synthetic line\n[00:04.60]Fourth synthetic line'
+ffmpeg -f lavfi -i "sine=frequency=330:sample_rate=44100:duration=5.5" \
   -af "volume=0.06" -c:a flac -compression_level 12 \
   -metadata title="Timed Lyrics Tone" -metadata artist="Fixture Artisan" \
   -metadata album="Synthetic Skies" -metadata date="2026" \
@@ -75,7 +75,7 @@ ffmpeg -f lavfi -i "sine=frequency=330:sample_rate=44100:duration=3.5" \
   solid PNG cover, average RGB `(30, 45, 70)` / Rec.601 luminance ≈ `0.170`.
   Drives the follow-cover dark-gallery polarity, derived background and dark
   shadow-token assertions.
-- `timed-lyrics.flac`: a 3.5 second tagged sine tone with four original timed
-  lyric lines embedded in a Vorbis `LYRICS` comment (at 0.40, 0.90, 1.90 and
-  2.90 seconds). Drives the real-browser lyric switching, pause-freeze and
+- `timed-lyrics.flac`: a 5.5 second tagged sine tone with four original timed
+  lyric lines embedded in a Vorbis `LYRICS` comment (at 0.40, 1.80, 3.20 and
+  4.60 seconds). Drives the real-browser lyric switching, pause-freeze and
   end-hold assertions.

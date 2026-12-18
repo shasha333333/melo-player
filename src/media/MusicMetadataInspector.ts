@@ -1,5 +1,6 @@
-import { parseBlob } from 'music-metadata'
+import { lyricsToLrc, parseBlob, type ILyricsTag } from 'music-metadata'
 
+import { hasLrcTimestamps } from '../lyrics/lyrics'
 import type {
   AudioTagSnapshot,
   CoverArtwork,
@@ -8,55 +9,23 @@ import type {
   MediaInspector,
 } from '../session/ports'
 
-interface LyricsEntryLike {
-  readonly text?: string
-  readonly syncText: ReadonlyArray<{ readonly text: string; readonly timestamp?: number }>
-}
-
-function formatLrcTimestamp(timestampMs: number): string {
-  const totalMs = Math.max(0, Math.round(timestampMs))
-  const minutes = Math.floor(totalMs / 60_000)
-  const seconds = Math.floor((totalMs % 60_000) / 1000)
-  const millis = totalMs % 1000
-  return `[${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}]`
-}
-
-function rebuildRawLyrics(entry: LyricsEntryLike): string | undefined {
-  const timedLines = entry.syncText.filter(
-    (line): line is { readonly text: string; readonly timestamp: number } =>
-      typeof line.timestamp === 'number' && Number.isFinite(line.timestamp) && line.timestamp >= 0,
-  )
-  if (timedLines.length === 0) {
-    return undefined
-  }
-
-  if (entry.text !== undefined) {
-    let index = 0
-    const rebuilt = entry.text.split(/\r\n?|\n/).map((line) => {
-      const timed = timedLines[index]
-      if (timed !== undefined && timed.text === line) {
-        index += 1
-        return `${formatLrcTimestamp(timed.timestamp)}${line}`
-      }
-      return line
-    })
-    if (index === timedLines.length) {
-      return rebuilt.join('\n')
+function extractEmbeddedLyrics(
+  entries: readonly ILyricsTag[] | undefined,
+  nativeRawText?: string,
+): EmbeddedLyrics | undefined {
+  if (nativeRawText !== undefined && nativeRawText.trim().length > 0) {
+    return {
+      rawText: nativeRawText,
+      synchronized: hasLrcTimestamps(nativeRawText),
     }
   }
 
-  return timedLines.map((line) => `${formatLrcTimestamp(line.timestamp)}${line.text}`).join('\n')
-}
-
-function extractEmbeddedLyrics(
-  entries: readonly LyricsEntryLike[] | undefined,
-): EmbeddedLyrics | undefined {
   if (entries === undefined || entries.length === 0) {
     return undefined
   }
 
   for (const entry of entries) {
-    const rawText = rebuildRawLyrics(entry)
+    const rawText = lyricsToLrc(entry)
     if (rawText !== undefined && rawText.trim().length > 0) {
       return { rawText, synchronized: true }
     }
@@ -66,11 +35,38 @@ function extractEmbeddedLyrics(
     if (entry.text !== undefined && entry.text.trim().length > 0) {
       return {
         rawText: entry.text,
-        synchronized: /\[\d{2}:\d{2}(?:\.\d{2,3})?\]/.test(entry.text),
+        synchronized: hasLrcTimestamps(entry.text),
       }
     }
   }
 
+  return undefined
+}
+
+function findNativeLyrics(
+  native: Readonly<
+    Record<string, ReadonlyArray<{ readonly id?: string; readonly value?: unknown }>>
+  >,
+): string | undefined {
+  for (const tags of Object.values(native)) {
+    if (!Array.isArray(tags)) {
+      continue
+    }
+    for (const tag of tags) {
+      if (typeof tag !== 'object' || tag === null) {
+        continue
+      }
+      const id = String((tag as { id?: unknown }).id ?? '').toUpperCase()
+      const value = (tag as { value?: unknown }).value
+      if (
+        (id === 'LYRICS' || id === 'UNSYNCEDLYRICS' || id === 'USLT') &&
+        typeof value === 'string' &&
+        value.trim().length > 0
+      ) {
+        return value
+      }
+    }
+  }
   return undefined
 }
 
@@ -125,7 +121,7 @@ export class MusicMetadataInspector implements MediaInspector {
             ...(picture.format.trim() === '' ? {} : { mimeType: picture.format }),
           }
 
-    const lyrics = extractEmbeddedLyrics(common.lyrics)
+    const lyrics = extractEmbeddedLyrics(common.lyrics, findNativeLyrics(metadata.native))
 
     return {
       tags,
