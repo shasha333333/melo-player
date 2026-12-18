@@ -1,19 +1,28 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { coverToBlob } from '../media/coverBlob'
+import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
+import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
 import type { LoadedSong, PlaybackStatus } from '../session/MeloPlayerSession'
 import type { CoverArtwork } from '../session/ports'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
 import { SettingsDrawer } from './SettingsDrawer'
+import { usePosterMotionRenderer } from './usePosterMotionRenderer'
 
 interface PosterStageViewProps {
   readonly song: LoadedSong
   readonly theme: ResolvedTheme
+  readonly motion: PosterMotionSettings
+  readonly motionFrame: PosterMotionFrame
   readonly errorMessage: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
+  readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
+  readonly onSetWindowShadowOpacity: (opacity: number) => void
+  readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
+  readonly onSetPaperGrainOpacity: (opacity: number) => void
 }
 
 function playbackActionLabel(status: PlaybackStatus): string {
@@ -132,16 +141,24 @@ function CoverPlaceholder() {
 export function PosterStageView({
   song,
   theme,
+  motion,
+  motionFrame,
   errorMessage,
   onPlay,
   onPause,
   onSelectTheme,
+  onSetMotionEnabled,
+  onSetWindowShadowOpacity,
+  onSetCoverShadowBreathAmplitude,
+  onSetPaperGrainOpacity,
 }: PosterStageViewProps) {
   const { poster, playback, cover, coverColorUnavailable } = song
   const identity = [poster.artist, poster.year].filter((part) => part !== undefined).join(' // ')
   const timecode = `${formatTimecode(playback.positionSeconds)} / ${formatTimecode(playback.durationSeconds)}`
   const actionLabel = playbackActionLabel(playback.status)
   const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
+  const { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef } =
+    usePosterMotionRenderer(motionFrame)
 
   return (
     <div className="poster-experience" style={themeStyle}>
@@ -152,8 +169,15 @@ export function PosterStageView({
         data-theme-strategy={theme.strategy}
         aria-label="歌词海报舞台"
       >
-        <div className="window-shadow-layer" aria-hidden="true" />
+        <div ref={windowShadowRef} className="window-shadow-layer" aria-hidden="true" />
         <div className="vignette-overlay" aria-hidden="true" />
+        <canvas
+          ref={grainCanvasRef}
+          className="grain-canvas"
+          width={PAPER_GRAIN_WIDTH}
+          height={PAPER_GRAIN_HEIGHT}
+          aria-hidden="true"
+        />
 
         <div className="poster-content">
           <header className="top-meta">
@@ -162,7 +186,11 @@ export function PosterStageView({
           </header>
 
           <section className="center-hero">
-            <div className="cover-frame" data-cover={cover === null ? 'placeholder' : 'embedded'}>
+            <div
+              ref={coverFrameRef}
+              className="cover-frame"
+              data-cover={cover === null ? 'placeholder' : 'embedded'}
+            >
               {cover === null ? (
                 <CoverPlaceholder />
               ) : (
@@ -171,6 +199,7 @@ export function PosterStageView({
               {poster.serial !== undefined && (
                 <span className="serial-number">{poster.serial}</span>
               )}
+              <div ref={coverSheenRef} className="cover-sheen" aria-hidden="true" />
               <div className="cover-bevel" aria-hidden="true" />
             </div>
 
@@ -206,9 +235,14 @@ export function PosterStageView({
 
       <SettingsDrawer
         themeStrategy={theme.strategy}
+        motion={motion}
         coverMissing={cover === null}
         coverColorUnavailable={coverColorUnavailable}
         onSelectTheme={onSelectTheme}
+        onSetMotionEnabled={onSetMotionEnabled}
+        onSetWindowShadowOpacity={onSetWindowShadowOpacity}
+        onSetCoverShadowBreathAmplitude={onSetCoverShadowBreathAmplitude}
+        onSetPaperGrainOpacity={onSetPaperGrainOpacity}
       />
     </div>
   )

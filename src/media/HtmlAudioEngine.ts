@@ -5,6 +5,9 @@ export class HtmlAudioEngine implements AudioEngine {
   private readonly listeners = new Set<(event: AudioEngineEvent) => void>()
   private objectUrl: string | null = null
   private abortPendingLoad: (() => void) | null = null
+  private audioContext: AudioContext | null = null
+  private analyser: AnalyserNode | null = null
+  private frequencyData: Uint8Array<ArrayBuffer> | null = null
 
   constructor(audio: HTMLAudioElement = new Audio()) {
     this.audio = audio
@@ -88,6 +91,7 @@ export class HtmlAudioEngine implements AudioEngine {
   }
 
   play(): Promise<void> {
+    this.ensureAnalyser()
     return this.audio.play()
   }
 
@@ -105,6 +109,26 @@ export class HtmlAudioEngine implements AudioEngine {
 
   isEnded(): boolean {
     return this.audio.ended
+  }
+
+  getEnergy(): number {
+    if (this.audio.paused || this.audio.ended) {
+      return 0
+    }
+
+    const analyser = this.analyser
+    const data = this.frequencyData
+    if (analyser === null || data === null) {
+      return 0
+    }
+
+    analyser.getByteFrequencyData(data)
+    const bins = 18
+    let sum = 0
+    for (let index = 0; index < bins && index < data.length; index += 1) {
+      sum += data[index]
+    }
+    return sum / bins / 255
   }
 
   subscribe(listener: (event: AudioEngineEvent) => void): () => void {
@@ -125,6 +149,33 @@ export class HtmlAudioEngine implements AudioEngine {
   private emit(event: AudioEngineEvent): void {
     for (const listener of this.listeners) {
       listener(event)
+    }
+  }
+
+  private ensureAnalyser(): void {
+    if (this.audioContext === null) {
+      try {
+        const context = new AudioContext()
+        const source = context.createMediaElementSource(this.audio)
+        const analyser = context.createAnalyser()
+        analyser.fftSize = 256
+        source.connect(analyser)
+        analyser.connect(context.destination)
+        this.audioContext = context
+        this.analyser = analyser
+        this.frequencyData = new Uint8Array(analyser.frequencyBinCount)
+      } catch {
+        this.audioContext = null
+        this.analyser = null
+        this.frequencyData = null
+        return
+      }
+    }
+
+    if (this.audioContext.state === 'suspended') {
+      void this.audioContext.resume().catch(() => {
+        // Some environments refuse to resume audio; playback state still reflects the media element.
+      })
     }
   }
 }

@@ -131,7 +131,7 @@ test('applies dark-gallery tokens for a dark cover and switches manual themes wi
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('0, 0, 0')
   await expect.poll(() => computedStyle(stage, 'color')).toBe('rgb(236, 231, 220)')
   await expect.poll(() => computedStyle(stage, 'background-image')).toContain('rgb(18, 20, 32)')
-  expect(await computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0, 0.62)')
+  await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0,')
 
   const panel = await openSettings(page)
   const followCover = panel.getByRole('button', { name: '跟随封面' })
@@ -149,9 +149,7 @@ test('applies dark-gallery tokens for a dark cover and switches manual themes wi
   expect(await cssVariable(stage, '--bg-edge')).toBe('#eae6dc')
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('66, 58, 46')
   await expect.poll(() => computedStyle(stage, 'background-image')).toContain('rgb(244, 242, 236)')
-  await expect
-    .poll(() => computedStyle(coverFrame, 'box-shadow'))
-    .toContain('rgba(66, 58, 46, 0.14)')
+  await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(66, 58, 46,')
 
   await darkGallery.click()
   await expect(stage).toHaveAttribute('data-theme-strategy', 'dark-gallery')
@@ -162,7 +160,7 @@ test('applies dark-gallery tokens for a dark cover and switches manual themes wi
   expect(await cssVariable(stage, '--bg-edge')).toBe('#0a0908')
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('0, 0, 0')
   await expect.poll(() => computedStyle(stage, 'background-image')).toContain('rgb(22, 21, 19)')
-  await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0, 0.62)')
+  await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0,')
 
   await followCover.click()
   await expect(stage).toHaveAttribute('data-theme-strategy', 'follow-cover')
@@ -191,7 +189,7 @@ test('forces dark-gallery manually from a light cover and returns to the light d
   expect(await cssVariable(stage, '--ink-primary')).toBe('#ece7dc')
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('0, 0, 0')
   await expect.poll(() => computedStyle(stage, 'color')).toBe('rgb(236, 231, 220)')
-  await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0, 0.62)')
+  await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0,')
   await expect(page.getByRole('img', { name: 'Mosaic Morning 的封面' })).toBeVisible()
 
   await panel.getByRole('button', { name: '跟随封面' }).click()
@@ -202,7 +200,5 @@ test('forces dark-gallery manually from a light cover and returns to the light d
   expect(await cssVariable(stage, '--bg-edge')).toBe('rgb(221, 206, 176)')
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('66, 58, 46')
   await expect.poll(() => computedStyle(stage, 'background-image')).toContain('rgb(249, 234, 202)')
-  await expect
-    .poll(() => computedStyle(coverFrame, 'box-shadow'))
-    .toContain('rgba(66, 58, 46, 0.14)')
+  await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(66, 58, 46,')
 })

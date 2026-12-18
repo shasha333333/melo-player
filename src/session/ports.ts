@@ -41,5 +41,7 @@ export interface AudioEngine {
   restart(): void
   getCurrentTime(): number
   isEnded(): boolean
+  /** Real-time audio energy in 0..1 while playing; 0 when the engine cannot supply it. */
+  getEnergy(): number
   subscribe(listener: (event: AudioEngineEvent) => void): () => void
 }

@@ -8,6 +8,15 @@ import type {
   InspectedAudio,
   MediaInspector,
 } from './ports'
+import {
+  clampMotionLevel,
+  DEFAULT_POSTER_MOTION,
+  resolveMotionFrame,
+  withMotionLayerEnabled,
+  type MotionLayerId,
+  type PosterMotionFrame,
+  type PosterMotionSettings,
+} from '../motion/posterMotion'
 import { resolveTheme, type ResolvedTheme, type ThemeStrategy } from '../theme/posterTheme'
 
 export type SessionScreen = 'start' | 'poster'
@@ -52,6 +61,9 @@ export interface MeloPlayerSessionState {
   readonly errorMessage: string | null
   readonly song: LoadedSong | null
   readonly theme: ResolvedTheme
+  readonly motion: PosterMotionSettings
+  readonly energy: number
+  readonly motionFrame: PosterMotionFrame
 }
 
 export interface MeloPlayerSessionPorts {
@@ -60,12 +72,22 @@ export interface MeloPlayerSessionPorts {
   readonly coverAnalyzer: CoverAnalyzer
 }
 
+const INITIAL_THEME = resolveTheme('follow-cover', null)
+
 const INITIAL_STATE: MeloPlayerSessionState = {
   screen: 'start',
   loadingFileName: null,
   errorMessage: null,
   song: null,
-  theme: resolveTheme('follow-cover', null),
+  theme: INITIAL_THEME,
+  motion: DEFAULT_POSTER_MOTION,
+  energy: 0,
+  motionFrame: resolveMotionFrame(DEFAULT_POSTER_MOTION, {
+    timeSeconds: 0,
+    energy: 0,
+    polarity: INITIAL_THEME.polarity,
+    shadowRgb: INITIAL_THEME.tokens['--shadow-rgb'],
+  }),
 }
 
 function cleanTag(value: string | undefined): string | undefined {
@@ -159,6 +181,8 @@ export class MeloPlayerSession {
       errorMessage: null,
       song: null,
       theme: resolveTheme(this.state.theme.strategy, null),
+      motion: this.state.motion,
+      energy: 0,
     })
     this.ports.audioEngine.unload()
 
@@ -225,6 +249,8 @@ export class MeloPlayerSession {
       loadingFileName: null,
       errorMessage: null,
       theme: resolveTheme(this.state.theme.strategy, coverAnalysis),
+      motion: this.state.motion,
+      energy: 0,
       song: {
         fileName: file.name,
         trackInfo,
@@ -240,6 +266,74 @@ export class MeloPlayerSession {
     this.setState({
       ...this.state,
       theme: resolveTheme(strategy, this.currentCoverTone),
+    })
+  }
+
+  setMotionLayerEnabled(layer: MotionLayerId, enabled: boolean): void {
+    if (this.state.motion[layer].enabled === enabled) {
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      motion: withMotionLayerEnabled(this.state.motion, layer, enabled),
+    })
+  }
+
+  setWindowShadowOpacity(opacity: number): void {
+    if (!Number.isFinite(opacity)) {
+      return
+    }
+
+    const clamped = clampMotionLevel('windowShadowOpacity', opacity)
+    if (clamped === this.state.motion.windowShadow.opacity) {
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      motion: {
+        ...this.state.motion,
+        windowShadow: { ...this.state.motion.windowShadow, opacity: clamped },
+      },
+    })
+  }
+
+  setCoverShadowBreathAmplitude(amplitude: number): void {
+    if (!Number.isFinite(amplitude)) {
+      return
+    }
+
+    const clamped = clampMotionLevel('coverShadowBreathAmplitude', amplitude)
+    if (clamped === this.state.motion.coverShadowBreath.amplitude) {
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      motion: {
+        ...this.state.motion,
+        coverShadowBreath: { ...this.state.motion.coverShadowBreath, amplitude: clamped },
+      },
+    })
+  }
+
+  setPaperGrainOpacity(opacity: number): void {
+    if (!Number.isFinite(opacity)) {
+      return
+    }
+
+    const clamped = clampMotionLevel('paperGrainOpacity', opacity)
+    if (clamped === this.state.motion.paperGrain.opacity) {
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      motion: {
+        ...this.state.motion,
+        paperGrain: { ...this.state.motion.paperGrain, opacity: clamped },
+      },
     })
   }
 
@@ -311,6 +405,7 @@ export class MeloPlayerSession {
     const positionSeconds = clampPosition(this.ports.audioEngine.getCurrentTime(), durationSeconds)
     this.setState({
       ...this.state,
+      energy: song.playback.status === 'paused' ? this.state.energy : 0,
       errorMessage: null,
       song: {
         ...currentSong,
@@ -388,12 +483,15 @@ export class MeloPlayerSession {
       this.ports.audioEngine.getCurrentTime(),
       song.playback.durationSeconds,
     )
-    if (positionSeconds === song.playback.positionSeconds) {
+    const sampledEnergy = this.ports.audioEngine.getEnergy()
+    const energy = Number.isFinite(sampledEnergy) ? Math.min(1, Math.max(0, sampledEnergy)) : 0
+    if (positionSeconds === song.playback.positionSeconds && energy === this.state.energy) {
       return
     }
 
     this.setState({
       ...this.state,
+      energy,
       song: {
         ...song,
         playback: { ...song.playback, positionSeconds },
@@ -487,11 +585,21 @@ export class MeloPlayerSession {
       errorMessage: `无法读取「${fileName}」的音频信息，请选择有效的本地音频文件后重试。`,
       song: null,
       theme: this.state.theme,
+      motion: this.state.motion,
+      energy: this.state.energy,
     })
   }
 
-  private setState(next: MeloPlayerSessionState): void {
-    this.state = next
+  private setState(next: Omit<MeloPlayerSessionState, 'motionFrame'>): void {
+    this.state = {
+      ...next,
+      motionFrame: resolveMotionFrame(next.motion, {
+        timeSeconds: next.song?.playback.positionSeconds ?? 0,
+        energy: next.energy,
+        polarity: next.theme.polarity,
+        shadowRgb: next.theme.tokens['--shadow-rgb'],
+      }),
+    }
     for (const listener of this.listeners) {
       listener()
     }
