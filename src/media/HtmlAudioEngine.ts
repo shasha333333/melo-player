@@ -4,6 +4,7 @@ export class HtmlAudioEngine implements AudioEngine {
   private readonly audio: HTMLAudioElement
   private readonly listeners = new Set<(event: AudioEngineEvent) => void>()
   private objectUrl: string | null = null
+  private abortPendingLoad: (() => void) | null = null
 
   constructor(audio: HTMLAudioElement = new Audio()) {
     this.audio = audio
@@ -18,39 +19,64 @@ export class HtmlAudioEngine implements AudioEngine {
     this.objectUrl = objectUrl
 
     try {
-      await new Promise<void>((resolve, reject) => {
+      const durationSeconds = await new Promise<number>((resolve, reject) => {
+        let settled = false
         const cleanup = () => {
           this.audio.removeEventListener('loadedmetadata', handleLoadedMetadata)
           this.audio.removeEventListener('error', handleLoadError)
+          if (this.abortPendingLoad === abort) {
+            this.abortPendingLoad = null
+          }
+        }
+        const finish = (action: () => void) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          cleanup()
+          action()
+        }
+        const abort = () => {
+          finish(() => {
+            reject(new Error(`Audio load was superseded: ${file.name}`))
+          })
         }
         const handleLoadedMetadata = () => {
-          cleanup()
-          resolve()
+          finish(() => {
+            resolve(this.audio.duration)
+          })
         }
         const handleLoadError = () => {
-          cleanup()
-          reject(new Error(`The browser could not load audio: ${file.name}`))
+          finish(() => {
+            reject(new Error(`The browser could not load audio: ${file.name}`))
+          })
         }
 
+        this.abortPendingLoad = abort
         this.audio.addEventListener('loadedmetadata', handleLoadedMetadata)
         this.audio.addEventListener('error', handleLoadError)
         this.audio.src = objectUrl
         this.audio.load()
       })
 
-      const { duration } = this.audio
-      if (!Number.isFinite(duration) || duration <= 0) {
+      if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
         throw new Error(`The browser could not determine an audio duration: ${file.name}`)
       }
 
-      return { durationSeconds: duration }
+      return { durationSeconds }
     } catch (error) {
-      this.unload()
+      if (this.objectUrl === objectUrl) {
+        this.unload()
+      }
       throw error
     }
   }
 
   unload(): void {
+    const abort = this.abortPendingLoad
+    this.abortPendingLoad = null
+    abort?.()
+
     this.audio.pause()
     this.audio.removeAttribute('src')
     this.audio.load()
@@ -77,6 +103,10 @@ export class HtmlAudioEngine implements AudioEngine {
     return this.audio.currentTime
   }
 
+  isEnded(): boolean {
+    return this.audio.ended
+  }
+
   subscribe(listener: (event: AudioEngineEvent) => void): () => void {
     this.listeners.add(listener)
     return () => {
@@ -89,7 +119,7 @@ export class HtmlAudioEngine implements AudioEngine {
   }
 
   private readonly handleError = (): void => {
-    this.emit({ type: 'error', error: this.audio.error })
+    this.emit({ type: 'error' })
   }
 
   private emit(event: AudioEngineEvent): void {

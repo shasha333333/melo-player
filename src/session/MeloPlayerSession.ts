@@ -26,15 +26,17 @@ export interface PosterCopy {
   readonly serial?: string
 }
 
+export interface PlaybackState {
+  readonly status: PlaybackStatus
+  readonly positionSeconds: number
+  readonly durationSeconds: number
+}
+
 export interface LoadedSong {
   readonly fileName: string
   readonly trackInfo: TrackInfo
   readonly poster: PosterCopy
-  readonly playback: {
-    readonly status: PlaybackStatus
-    readonly positionSeconds: number
-    readonly durationSeconds: number
-  }
+  readonly playback: PlaybackState
 }
 
 export interface MeloPlayerSessionState {
@@ -109,11 +111,16 @@ function clampPosition(seconds: number, durationSeconds: number): number {
   return Math.min(Math.max(seconds, 0), durationSeconds)
 }
 
+function isValidDuration(seconds: number): boolean {
+  return Number.isFinite(seconds) && seconds > 0
+}
+
 export class MeloPlayerSession {
   private state: MeloPlayerSessionState = INITIAL_STATE
   private readonly listeners = new Set<() => void>()
   private latestSelection = 0
-  private playbackCommand = 0
+  private playbackEpoch = 0
+  private sourceFile: File | null = null
 
   constructor(private readonly ports: MeloPlayerSessionPorts) {
     this.ports.audioEngine.subscribe((event) => {
@@ -132,7 +139,8 @@ export class MeloPlayerSession {
 
   async selectAudioFile(file: File): Promise<void> {
     const selection = ++this.latestSelection
-    ++this.playbackCommand
+    ++this.playbackEpoch
+    this.sourceFile = null
     this.setState({
       screen: 'start',
       loadingFileName: file.name,
@@ -174,12 +182,13 @@ export class MeloPlayerSession {
       return
     }
 
-    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    if (!isValidDuration(durationSeconds)) {
       this.ports.audioEngine.unload()
       this.showSelectionError(file.name)
       return
     }
 
+    this.sourceFile = file
     const trackInfo = createTrackInfo(file.name, inspected.tags)
     this.setState({
       screen: 'poster',
@@ -201,39 +210,56 @@ export class MeloPlayerSession {
     }
 
     const selection = this.latestSelection
-    const command = ++this.playbackCommand
+    const epoch = ++this.playbackEpoch
+    let durationSeconds = song.playback.durationSeconds
+
     if (song.playback.status === 'ended') {
       this.ports.audioEngine.restart()
+    } else if (song.playback.status === 'error') {
+      if (this.sourceFile === null) {
+        return
+      }
+
+      try {
+        durationSeconds = (await this.ports.audioEngine.load(this.sourceFile)).durationSeconds
+      } catch {
+        this.failPlayback(
+          epoch,
+          selection,
+          `仍无法播放「${song.fileName}」。请重新选择音频文件后重试。`,
+          durationSeconds,
+        )
+        return
+      }
+
+      if (epoch !== this.playbackEpoch || selection !== this.latestSelection) {
+        return
+      }
+
+      if (!isValidDuration(durationSeconds)) {
+        this.failPlayback(
+          epoch,
+          selection,
+          `仍无法播放「${song.fileName}」。请重新选择音频文件后重试。`,
+          durationSeconds,
+        )
+        return
+      }
     }
 
     try {
       await this.ports.audioEngine.play()
     } catch {
-      if (command !== this.playbackCommand || selection !== this.latestSelection) {
-        return
-      }
-
-      const currentSong = this.state.song
-      if (this.state.screen !== 'poster' || currentSong === null) {
-        return
-      }
-
-      const positionSeconds = clampPosition(
-        this.ports.audioEngine.getCurrentTime(),
-        currentSong.playback.durationSeconds,
+      this.failPlayback(
+        epoch,
+        selection,
+        `无法播放「${song.fileName}」。请检查音频输出设备或重新选择文件后重试。`,
+        durationSeconds,
       )
-      this.setState({
-        ...this.state,
-        errorMessage: `无法播放「${currentSong.fileName}」。请检查音频输出设备或重新选择文件后重试。`,
-        song: {
-          ...currentSong,
-          playback: { ...currentSong.playback, status: 'error', positionSeconds },
-        },
-      })
       return
     }
 
-    if (command !== this.playbackCommand || selection !== this.latestSelection) {
+    if (epoch !== this.playbackEpoch || selection !== this.latestSelection) {
       return
     }
 
@@ -242,16 +268,18 @@ export class MeloPlayerSession {
       return
     }
 
-    const positionSeconds = clampPosition(
-      this.ports.audioEngine.getCurrentTime(),
-      currentSong.playback.durationSeconds,
-    )
+    const positionSeconds = clampPosition(this.ports.audioEngine.getCurrentTime(), durationSeconds)
     this.setState({
       ...this.state,
       errorMessage: null,
       song: {
         ...currentSong,
-        playback: { ...currentSong.playback, status: 'playing', positionSeconds },
+        playback: {
+          ...currentSong.playback,
+          status: 'playing',
+          positionSeconds,
+          durationSeconds,
+        },
       },
     })
   }
@@ -262,12 +290,28 @@ export class MeloPlayerSession {
       return
     }
 
-    ++this.playbackCommand
+    ++this.playbackEpoch
     this.ports.audioEngine.pause()
     const positionSeconds = clampPosition(
       this.ports.audioEngine.getCurrentTime(),
       song.playback.durationSeconds,
     )
+
+    if (this.ports.audioEngine.isEnded()) {
+      this.setState({
+        ...this.state,
+        song: {
+          ...song,
+          playback: {
+            ...song.playback,
+            status: 'ended',
+            positionSeconds: song.playback.durationSeconds,
+          },
+        },
+      })
+      return
+    }
+
     this.setState({
       ...this.state,
       song: {
@@ -280,6 +324,23 @@ export class MeloPlayerSession {
   samplePlaybackClock(): void {
     const song = this.state.song
     if (this.state.screen !== 'poster' || song === null || song.playback.status !== 'playing') {
+      return
+    }
+
+    if (this.ports.audioEngine.isEnded()) {
+      ++this.playbackEpoch
+      this.setState({
+        ...this.state,
+        errorMessage: null,
+        song: {
+          ...song,
+          playback: {
+            ...song.playback,
+            status: 'ended',
+            positionSeconds: song.playback.durationSeconds,
+          },
+        },
+      })
       return
     }
 
@@ -302,12 +363,16 @@ export class MeloPlayerSession {
 
   private handleAudioEngineEvent(event: AudioEngineEvent): void {
     const song = this.state.song
-    if (this.state.screen !== 'poster' || song === null || song.playback.status !== 'playing') {
+    if (this.state.screen !== 'poster' || song === null) {
       return
     }
 
     if (event.type === 'ended') {
-      ++this.playbackCommand
+      if (song.playback.status !== 'playing') {
+        return
+      }
+
+      ++this.playbackEpoch
       this.setState({
         ...this.state,
         errorMessage: null,
@@ -323,7 +388,11 @@ export class MeloPlayerSession {
       return
     }
 
-    ++this.playbackCommand
+    if (song.playback.status === 'ended' || song.playback.status === 'error') {
+      return
+    }
+
+    ++this.playbackEpoch
     this.ports.audioEngine.pause()
     const positionSeconds = clampPosition(
       this.ports.audioEngine.getCurrentTime(),
@@ -335,6 +404,38 @@ export class MeloPlayerSession {
       song: {
         ...song,
         playback: { ...song.playback, status: 'error', positionSeconds },
+      },
+    })
+  }
+
+  private failPlayback(
+    epoch: number,
+    selection: number,
+    message: string,
+    durationSeconds?: number,
+  ): void {
+    if (epoch !== this.playbackEpoch || selection !== this.latestSelection) {
+      return
+    }
+
+    const song = this.state.song
+    if (this.state.screen !== 'poster' || song === null) {
+      return
+    }
+
+    const duration = durationSeconds ?? song.playback.durationSeconds
+    const positionSeconds = clampPosition(this.ports.audioEngine.getCurrentTime(), duration)
+    this.setState({
+      ...this.state,
+      errorMessage: message,
+      song: {
+        ...song,
+        playback: {
+          ...song.playback,
+          status: 'error',
+          positionSeconds,
+          durationSeconds: duration,
+        },
       },
     })
   }
