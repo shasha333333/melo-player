@@ -2,7 +2,15 @@
 
 Melo Player 是一个**本地优先的歌词海报播放器**：选择一首本地歌曲，自动解析内嵌的标签、封面与带时间轴歌词，进入以 16:9 海报舞台为主的播放/展示视图。歌曲与预设只留在本机，不联网查询素材，也不需要账号或后端。
 
-> 当前进度：**01 工程骨架与可运行空壳**。应用目前只提供可启动的 Melo Player 外壳与最小无界面会话；选歌、播放、歌词、主题、预设等行为由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
+> 当前进度：**02 选本地歌曲 → 自动解析 → 暂停的海报舞台**。应用可以从启动页选择一个本地音频文件，在本机解析内嵌标签并进入默认暂停的海报舞台展示歌曲文字；播放、歌词、主题、预设等行为仍由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
+
+## 当前能力
+
+- 启动页主操作「选择本地歌曲」打开单文件音频选择器；取消不产生错误或状态变化。
+- 选择文件后显示解析中状态；由浏览器端 `music-metadata` 在本机读取音频内嵌的标题、艺术家、专辑、年份（MP3 / FLAC 优先，其他常见格式尽力解析）。
+- 解析成功进入默认暂停的海报舞台，只读展示标题、副标题与已存在的身份信息：标题缺失回退到去扩展名的文件名；副标题为空且存在专辑时显示专辑名，否则隐藏；艺术家或年份缺失时干净省略；编号默认不生成也不显示。
+- 音频无效、损坏或无法识别时留在启动页，显示中文可见错误并可重新选择；错误不会进入不完整舞台。
+- 目前尚无播放控制、封面展示、歌词、主题、动效、预设或设置抽屉；这些是后续 ticket 的范围。
 
 ## 环境要求
 
@@ -52,10 +60,11 @@ Playwright 通过 `playwright.config.ts` 的 `webServer` 自动运行生产构�
 
 项目遵循 [ADR-0001](docs/adr/0001-local-first-browser-architecture.md)：纯浏览器单页应用，无后端、无运行时 CDN、无在线素材查询；并遵循 [ADR-0002](docs/adr/0002-realtime-poster-not-video-renderer.md)：只做实时歌词海报，当前不做离线视频导出。
 
-- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前只实现启动状态；后续浏览器能力（媒体检查、音频、封面分析、本地存储）将通过端口注入，测试使用确定性假端口。
-- `src/App.tsx`、`src/main.tsx`、`src/App.css`、`src/index.css`：很薄的 React 视图层，只读取会话快照并渲染；当前是 Melo Player 品牌空壳。
+- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前负责选歌后的加载/错误/海报状态、标签到 `TrackInfo` 与 `PosterCopy` 的映射与回退，以及最近选择优先的竞态处理。依赖通过 `MeloPlayerSessionPorts` 注入；本票只使用 `MediaInspector` 媒体检查端口，测试使用确定性假端口。后续音频引擎、封面分析与本地存储也会以端口注入。
+- `src/media/`：浏览器媒体适配器 `MusicMetadataInspector`，实现 `MediaInspector`；用 `music-metadata` 从用户选中的 `File` 在本机解析标签，不决定展示规则，也不联网。
+- `src/App.tsx`、`src/main.tsx`、`src/views/`、`src/App.css`、`src/index.css`：很薄的组合根与 React 视图层。`App` 创建真实适配器与会话并用 `useSyncExternalStore` 订阅快照；`StartView` 负责选歌入口/加载/错误提示，`PosterStageView` 只读呈现海报文案。
 - `src/**/*.test.ts`：Vitest 测试与源码同置，只通过公共契约（优先是 `MeloPlayerSession`）观察行为。
-- `e2e/`：Playwright 测试，只通过真实浏览器中可见的界面、可访问角色与真实文件/存储验证用户旅程，不读取 React 内部状态。
+- `e2e/`：Playwright 测试，只通过真实浏览器中可见的界面、可访问角色与真实文件/存储验证用户旅程，不读取 React 内部状态。`e2e/fixtures/` 是原创合成音频夹具（带标签的短正弦波、无标签短音频、伪装成音频的文本）与生成说明，不含第三方歌曲或版权素材。
 - `.scratch/melo-player-alpha/`：本地 issue tracker 中的 spec 与 tickets；`docs/`、`GLOSSARY.md`、`the_beatles_white_album.html` 是决策文档与原始原型参考，运行时不得依赖原型文件。
 
 ## 运行时约束

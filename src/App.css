@@ -1,15 +1,10 @@
-.app-shell {
+.app-shell,
+.poster-stage {
   position: relative;
   isolation: isolate;
   width: min(100vw, 177.7778vh);
   aspect-ratio: 16 / 9;
   max-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(0.75rem, 1.6vw, 1.75rem);
-  padding: 4.4% 6%;
   overflow: hidden;
   text-align: center;
   color: #2a2825;
@@ -17,7 +12,8 @@
   box-shadow: 0 30px 90px rgb(0 0 0 / 55%);
 }
 
-.app-shell::before {
+.app-shell::before,
+.poster-stage::before {
   position: absolute;
   inset: 2.4%;
   z-index: -1;
@@ -25,6 +21,15 @@
   border-radius: 2px;
   content: '';
   pointer-events: none;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.75rem, 1.6vw, 1.75rem);
+  padding: 4.4% 6%;
 }
 
 .app-shell__eyebrow {
@@ -64,4 +69,207 @@
   font-weight: 400;
   letter-spacing: 0.28em;
   line-height: 1.6;
+}
+
+.start-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.55rem, 1.05vw, 0.9rem);
+  max-width: min(92%, 34rem);
+  margin-top: clamp(0.2rem, 0.9vw, 0.8rem);
+}
+
+.start-actions__primary {
+  appearance: none;
+  padding: 0.78em 2.1em;
+  border: 1px solid rgb(42 40 37 / 28%);
+  border-radius: 999px;
+  color: #f7f4ee;
+  background: #2a2825;
+  box-shadow: 0 12px 26px rgb(42 40 37 / 20%);
+  font: inherit;
+  font-size: clamp(0.9rem, 1.1vw, 1.02rem);
+  letter-spacing: 0.16em;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease;
+}
+
+.start-actions__primary:hover:not(:disabled) {
+  background: #171614;
+  transform: translateY(-1px);
+}
+
+.start-actions__primary:focus-visible {
+  outline: 2px solid #8a6d3b;
+  outline-offset: 4px;
+}
+
+.start-actions__primary:disabled {
+  cursor: progress;
+  opacity: 0.62;
+}
+
+.start-actions__status,
+.start-actions__error,
+.start-actions__hint {
+  margin: 0;
+}
+
+.start-actions__status {
+  color: #625d55;
+  font-size: clamp(0.82rem, 1vw, 0.94rem);
+  letter-spacing: 0.08em;
+}
+
+.start-actions__status::before {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.55em;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.06em;
+  content: '';
+  animation: melo-spin 900ms linear infinite;
+}
+
+.start-actions__error {
+  padding: 0.62em 1em;
+  border: 1px solid rgb(138 57 38 / 24%);
+  border-radius: 0.7rem;
+  color: #7c3222;
+  background: rgb(170 68 46 / 8%);
+  font-size: clamp(0.82rem, 1vw, 0.94rem);
+  letter-spacing: 0.02em;
+  line-height: 1.65;
+}
+
+.start-actions__hint {
+  color: #7a756d;
+  font-size: clamp(0.68rem, 0.82vw, 0.78rem);
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.poster-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4.4% 6%;
+}
+
+.poster-stage__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  text-align: center;
+}
+
+.poster-stage__meta {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: clamp(1.1rem, 1.6vw, 1.6rem);
+  text-align: left;
+}
+
+.poster-stage__identity {
+  margin: 0;
+  color: #7a756d;
+  font-size: clamp(0.68rem, 0.95vw, 0.95rem);
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.poster-stage__hero {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.65rem, 1.5vw, 1.45rem);
+  width: 100%;
+  padding: 3% 2%;
+}
+
+.poster-stage__title {
+  max-width: 100%;
+  margin: 0;
+  color: #2a2825;
+  font-family:
+    'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, 'Noto Serif SC', serif;
+  font-size: clamp(2.7rem, 7.4vw, 7rem);
+  font-weight: 400;
+  letter-spacing: 0.045em;
+  line-height: 1.04;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-shadow:
+    0 1px 0 rgb(255 255 255 / 72%),
+    0 -1px 0 rgb(42 40 37 / 8%);
+}
+
+.poster-stage__subtitle {
+  margin: 0;
+  color: #7a756d;
+  font-family:
+    'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, 'Noto Serif SC', serif;
+  font-size: clamp(1rem, 1.65vw, 1.55rem);
+  font-style: italic;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+}
+
+.poster-stage__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: clamp(1.1rem, 1.6vw, 1.6rem);
+}
+
+.poster-stage__serial {
+  margin: 0;
+  color: #7a756d;
+  font-family: 'Courier New', ui-monospace, monospace;
+  font-size: clamp(0.65rem, 0.82vw, 0.8rem);
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+}
+
+@keyframes melo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-actions__primary {
+    transition: none;
+  }
+
+  .start-actions__status::before {
+    animation: none;
+  }
 }
