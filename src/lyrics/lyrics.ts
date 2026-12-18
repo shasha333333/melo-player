@@ -27,7 +27,8 @@ export const EMPTY_LYRIC_DISPLAY: LyricDisplay = {
 }
 
 const LRC_TIMESTAMP_SOURCE = String.raw`\[(\d{1,3}):(\d{2})(?:\.(\d{2,3}))?\]`
-const LRC_METADATA_TAG_PATTERN = /\[[a-z][a-z0-9#_-]*:[^\]]*\]/gi
+const LRC_METADATA_TAG_PATTERN =
+  /\[(?:ti|ar|al|au|by|offset|re|ve|length|la|id|tool|encoding|language|lyricist|composer|bpm|key):[^\]]*\]/gi
 const LINE_BREAK_PATTERN = /\r\n?|\n/
 
 interface OrderedTimedLine extends TimedLyricLine {
