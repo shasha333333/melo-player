@@ -47,6 +47,9 @@ export function App() {
         ghostLineFrame={snapshot.ghostLineFrame}
         reducedMotion={snapshot.reducedMotion}
         lyricDisplay={snapshot.lyricDisplay}
+        lyrics={snapshot.lyrics}
+        lyricsVersion={snapshot.lyricsVersion}
+        lyricsError={snapshot.lyricsError}
         errorMessage={snapshot.errorMessage}
         onPlay={() => {
           void session.play()
@@ -71,6 +74,15 @@ export function App() {
         }}
         onSetLayoutVisibility={(key, visible) => {
           session.setLayoutVisibility(key, visible)
+        }}
+        onApplyLyricsText={(rawText) => {
+          session.applyLyricsText(rawText)
+        }}
+        onReplaceLyricsFile={(file) => {
+          void session.replaceLyricsFile(file)
+        }}
+        onClearLyricsError={() => {
+          session.clearLyricsError()
         }}
       />
     )

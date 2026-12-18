@@ -28,6 +28,7 @@ export const EMPTY_LYRIC_DISPLAY: LyricDisplay = {
 
 const LRC_TIMESTAMP_SOURCE = String.raw`\[(\d{1,3}):(\d{2})(?:\.(\d{2,3}))?\]`
 const LINE_BREAK_PATTERN = /\r\n?|\n/
+const LRC_METADATA_LINE_PATTERN = /^\s*(?:\[[a-z][a-z0-9#_-]*:[^\]]*\]\s*)+$/i
 
 interface OrderedTimedLine extends TimedLyricLine {
   readonly order: number
@@ -52,6 +53,36 @@ function stripTimestamps(line: string): string {
 
 export function hasLrcTimestamps(text: string): boolean {
   return new RegExp(LRC_TIMESTAMP_SOURCE).test(text)
+}
+
+export type LyricsTextProblem = 'empty' | 'no-readable-content'
+
+/**
+ * Decide whether raw text is a valid replacement for lyrics. Plain text is a
+ * valid unsynchronized document; blank input, LRC metadata alone, and
+ * timestamp tags without any words are not.
+ */
+export function getLyricsTextProblem(rawText: string): LyricsTextProblem | null {
+  if (rawText.trim().length === 0) {
+    return 'empty'
+  }
+
+  for (const line of rawText.split(LINE_BREAK_PATTERN)) {
+    if (line.trim().length === 0 || LRC_METADATA_LINE_PATTERN.test(line)) {
+      continue
+    }
+
+    if (timestampsInLine(line).length > 0) {
+      if (stripTimestamps(line).length > 0) {
+        return null
+      }
+      continue
+    }
+
+    return null
+  }
+
+  return 'no-readable-content'
 }
 
 /**

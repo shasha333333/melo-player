@@ -11,12 +11,14 @@ import type {
 } from './ports'
 import { resolveGhostLine, type GhostLineFrame } from '../motion/ghostLine'
 import {
+  getLyricsTextProblem,
   MISSING_LYRICS,
   parseLyrics,
   resolveLyricDisplay,
   type LyricDisplay,
   type LyricsState,
 } from '../lyrics/lyrics'
+import { readLyricsFile } from '../lyrics/lyricsFile'
 import {
   DEFAULT_POSTER_MOTION,
   resolveMotionFrame,
@@ -85,6 +87,9 @@ export interface MeloPlayerSessionState {
   readonly ghostLineFrame: GhostLineFrame
   readonly lyrics: LyricsState
   readonly lyricDisplay: LyricDisplay
+  readonly lyricsError: string | null
+  /** Increases whenever the committed lyric document is replaced. */
+  readonly lyricsVersion: number
 }
 
 export interface MeloPlayerSessionPorts {
@@ -112,6 +117,8 @@ const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   energy: 0,
   reducedMotion: false,
   lyrics: MISSING_LYRICS,
+  lyricsError: null,
+  lyricsVersion: 0,
 }
 
 function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessionState {
@@ -197,6 +204,7 @@ export class MeloPlayerSession {
   private readonly listeners = new Set<() => void>()
   private latestSelection = 0
   private playbackEpoch = 0
+  private lyricsEpoch = 0
   private sourceFile: File | null = null
   private currentCoverTone: CoverAnalysis | null = null
 
@@ -225,6 +233,7 @@ export class MeloPlayerSession {
   async selectAudioFile(file: File): Promise<void> {
     const selection = ++this.latestSelection
     ++this.playbackEpoch
+    ++this.lyricsEpoch
     this.sourceFile = null
     this.currentCoverTone = null
     this.setState({
@@ -238,6 +247,8 @@ export class MeloPlayerSession {
       energy: 0,
       reducedMotion: this.state.reducedMotion,
       lyrics: MISSING_LYRICS,
+      lyricsError: null,
+      lyricsVersion: this.state.lyricsVersion,
     })
     this.ports.audioEngine.unload()
 
@@ -310,6 +321,8 @@ export class MeloPlayerSession {
       energy: 0,
       reducedMotion: this.state.reducedMotion,
       lyrics,
+      lyricsError: null,
+      lyricsVersion: this.state.lyricsVersion + 1,
       song: {
         fileName: file.name,
         trackInfo,
@@ -358,6 +371,78 @@ export class MeloPlayerSession {
     }
 
     this.setState({ ...this.state, layout })
+  }
+
+  /**
+   * Replace the current lyrics with edited raw text. The previous lyrics,
+   * song and playback state stay byte-for-byte intact when the text is blank
+   * or has no readable lyric content.
+   */
+  applyLyricsText(rawText: string): void {
+    if (!this.canEditLyrics()) {
+      return
+    }
+
+    ++this.lyricsEpoch
+    const problem = getLyricsTextProblem(rawText)
+    if (problem === 'empty') {
+      this.showLyricsError('歌词文本为空，当前歌词未更改。请输入带上时间戳的歌词或纯文本歌词。')
+      return
+    }
+    if (problem === 'no-readable-content') {
+      this.showLyricsError(
+        '没有可读的歌词内容，当前歌词未更改。请保留歌词文字，或加入 [mm:ss.xx] 时间戳。',
+      )
+      return
+    }
+
+    this.commitLyrics(parseLyrics(rawText))
+  }
+
+  /**
+   * Read and atomically replace the lyrics from a user-selected text file.
+   * A superseded read never commits over newer lyrics or a newly selected song.
+   */
+  async replaceLyricsFile(file: File): Promise<void> {
+    if (!this.canEditLyrics()) {
+      return
+    }
+
+    const selection = this.latestSelection
+    const epoch = ++this.lyricsEpoch
+    const result = await readLyricsFile(file)
+    if (selection !== this.latestSelection || epoch !== this.lyricsEpoch || !this.canEditLyrics()) {
+      return
+    }
+
+    if (!result.ok) {
+      this.showLyricsError(
+        result.reason === 'unreadable'
+          ? `无法读取歌词文件「${file.name}」，当前歌词未更改。请重新选择文件。`
+          : `无法使用歌词文件「${file.name}」：文件不是有效的文本歌词，当前歌词未更改。请选择 UTF-8 或带 BOM 的 UTF-16 歌词文件。`,
+      )
+      return
+    }
+
+    const problem = getLyricsTextProblem(result.text)
+    if (problem !== null) {
+      this.showLyricsError(
+        problem === 'empty'
+          ? `歌词文件「${file.name}」是空的，当前歌词未更改。请选择包含歌词文本的文件。`
+          : `歌词文件「${file.name}」没有可读的歌词内容，当前歌词未更改。请检查文件后重试。`,
+      )
+      return
+    }
+
+    this.commitLyrics(parseLyrics(result.text))
+  }
+
+  clearLyricsError(): void {
+    if (this.state.lyricsError === null) {
+      return
+    }
+
+    this.setState({ ...this.state, lyricsError: null })
   }
 
   async play(): Promise<void> {
@@ -613,7 +698,31 @@ export class MeloPlayerSession {
       energy: this.state.energy,
       reducedMotion: this.state.reducedMotion,
       lyrics: MISSING_LYRICS,
+      lyricsError: null,
+      lyricsVersion: this.state.lyricsVersion,
     })
+  }
+
+  private canEditLyrics(): boolean {
+    return this.state.screen === 'poster' && this.state.song !== null
+  }
+
+  private commitLyrics(lyrics: LyricsState): void {
+    if (lyrics.kind === 'missing') {
+      this.showLyricsError('没有可读的歌词内容，当前歌词未更改。请检查歌词文本后重试。')
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      lyrics,
+      lyricsError: null,
+      lyricsVersion: this.state.lyricsVersion + 1,
+    })
+  }
+
+  private showLyricsError(message: string): void {
+    this.setState({ ...this.state, lyricsError: message })
   }
 
   private setMotionLevel(key: MotionSliderKey, value: number): void {

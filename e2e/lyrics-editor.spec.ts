@@ -1,0 +1,163 @@
+import { fileURLToPath } from 'node:url'
+
+import { expect, test, type Page } from '@playwright/test'
+
+const fixture = (name: string): string =>
+  fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+
+async function openSong(page: Page, fileName: string): Promise<void> {
+  await page.goto('/')
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '选择本地歌曲' }).click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles(fixture(fileName))
+  await expect(page.getByRole('main', { name: '歌词海报舞台' })).toBeVisible()
+}
+
+async function openSettings(page: Page) {
+  const toggle = page.getByRole('button', { name: '设置' })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const panel = page.getByRole('complementary', { name: '设置面板' })
+  await expect(panel).toBeVisible()
+  return panel
+}
+
+async function chooseLyricsFile(
+  page: Page,
+  panel: ReturnType<Page['getByRole']>,
+  file: { readonly name: string; readonly contents: string },
+): Promise<void> {
+  const chooserPromise = page.waitForEvent('filechooser')
+  await panel.getByRole('button', { name: '上传歌词文件' }).click()
+  const chooser = await chooserPromise
+  await chooser.setFiles({
+    name: file.name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from(file.contents, 'utf8'),
+  })
+}
+
+test('labels missing lyrics as non-blocking and fills them from the editor at the current position', async ({
+  page,
+}) => {
+  await openSong(page, 'synthetic-dawn.mp3')
+  const active = page.locator('.lyric-active')
+  const previous = page.locator('.lyric-prev')
+  await expect(active).toHaveText('')
+  await expect(previous).toHaveText('')
+
+  const panel = await openSettings(page)
+  const status = panel.getByRole('status')
+  const editor = panel.getByRole('textbox', { name: '歌词原文' })
+  await expect(status).toContainText('歌词缺失')
+  await expect(editor).toHaveValue('')
+  await expect(page.getByRole('button', { name: '播放' })).toBeEnabled()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  const suppliedText = '[00:00.00]补充的第一行\n[00:00.60]补充的第二行'
+  await editor.fill(suppliedText)
+  await panel.getByRole('button', { name: '重新解析并应用' }).click()
+
+  await expect(status).toContainText('已同步')
+  await expect(status).not.toContainText('歌词缺失')
+  await expect(editor).toHaveValue(suppliedText)
+  await expect(active).toHaveText('补充的第一行')
+  await expect(previous).toHaveText('')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  await page.getByRole('button', { name: '播放' }).click()
+  await expect(active).toHaveText('补充的第二行', { timeout: 3000 })
+  await expect(previous).toHaveText('补充的第一行')
+})
+
+test('reparses edited and uploaded lyrics at the paused position, transitions through unsynced, and preserves old lyrics on bad files', async ({
+  page,
+}) => {
+  await openSong(page, 'timed-lyrics.flac')
+  const active = page.locator('.lyric-active')
+  const previous = page.locator('.lyric-prev')
+
+  await page.getByRole('button', { name: '播放' }).click()
+  await expect(active).toHaveText('Second synthetic line', { timeout: 3000 })
+  await page.getByRole('button', { name: '暂停' }).click()
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+  await expect(active).toHaveText('Second synthetic line')
+  await expect(previous).toHaveText('First synthetic line')
+
+  const panel = await openSettings(page)
+  const status = panel.getByRole('status')
+  const editor = panel.getByRole('textbox', { name: '歌词原文' })
+  await expect(status).toContainText('已同步')
+  await expect(editor).toHaveValue(/\[00:01\.80\]Second synthetic line/)
+
+  const editedText = [
+    '[00:00.20]Edited first',
+    '[00:01.00]Edited current line',
+    '[00:05.40]Edited future line',
+  ].join('\n')
+  await editor.fill(editedText)
+  await expect(active).toHaveText('Second synthetic line')
+  await expect(status).toContainText('已同步：共 4 行歌词')
+  await panel.getByRole('button', { name: '重新解析并应用' }).click()
+
+  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(editor).toHaveValue(editedText)
+  await expect(active).toHaveText('Edited current line')
+  await expect(previous).toHaveText('Edited first')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+
+  const plainText = 'Plain edited line\nNo timestamps here'
+  await editor.fill(plainText)
+  await panel.getByRole('button', { name: '重新解析并应用' }).click()
+
+  await expect(status).toContainText('未同步')
+  await expect(editor).toHaveValue(plainText)
+  await expect(active).toHaveText('')
+  await expect(previous).toHaveText('')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+
+  const restoredText = [
+    '[00:00.00]Restored opener',
+    '[00:01.00]Restored current line',
+    '[00:05.40]Restored future line',
+  ].join('\n')
+  await editor.fill(restoredText)
+  await panel.getByRole('button', { name: '重新解析并应用' }).click()
+
+  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(editor).toHaveValue(restoredText)
+  await expect(active).toHaveText('Restored current line')
+  await expect(previous).toHaveText('Restored opener')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+
+  const uploadedText = [
+    '[00:00.00]Uploaded opener',
+    '[00:01.00]Uploaded current line',
+    '[00:05.40]Uploaded future line',
+  ].join('\n')
+  await chooseLyricsFile(page, panel, { name: 'replacement.lrc', contents: uploadedText })
+
+  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(editor).toHaveValue(uploadedText)
+  await expect(active).toHaveText('Uploaded current line')
+  await expect(previous).toHaveText('Uploaded opener')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+
+  await chooseLyricsFile(page, panel, { name: 'empty-lyrics.lrc', contents: '' })
+  const error = panel.getByRole('alert')
+  await expect(error).toBeVisible()
+  await expect(error).toContainText('empty-lyrics.lrc')
+  await expect(error).toContainText('空')
+  await expect(editor).toHaveValue(uploadedText)
+  await expect(active).toHaveText('Uploaded current line')
+  await expect(previous).toHaveText('Uploaded opener')
+  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+
+  await editor.fill('Draft while fixing the error')
+  await expect(error).toHaveCount(0)
+  await expect(editor).toHaveValue('Draft while fixing the error')
+  await expect(active).toHaveText('Uploaded current line')
+})

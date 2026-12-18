@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { coverToBlob } from '../media/coverBlob'
 import type { GhostLineFrame } from '../motion/ghostLine'
-import type { LyricDisplay } from '../lyrics/lyrics'
+import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
 import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
@@ -23,6 +23,9 @@ interface PosterStageViewProps {
   readonly ghostLineFrame: GhostLineFrame
   readonly reducedMotion: boolean
   readonly lyricDisplay: LyricDisplay
+  readonly lyrics: LyricsState
+  readonly lyricsVersion: number
+  readonly lyricsError: string | null
   readonly errorMessage: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
@@ -32,6 +35,9 @@ interface PosterStageViewProps {
   readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
   readonly onSetPaperGrainOpacity: (opacity: number) => void
   readonly onSetLayoutVisibility: (key: LayoutToggleKey, visible: boolean) => void
+  readonly onApplyLyricsText: (rawText: string) => void
+  readonly onReplaceLyricsFile: (file: File) => void
+  readonly onClearLyricsError: () => void
 }
 
 function playbackActionLabel(status: PlaybackStatus): string {
@@ -156,6 +162,9 @@ export function PosterStageView({
   ghostLineFrame,
   reducedMotion,
   lyricDisplay,
+  lyrics,
+  lyricsVersion,
+  lyricsError,
   errorMessage,
   onPlay,
   onPause,
@@ -165,6 +174,9 @@ export function PosterStageView({
   onSetCoverShadowBreathAmplitude,
   onSetPaperGrainOpacity,
   onSetLayoutVisibility,
+  onApplyLyricsText,
+  onReplaceLyricsFile,
+  onClearLyricsError,
 }: PosterStageViewProps) {
   const { poster, playback, cover, coverColorUnavailable } = song
   const identity = [poster.artist, poster.year].filter((part) => part !== undefined).join(' // ')
@@ -321,6 +333,9 @@ export function PosterStageView({
           coverMissing={cover === null}
           coverColorUnavailable={coverColorUnavailable}
           reducedMotion={reducedMotion}
+          lyrics={lyrics}
+          lyricsVersion={lyricsVersion}
+          lyricsError={lyricsError}
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
           onSelectTheme={onSelectTheme}
@@ -329,6 +344,9 @@ export function PosterStageView({
           onSetCoverShadowBreathAmplitude={onSetCoverShadowBreathAmplitude}
           onSetPaperGrainOpacity={onSetPaperGrainOpacity}
           onSetLayoutVisibility={onSetLayoutVisibility}
+          onApplyLyricsText={onApplyLyricsText}
+          onReplaceLyricsFile={onReplaceLyricsFile}
+          onClearLyricsError={onClearLyricsError}
           onToggleFullscreen={() => {
             void toggleFullscreen()
           }}
