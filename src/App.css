@@ -718,6 +718,36 @@
   gap: 6px;
 }
 
+.preset-list {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.preset-row,
+.preset-save-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.preset-save-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 6px 0;
+}
+
+.preset-save-row input {
+  min-width: 0;
+  padding: 6px 8px;
+  color: var(--panel-ink);
+  background: rgba(128, 122, 112, 0.08);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+}
+
 .panel-btn {
   padding: 6px 8px;
   color: var(--panel-ink);

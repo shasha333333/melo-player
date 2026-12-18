@@ -192,6 +192,24 @@ describe('MeloPlayerSession', () => {
         tokens: LIGHT_PAPER_PALETTE,
       },
       motion: DEFAULT_MOTION_SETTINGS_LITERAL,
+      presets: [
+        {
+          id: 'builtin-default',
+          name: '内置默认',
+          builtIn: true,
+          theme: { strategy: 'follow-cover' },
+          layout: DEFAULT_LAYOUT_LITERAL,
+          motion: DEFAULT_MOTION_SETTINGS_LITERAL,
+        },
+      ],
+      workingAppearance: {
+        theme: { strategy: 'follow-cover' },
+        layout: DEFAULT_LAYOUT_LITERAL,
+        motion: DEFAULT_MOTION_SETTINGS_LITERAL,
+      },
+      associatedPresetId: 'builtin-default',
+      presetNotice: null,
+      presetError: null,
       energy: 0,
       motionFrame: INITIAL_MOTION_FRAME_LITERAL,
       layout: DEFAULT_LAYOUT_LITERAL,
@@ -942,27 +960,27 @@ describe('MeloPlayerSession theme and cover', () => {
 })
 
 const DEFAULT_MOTION_SETTINGS_LITERAL = {
-  windowShadow: { enabled: true, opacity: 0.09, cycleSeconds: 28 },
-  coverShadowBreath: { enabled: true, amplitude: 1.0, cycleSeconds: 6.8 },
-  paperGrain: { enabled: true, fps: 10, opacity: 0.05 },
-  embossedSheen: { enabled: true, periodSeconds: 9.5, durationSeconds: 2.8, opacity: 0.85 },
+  windowShadow: { enabled: true, opacity: 0.07, cycleSeconds: 28 },
+  coverShadowBreath: { enabled: true, amplitude: 1.38, cycleSeconds: 6.8 },
+  paperGrain: { enabled: true, fps: 10, opacity: 0.03 },
+  embossedSheen: { enabled: false, periodSeconds: 9.5, durationSeconds: 2.8, opacity: 0.85 },
 }
 
 const INITIAL_MOTION_FRAME_LITERAL = {
   timeSeconds: 0,
   energy: 0,
   windowShadow: {
-    opacity: 0.0702,
+    opacity: 0.05460000000000001,
     translateXPercent: 0,
     translateYPercent: 2.2,
     scale: 1,
   },
   coverShadowBreath: {
-    lift: 0.375,
-    boxShadow: '0 28.8px 63.5px rgba(66, 58, 46, 0.154), 0 7.9px 20.5px rgba(66, 58, 46, 0.075)',
+    lift: 0.5175,
+    boxShadow: '0 31.3px 68.6px rgba(66, 58, 46, 0.167), 0 8.6px 22.2px rgba(66, 58, 46, 0.081)',
   },
-  paperGrain: { opacity: 0.05, tick: 0 },
-  embossedSheen: { opacity: 0, translateXPercent: -115 },
+  paperGrain: { opacity: 0.03, tick: 0 },
+  embossedSheen: { opacity: 0, translateXPercent: null },
 }
 
 describe('MeloPlayerSession motion layers and controls', () => {
@@ -998,17 +1016,16 @@ describe('MeloPlayerSession motion layers and controls', () => {
 
     expect(first.timeSeconds).toBe(1.7)
     expect(first.energy).toBeCloseTo(0.8)
-    expect(first.windowShadow.opacity).toBeCloseTo(0.07826691322070609)
+    expect(first.windowShadow.opacity).toBeCloseTo(0.060874265838327)
     expect(first.windowShadow.translateXPercent).toBeCloseTo(1.4147159019273916)
     expect(first.windowShadow.translateYPercent).toBeCloseTo(2.0853527952945883)
     expect(first.windowShadow.scale).toBeCloseTo(1.009075765779835)
-    expect(first.coverShadowBreath.lift).toBeCloseTo(1.47)
+    expect(first.coverShadowBreath.lift).toBeCloseTo(2.0286)
     expect(first.coverShadowBreath.boxShadow).toBe(
-      '0 48.5px 102.9px rgba(66, 58, 46, 0.252), 0 13.4px 33.6px rgba(66, 58, 46, 0.119)',
+      '0 58.5px 123.0px rgba(66, 58, 46, 0.303), 0 16.1px 40.3px rgba(66, 58, 46, 0.141)',
     )
-    expect(first.paperGrain).toEqual({ opacity: 0.05, tick: 17 })
-    expect(first.embossedSheen.opacity).toBeCloseTo(0.8023008307621123)
-    expect(first.embossedSheen.translateXPercent).toBeCloseTo(44.005102040816325)
+    expect(first.paperGrain).toEqual({ opacity: 0.03, tick: 17 })
+    expect(first.embossedSheen).toEqual({ opacity: 0, translateXPercent: null })
 
     audio.setEnergy(0)
     audio.setCurrentTime(7)
@@ -1019,8 +1036,8 @@ describe('MeloPlayerSession motion layers and controls', () => {
     expect(second.windowShadow.translateXPercent).toBeCloseTo(3.8)
     expect(second.windowShadow.translateYPercent).toBeCloseTo(0.5135798004829921)
     expect(second.windowShadow.scale).toBeCloseTo(1.0323606797749978)
-    expect(second.windowShadow.opacity).toBeCloseTo(0.08975622914378373)
-    expect(second.coverShadowBreath.lift).toBeCloseTo(0.4439060691812139)
+    expect(second.windowShadow.opacity).toBeCloseTo(0.069810400445165)
+    expect(second.coverShadowBreath.lift).toBeCloseTo(0.6125903754700751)
     expect(second.paperGrain.tick).toBe(70)
     expect(second.embossedSheen).toEqual({ opacity: 0, translateXPercent: null })
   })
@@ -1063,7 +1080,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     audio.setEnergy(0.9)
     expect(session.getSnapshot().energy).toBe(0)
     expect(audio.audioEngine.getEnergy).not.toHaveBeenCalled()
-    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(0.375)
+    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(0.5175)
 
     await session.play()
     expect(session.getSnapshot().energy).toBe(0)
@@ -1071,7 +1088,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     session.samplePlaybackClock()
     expect(session.getSnapshot().energy).toBeCloseTo(0.9)
     expect(audio.audioEngine.getEnergy).toHaveBeenCalledTimes(1)
-    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(1.56)
+    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(2.1528)
 
     session.pause()
     const pausedFrame = session.getSnapshot().motionFrame
@@ -1125,7 +1142,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
       translateXPercent: null,
     })
     session.setMotionLayerEnabled('embossedSheen', true)
-    expect(session.getSnapshot().motionFrame.embossedSheen).toEqual(enabled.embossedSheen)
+    expect(session.getSnapshot().motionFrame.embossedSheen.opacity).toBeGreaterThan(0)
   })
 
   it('clamps the window shadow, breath amplitude and grain opacity controls to the prototype ranges', async () => {
@@ -1168,16 +1185,16 @@ describe('MeloPlayerSession motion layers and controls', () => {
     audio.setEnergy(0)
     session.samplePlaybackClock()
     const quiet = session.getSnapshot().motionFrame
-    expect(quiet.coverShadowBreath.lift).toBeCloseTo(0.75)
+    expect(quiet.coverShadowBreath.lift).toBeCloseTo(1.035)
 
     audio.setEnergy(0.8)
     session.samplePlaybackClock()
     const loud = session.getSnapshot().motionFrame
     expect(loud.timeSeconds).toBe(1.7)
     expect(loud.energy).toBeCloseTo(0.8)
-    expect(loud.coverShadowBreath.lift).toBeCloseTo(1.47)
+    expect(loud.coverShadowBreath.lift).toBeCloseTo(2.0286)
     expect(loud.coverShadowBreath.boxShadow).toBe(
-      '0 48.5px 102.9px rgba(66, 58, 46, 0.252), 0 13.4px 33.6px rgba(66, 58, 46, 0.119)',
+      '0 58.5px 123.0px rgba(66, 58, 46, 0.303), 0 16.1px 40.3px rgba(66, 58, 46, 0.141)',
     )
     expect(loud.windowShadow).toEqual(quiet.windowShadow)
     expect(loud.paperGrain).toEqual(quiet.paperGrain)
@@ -1186,7 +1203,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     session.setThemeStrategy('dark-gallery')
     const dark = session.getSnapshot().motionFrame
     expect(dark.coverShadowBreath.boxShadow).toBe(
-      '0 48.5px 102.9px rgba(0, 0, 0, 0.845), 0 13.4px 33.6px rgba(0, 0, 0, 0.320)',
+      '0 58.5px 123.0px rgba(0, 0, 0, 0.945), 0 16.1px 40.3px rgba(0, 0, 0, 0.320)',
     )
     expect(dark.windowShadow).toEqual(loud.windowShadow)
 
@@ -1195,7 +1212,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     expect(session.getSnapshot().motionFrame.windowShadow).toEqual(loud.windowShadow)
     expect(session.getSnapshot().motionFrame.paperGrain).toEqual(loud.paperGrain)
     expect(session.getSnapshot().motionFrame.embossedSheen).toEqual(loud.embossedSheen)
-    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(0.75)
+    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(1.035)
   })
 
   it('derives grain ticks from time and fps rather than refresh counts', async () => {
@@ -2185,6 +2202,98 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
       lines: [{ timeMs: 0, text: 'Typed while the file was loading' }],
     })
     expect(session.getSnapshot().lyricsError).toBeNull()
+  })
+})
+
+describe('MeloPlayerSession named presets', () => {
+  it('copies the built-in preset and isolates later appearance edits', () => {
+    const session = createSession()
+
+    const initial = session.getSnapshot().workingAppearance
+    session.setThemeStrategy('dark-gallery')
+    session.setLayoutVisibility('showLyrics', false)
+    session.setMotionLayerEnabled('embossedSheen', true)
+
+    expect(session.getSnapshot().theme.strategy).toBe('dark-gallery')
+    expect(session.getSnapshot().layout.showLyrics).toBe(false)
+    expect(session.getSnapshot().motion.embossedSheen.enabled).toBe(true)
+    expect(initial).toEqual({
+      theme: { strategy: 'follow-cover' },
+      layout: DEFAULT_LAYOUT_LITERAL,
+      motion: DEFAULT_MOTION_SETTINGS_LITERAL,
+    })
+    expect(session.getSnapshot().presets[0].theme.strategy).toBe('follow-cover')
+  })
+
+  it('creates, applies, saves, renames and deletes user presets with copy isolation', () => {
+    const session = createSession()
+
+    session.savePresetAs('  暗夜自用  ')
+    let snapshot = session.getSnapshot()
+    expect(snapshot.presetError).toBeNull()
+    expect(snapshot.presets).toHaveLength(2)
+    const created = snapshot.presets.find((preset) => preset.name === '暗夜自用')
+    expect(created).toBeDefined()
+    expect(snapshot.associatedPresetId).toBe(created?.id)
+
+    session.setThemeStrategy('dark-gallery')
+    session.savePreset()
+    snapshot = session.getSnapshot()
+    expect(snapshot.presets.find((preset) => preset.id === created?.id)?.theme.strategy).toBe(
+      'dark-gallery',
+    )
+
+    session.restoreDefaultAppearance()
+    session.applyNamedPreset(created!.id)
+    expect(session.getSnapshot().theme.strategy).toBe('dark-gallery')
+
+    session.setLayoutVisibility('showLyrics', false)
+    expect(
+      session.getSnapshot().presets.find((preset) => preset.id === created?.id)?.layout.showLyrics,
+    ).toBe(true)
+
+    session.renameUserPreset(created!.id, '夜间海报')
+    expect(session.getSnapshot().presets.find((preset) => preset.id === created?.id)?.name).toBe(
+      '夜间海报',
+    )
+
+    session.deleteUserPreset(created!.id)
+    snapshot = session.getSnapshot()
+    expect(snapshot.presets).toHaveLength(1)
+    expect(snapshot.associatedPresetId).toBeNull()
+    expect(snapshot.layout.showLyrics).toBe(false)
+  })
+
+  it('rejects built-in overwrite, blank names and duplicate names', () => {
+    const session = createSession()
+
+    session.savePreset()
+    expect(session.getSnapshot().presetError).toContain('内置默认只读')
+
+    session.savePresetAs('   ')
+    expect(session.getSnapshot().presetError).toBe('预设名称不能为空。')
+
+    session.savePresetAs('内置默认')
+    expect(session.getSnapshot().presetError).toContain('已存在')
+  })
+
+  it('restores only the built-in appearance and leaves the song untouched', async () => {
+    const session = createSession()
+    await session.selectAudioFile(createAudioFile('preset-song.mp3'))
+
+    session.setThemeStrategy('dark-gallery')
+    session.setLayoutVisibility('showGhostLine', false)
+    session.setMotionLayerEnabled('embossedSheen', true)
+
+    const songBeforeReset = session.getSnapshot().song
+    session.resetDefaultAppearance()
+    const snapshot = session.getSnapshot()
+
+    expect(snapshot.song).toBe(songBeforeReset)
+    expect(snapshot.theme.strategy).toBe('follow-cover')
+    expect(snapshot.layout).toEqual(DEFAULT_LAYOUT_LITERAL)
+    expect(snapshot.motion).toEqual(DEFAULT_MOTION_SETTINGS_LITERAL)
+    expect(snapshot.associatedPresetId).toBe('builtin-default')
   })
 })
 

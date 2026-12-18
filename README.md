@@ -2,7 +2,7 @@
 
 Melo Player 是一个**本地优先的歌词海报播放器**：选择一首本地歌曲，自动解析内嵌的标签、封面与带时间轴歌词，进入以 16:9 海报舞台为主的播放/展示视图。歌曲与预设只留在本机，不联网查询素材，也不需要账号或后端。
 
-> 当前进度：**09 可编辑歌曲文字与缺失/回退实时显示**。应用可以选择本地音频文件，在本机解析内嵌标签、封面与带时间轴歌词并进入 16:9 海报舞台，点击播放可听到真实音频并看到已播/总时长与随音频时钟切换的歌词；设置抽屉可直接编辑或上传 `.lrc` / 纯文本歌词，显式区分已同步、未同步与缺失状态，坏的替换保留旧歌词并报错；抽屉还可即时编辑标题、艺术家、专辑、年份、副标题与编号，清空字段按规则省略或回退，手动文案不会被主题、动效或重新渲染覆盖；舞台沿用原型的亮纸/暗场配色与排版，抽屉可调节主题、四层呼吸动效与排版显示，支持减少动态、全屏、幽灵线与隐藏 UI 的纯净展示。封面与音频替换、预设等行为仍由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
+> 当前进度：**11 内存命名预设与工作外观**。应用已具备只读内置默认预设、可复用的用户预设、工作外观复制隔离、保存、另存为、重命名、删除及只重置外观；刷新持久化由 Ticket 12 接续交付。应用可以选择本地音频文件，在本机解析内嵌标签、封面与带时间轴歌词并进入 16:9 海报舞台，点击播放可听到真实音频并看到已播/总时长与随音频时钟切换的歌词；设置抽屉可直接编辑或上传 `.lrc` / 纯文本歌词，显式区分已同步、未同步与缺失状态，坏的替换保留旧歌词并报错；抽屉还可即时编辑标题、艺术家、专辑、年份、副标题与编号，清空字段按规则省略或回退，手动文案不会被主题、动效或重新渲染覆盖；舞台沿用原型的亮纸/暗场配色与排版，抽屉可调节主题、四层呼吸动效与排版显示，支持减少动态、全屏、幽灵线与隐藏 UI 的纯净展示。封面与音频替换、预设等行为仍由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
 
 ## 当前能力
 
@@ -31,6 +31,7 @@ Melo Player 是一个**本地优先的歌词海报播放器**：选择一首本�
 - 歌词三态在抽屉中可见：无歌词时显示非阻断的「歌词缺失」提示与补充方法；没有可用的带词时间戳行、但含可读文字的歌词（纯文本，或只带空/无效时间戳标签的文本）保存到编辑区并标注「未同步」，舞台不显示任何歌词；编辑或上传出有效时间戳后立即转为「已同步」并恢复舞台歌词。已同步歌词改成纯文本也会转为未同步并清除舞台旧行。
 - 「上传歌词文件」读取用户选择的 `.lrc` / 纯文本文件并原子替换当前歌词，读取失败、空文件、非法编码/二进制内容、仅元数据或时间戳标签没有歌词文字时保留原歌词且不改变播放状态，在抽屉内显示带文件名的中文错误并保持到重试、更改输入或成功替换。编辑提交无效文本同样保留旧歌词并报错；输入变化会清除旧错误。文件按 UTF-8（含 BOM）或带 BOM 的 UTF-16 严格解码；被较新编辑或选定新歌取代的异步读取不会覆盖当前歌词。
 - 设置抽屉「展示控制」提供全屏与隐藏 UI：全屏按钮通过 Fullscreen API 在进入/退出全屏间切换并跟随 `fullscreenchange`（按钮文案在「进入全屏」/「退出全屏」间切换，失败时在抽屉内显示可见错误）；点击「隐藏 UI (H)」进入纯净模式，按 `H` 可在进入/退出之间切换（`Shift+H` 作为大写 H 同样有效），进入时收起/卸载设置抽屉并隐藏播放控件、通过状态区域播报如何恢复，保留海报内容与时间码；`H` 在输入框、滑杆、复选框、下拉框或可编辑区域聚焦时不触发，并忽略长按重复、Ctrl/Alt/Meta 修饰键及输入法合成中的按键。
+- 设置抽屉「命名预设」提供内置只读默认预设与内存用户预设：应用预设会复制主题、排版和动效值为当前工作外观，后续调参不会污染来源预设；关联用户预设时「保存预设」显式写回，关联内置预设时保存会要求另存为；另存为和重命名都校验去首尾空格后的非空名称及重名；重命名、删除只允许用户预设，删除当前关联项只清除关联、不丢工作外观；「恢复默认外观」只重置外观并保留当前歌曲及全部预设值。刷新持久化由 Ticket 12 实现。
 - 右上角悬浮按钮可展开/收起设置抽屉；主题选择为中文的「跟随封面」「亮纸」「暗场」三态：
   - 默认「跟随封面」：按封面 32×32 采样平均色与 Rec.601 亮度阈值 `0.54` 选择亮纸或暗场极性，并按约定公式派生中心/边缘背景色；无封面时回退内置亮纸调色板。
   - 手动「亮纸」或「暗场」使用原型固定调色板，之后选择新歌或更换封面仍保持手动选择；切回「跟随封面」会立即按当前封面重新推导。
@@ -94,7 +95,7 @@ npm run inspect:layout
 
 项目遵循 [ADR-0001](docs/adr/0001-local-first-browser-architecture.md)：纯浏览器单页应用，无后端、无运行时 CDN、无在线素材查询；并遵循 [ADR-0002](docs/adr/0002-realtime-poster-not-video-renderer.md)：只做实时歌词海报，当前不做离线视频导出。
 
-- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前负责选歌后的加载/错误/海报状态、标签到 `TrackInfo` 与 `PosterCopy` 的映射与回退、最近选择优先的竞态处理、封面素材与缺失状态、三态主题策略与解析后的主题令牌、动效设置与每帧解析结果 `motionFrame`、排版设置 `layout`、幽灵线解析结果 `ghostLineFrame`、减少动态环境偏好 `reducedMotion`、歌词三态 `lyrics` 与按时钟推导的 `lyricDisplay`（activeIndex/activeText/previousText）、歌词抽屉错误 `lyricsError`、通过 `applyLyricsText(rawText)` / `replaceLyricsFile(file)` 原子替换歌词并按当前音频位置重算显示（`clearLyricsError()` 清除已展示错误）、通过 `setTrackInfoField(field, rawValue)` 编辑当前歌曲文字并重新派生 `TrackInfo`/`PosterCopy`（空白按缺失省略、副标题回退专辑、清空标题回退文件名且不回退旧标签）、能量采样（只在真实播放时的时钟采样中读取）、播放状态机（`ready → playing ↔ paused → ended`，播放失败/中断为 `error`）、唯一音频时钟采样、播完停在总时长与重播归零。依赖通过 `MeloPlayerSessionPorts` 注入 `MediaInspector`、`AudioEngine`、`CoverAnalyzer`、`ReducedMotionPreference` 与 `LyricsFileReader` 五个端口，测试使用确定性假端口；后续本地存储也会以端口注入。
+- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前负责选歌后的加载/错误/海报状态、标签到 `TrackInfo` 与 `PosterCopy` 的映射与回退、最近选择优先的竞态处理、封面素材与缺失状态、三态主题策略与解析后的主题令牌、动效设置与每帧解析结果 `motionFrame`、排版设置 `layout`、幽灵线解析结果 `ghostLineFrame`、减少动态环境偏好 `reducedMotion`、命名预设与工作外观（内置只读、复制隔离、保存/另存为/重命名/删除、恢复默认）、歌词三态 `lyrics` 与按时钟推导的 `lyricDisplay`（activeIndex/activeText/previousText）、歌词抽屉错误 `lyricsError`、通过 `applyLyricsText(rawText)` / `replaceLyricsFile(file)` 原子替换歌词并按当前音频位置重算显示（`clearLyricsError()` 清除已展示错误）、通过 `setTrackInfoField(field, rawValue)` 编辑当前歌曲文字并重新派生 `TrackInfo`/`PosterCopy`（空白按缺失省略、副标题回退专辑、清空标题回退文件名且不回退旧标签）、能量采样（只在真实播放时的时钟采样中读取）、播放状态机（`ready → playing ↔ paused → ended`，播放失败/中断为 `error`）、唯一音频时钟采样、播完停在总时长与重播归零。依赖通过 `MeloPlayerSessionPorts` 注入 `MediaInspector`、`AudioEngine`、`CoverAnalyzer`、`ReducedMotionPreference` 与 `LyricsFileReader` 五个端口，测试使用确定性假端口；后续本地存储也会以端口注入。
 - `src/lyrics/lyrics.ts`：纯歌词领域模块（无 DOM/React）。定义 `LyricsState`（`missing | timed {rawText, lines} | unsynced {rawText}`）、`parseLyrics(rawText)`（时间戳提取、去标签、多时间戳展开、稳定排序、三态判定）、`getLyricsTextProblem(rawText)`（区分空文本与没有可读歌词文字的替换输入）与 `resolveLyricDisplay(lyrics, positionSeconds)`（由权威时钟推导活动行索引、高亮行与上一行）。
 - `src/theme/posterTheme.ts`：纯主题领域模块（无 DOM/React）。定义 `ThemeStrategy`（`follow-cover | light-paper | dark-gallery`）、`Polarity`、原型两套调色板令牌、Rec.601 亮度函数、`0.54` 阈值与亮/暗派生色公式；`resolveTheme(strategy, coverAnalysis)` 返回 `{ strategy, polarity, tokens }`，会话快照直接携带该解析结果。
 - `src/motion/`：纯动效领域与 Canvas 绘制。`posterMotion.ts` 定义 `PosterMotionSettings`、原型默认值 `DEFAULT_POSTER_MOTION`、控制范围 `MOTION_SLIDER_RANGES`，并把 `{ timeSeconds, energy, polarity, shadowRgb, reducedMotion }` 解析为 `PosterMotionFrame`（窗影的 opacity/位移/缩放、投影呼吸的 lift/boxShadow、颗粒 opacity/tick、扫光的 opacity/translateX；`reducedMotion` 时全部进入静态/关闭状态）。`ghostLine.ts` 定义 84 段装饰性合成波的归一化点集与解析器（含减少动态冻结在 `t=0` 无能量波形），`ghostLineCanvas.ts` 负责按 Canvas 尺寸/DPR 绘制。`paperGrainCanvas.ts` 按 tick 生成确定性种子像素并写入 Canvas。
