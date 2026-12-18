@@ -1901,6 +1901,8 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
       '[ar:Fixture Artisan][00:01.00]',
       '[00:02.00][ti:Synthetic Title]Real lyric',
       '[00:03.00]Another lyric [al:Synthetic Album]',
+      '[00:04.00]Visit [https://example.com]',
+      '[00:05.00][Chorus: sing together]',
     ].join('\n')
     const { session } = createEditSession({ rawText, synchronized: true })
 
@@ -1912,6 +1914,8 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
       lines: [
         { timeMs: 2000, text: 'Real lyric' },
         { timeMs: 3000, text: 'Another lyric' },
+        { timeMs: 4000, text: 'Visit [https://example.com]' },
+        { timeMs: 5000, text: '[Chorus: sing together]' },
       ],
     })
   })

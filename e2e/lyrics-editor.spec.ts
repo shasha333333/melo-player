@@ -219,6 +219,11 @@ test('accepts BOM-marked UTF-16 lyric files and rejects binary, invalid UTF-8, a
 
   const badFiles = [
     { name: 'binary.lrc', contents: new Uint8Array([0, 1, 2, 3, 255, 254]) },
+    { name: 'bomless-utf16.lrc', contents: encodeUtf16WithBom(bigEndianText, true).slice(2) },
+    {
+      name: 'nul-character.lrc',
+      contents: new TextEncoder().encode('[00:00.00]Text\u0000with a NUL'),
+    },
     {
       name: 'control-character.lrc',
       contents: new TextEncoder().encode('[00:00.00]Hidden \u0080 control'),
