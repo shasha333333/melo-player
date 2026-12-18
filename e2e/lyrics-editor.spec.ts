@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const fixture = (name: string): string =>
   fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -25,8 +25,8 @@ async function openSettings(page: Page) {
 
 async function chooseLyricsFile(
   page: Page,
-  panel: ReturnType<Page['getByRole']>,
-  file: { readonly name: string; readonly contents: string },
+  panel: Locator,
+  file: { readonly name: string; readonly contents: string | Uint8Array },
 ): Promise<void> {
   const chooserPromise = page.waitForEvent('filechooser')
   await panel.getByRole('button', { name: '上传歌词文件' }).click()
@@ -34,8 +34,25 @@ async function chooseLyricsFile(
   await chooser.setFiles({
     name: file.name,
     mimeType: 'text/plain',
-    buffer: Buffer.from(file.contents, 'utf8'),
+    buffer:
+      typeof file.contents === 'string'
+        ? Buffer.from(file.contents, 'utf8')
+        : Buffer.from(file.contents),
   })
+}
+
+function encodeUtf16WithBom(text: string, littleEndian: boolean): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(2 + text.length * 2)
+  bytes[0] = littleEndian ? 0xff : 0xfe
+  bytes[1] = littleEndian ? 0xfe : 0xff
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    const high = code >> 8
+    const low = code & 0xff
+    bytes[2 + index * 2] = littleEndian ? low : high
+    bytes[3 + index * 2] = littleEndian ? high : low
+  }
+  return bytes
 }
 
 test('labels missing lyrics as non-blocking and fills them from the editor at the current position', async ({
@@ -156,8 +173,65 @@ test('reparses edited and uploaded lyrics at the paused position, transitions th
   await expect(status).toContainText('已同步：共 3 行歌词')
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
 
-  await editor.fill('Draft while fixing the error')
+  const invalidDraft = '[ti:Only A Title]\n[ar:Only An Artist]'
+  await editor.fill(invalidDraft)
   await expect(error).toHaveCount(0)
-  await expect(editor).toHaveValue('Draft while fixing the error')
+  await expect(editor).toHaveValue(invalidDraft)
+  await panel.getByRole('button', { name: '重新解析并应用' }).click()
+
+  const textError = panel.getByRole('alert')
+  await expect(textError).toContainText('没有可读的歌词内容')
+  await expect(editor).toHaveValue(invalidDraft)
   await expect(active).toHaveText('Uploaded current line')
+  await expect(previous).toHaveText('Uploaded opener')
+  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+})
+
+test('accepts BOM-marked UTF-16 lyric files and rejects binary, invalid UTF-8, and control characters without replacing old lyrics', async ({
+  page,
+}) => {
+  await openSong(page, 'synthetic-dawn.mp3')
+  const panel = await openSettings(page)
+  const status = panel.getByRole('status')
+  const editor = panel.getByRole('textbox', { name: '歌词原文' })
+  const active = page.locator('.lyric-active')
+  const previous = page.locator('.lyric-prev')
+
+  const littleEndianText = '[00:00.00]UTF-16LE opener\n[00:00.60]UTF-16LE second'
+  await chooseLyricsFile(page, panel, {
+    name: 'utf16le.lrc',
+    contents: encodeUtf16WithBom(littleEndianText, true),
+  })
+  await expect(status).toContainText('已同步：共 2 行歌词')
+  await expect(editor).toHaveValue(littleEndianText)
+  await expect(active).toHaveText('UTF-16LE opener')
+
+  const bigEndianText = '[00:00.00]UTF-16BE opener\n[00:00.60]UTF-16BE second'
+  await chooseLyricsFile(page, panel, {
+    name: 'utf16be.lrc',
+    contents: encodeUtf16WithBom(bigEndianText, false),
+  })
+  await expect(status).toContainText('已同步：共 2 行歌词')
+  await expect(editor).toHaveValue(bigEndianText)
+  await expect(active).toHaveText('UTF-16BE opener')
+  await expect(previous).toHaveText('')
+
+  const badFiles = [
+    { name: 'binary.lrc', contents: new Uint8Array([0, 1, 2, 3, 255, 254]) },
+    {
+      name: 'control-character.lrc',
+      contents: new TextEncoder().encode('[00:00.00]Hidden \u0080 control'),
+    },
+    { name: 'invalid-utf8.lrc', contents: new Uint8Array([0xc3, 0x28, 0xa0, 0xa1]) },
+  ]
+  for (const file of badFiles) {
+    await chooseLyricsFile(page, panel, file)
+    const error = panel.getByRole('alert')
+    await expect(error).toContainText(file.name)
+    await expect(error).toContainText('不是有效的文本歌词')
+    await expect(editor).toHaveValue(bigEndianText)
+    await expect(active).toHaveText('UTF-16BE opener')
+    await expect(status).toContainText('已同步：共 2 行歌词')
+  }
 })

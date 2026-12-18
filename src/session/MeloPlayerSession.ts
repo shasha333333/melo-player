@@ -6,6 +6,8 @@ import type {
   CoverAnalyzer,
   CoverArtwork,
   InspectedAudio,
+  LyricsFileReadResult,
+  LyricsFileReader,
   MediaInspector,
   ReducedMotionPreference,
 } from './ports'
@@ -18,7 +20,6 @@ import {
   type LyricDisplay,
   type LyricsState,
 } from '../lyrics/lyrics'
-import { readLyricsFile } from '../lyrics/lyricsFile'
 import {
   DEFAULT_POSTER_MOTION,
   resolveMotionFrame,
@@ -88,8 +89,6 @@ export interface MeloPlayerSessionState {
   readonly lyrics: LyricsState
   readonly lyricDisplay: LyricDisplay
   readonly lyricsError: string | null
-  /** Increases whenever the committed lyric document is replaced. */
-  readonly lyricsVersion: number
 }
 
 export interface MeloPlayerSessionPorts {
@@ -97,6 +96,7 @@ export interface MeloPlayerSessionPorts {
   readonly audioEngine: AudioEngine
   readonly coverAnalyzer: CoverAnalyzer
   readonly reducedMotion: ReducedMotionPreference
+  readonly lyricsFileReader: LyricsFileReader
 }
 
 const INITIAL_THEME = resolveTheme('follow-cover', null)
@@ -118,7 +118,6 @@ const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   reducedMotion: false,
   lyrics: MISSING_LYRICS,
   lyricsError: null,
-  lyricsVersion: 0,
 }
 
 function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessionState {
@@ -248,7 +247,6 @@ export class MeloPlayerSession {
       reducedMotion: this.state.reducedMotion,
       lyrics: MISSING_LYRICS,
       lyricsError: null,
-      lyricsVersion: this.state.lyricsVersion,
     })
     this.ports.audioEngine.unload()
 
@@ -322,7 +320,6 @@ export class MeloPlayerSession {
       reducedMotion: this.state.reducedMotion,
       lyrics,
       lyricsError: null,
-      lyricsVersion: this.state.lyricsVersion + 1,
       song: {
         fileName: file.name,
         trackInfo,
@@ -375,8 +372,8 @@ export class MeloPlayerSession {
 
   /**
    * Replace the current lyrics with edited raw text. The previous lyrics,
-   * song and playback state stay byte-for-byte intact when the text is blank
-   * or has no readable lyric content.
+   * song and playback state stay unchanged when the text is blank or has no
+   * readable lyric content.
    */
   applyLyricsText(rawText: string): void {
     if (!this.canEditLyrics()) {
@@ -410,7 +407,12 @@ export class MeloPlayerSession {
 
     const selection = this.latestSelection
     const epoch = ++this.lyricsEpoch
-    const result = await readLyricsFile(file)
+    let result: LyricsFileReadResult
+    try {
+      result = await this.ports.lyricsFileReader.read(file)
+    } catch {
+      result = { ok: false, reason: 'unreadable' }
+    }
     if (selection !== this.latestSelection || epoch !== this.lyricsEpoch || !this.canEditLyrics()) {
       return
     }
@@ -699,7 +701,6 @@ export class MeloPlayerSession {
       reducedMotion: this.state.reducedMotion,
       lyrics: MISSING_LYRICS,
       lyricsError: null,
-      lyricsVersion: this.state.lyricsVersion,
     })
   }
 
@@ -717,7 +718,6 @@ export class MeloPlayerSession {
       ...this.state,
       lyrics,
       lyricsError: null,
-      lyricsVersion: this.state.lyricsVersion + 1,
     })
   }
 

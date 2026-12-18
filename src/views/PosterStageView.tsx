@@ -24,7 +24,6 @@ interface PosterStageViewProps {
   readonly reducedMotion: boolean
   readonly lyricDisplay: LyricDisplay
   readonly lyrics: LyricsState
-  readonly lyricsVersion: number
   readonly lyricsError: string | null
   readonly errorMessage: string | null
   readonly onPlay: () => void
@@ -163,7 +162,6 @@ export function PosterStageView({
   reducedMotion,
   lyricDisplay,
   lyrics,
-  lyricsVersion,
   lyricsError,
   errorMessage,
   onPlay,
@@ -334,7 +332,6 @@ export function PosterStageView({
           coverColorUnavailable={coverColorUnavailable}
           reducedMotion={reducedMotion}
           lyrics={lyrics}
-          lyricsVersion={lyricsVersion}
           lyricsError={lyricsError}
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}

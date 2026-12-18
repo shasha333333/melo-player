@@ -4,7 +4,6 @@ import type { LyricsState } from '../lyrics/lyrics'
 
 interface LyricsEditorProps {
   readonly lyrics: LyricsState
-  readonly lyricsVersion: number
   readonly lyricsError: string | null
   readonly onApplyLyricsText: (rawText: string) => void
   readonly onReplaceLyricsFile: (file: File) => void
@@ -24,7 +23,6 @@ function lyricsStatusMessage(lyrics: LyricsState): string {
 
 export function LyricsEditor({
   lyrics,
-  lyricsVersion,
   lyricsError,
   onApplyLyricsText,
   onReplaceLyricsFile,
@@ -42,7 +40,7 @@ export function LyricsEditor({
     if (textareaRef.current !== null) {
       textareaRef.current.value = committedRawText
     }
-  }, [committedRawText, lyricsVersion])
+  }, [committedRawText, lyrics])
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0]
