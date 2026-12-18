@@ -9,6 +9,8 @@ import type {
   AudioEngine,
   AudioEngineEvent,
   AudioTagSnapshot,
+  AppearanceStorage,
+  AppearanceStorageSnapshot,
   CoverAnalysis,
   CoverAnalyzer,
   CoverArtwork,
@@ -173,6 +175,31 @@ function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPla
     lyricsFileReader: createInertLyricsFileReader(),
     ...overrides,
   })
+}
+
+function createMemoryAppearanceStorage(initial: unknown | null = null) {
+  let snapshot: unknown | null = initial
+  let writable = true
+  const storage: AppearanceStorage = {
+    load: vi.fn(() => {
+      return snapshot === null
+        ? { ok: true as const, snapshot: null }
+        : { ok: true as const, snapshot }
+    }),
+    save: vi.fn((next: AppearanceStorageSnapshot) => {
+      if (!writable) {
+        return { ok: false as const, reason: 'unwritable' as const }
+      }
+      snapshot = next
+      return { ok: true as const }
+    }),
+  }
+  return {
+    storage,
+    setWritable(value: boolean) {
+      writable = value
+    },
+  }
 }
 
 describe('MeloPlayerSession', () => {
@@ -2202,6 +2229,90 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
       lines: [{ timeMs: 0, text: 'Typed while the file was loading' }],
     })
     expect(session.getSnapshot().lyricsError).toBeNull()
+  })
+})
+
+describe('MeloPlayerSession appearance persistence', () => {
+  it('persists and restores presets and working appearance but starts on the start screen', () => {
+    const memory = createMemoryAppearanceStorage()
+    const first = createSession({ appearanceStorage: memory.storage })
+
+    first.savePresetAs('夜间海报')
+    first.setThemeStrategy('dark-gallery')
+    first.setLayoutVisibility('showLyrics', false)
+    const created = first.getSnapshot().presets.find((preset) => preset.name === '夜间海报')
+    expect(created).toBeDefined()
+
+    const reloaded = createSession({ appearanceStorage: memory.storage })
+    const snapshot = reloaded.getSnapshot()
+    expect(snapshot.screen).toBe('start')
+    expect(snapshot.song).toBeNull()
+    expect(snapshot.theme.strategy).toBe('dark-gallery')
+    expect(snapshot.layout.showLyrics).toBe(false)
+    expect(snapshot.presets.find((preset) => preset.name === '夜间海报')).toBeDefined()
+  })
+
+  it('keeps valid presets while ignoring invalid presets and falling back invalid working appearance', () => {
+    const validDraft = {
+      theme: { strategy: 'dark-gallery' },
+      layout: {
+        showTopMeta: true,
+        showSubtitle: true,
+        showLyrics: true,
+        showGhostLine: false,
+      },
+      motion: DEFAULT_MOTION_SETTINGS_LITERAL,
+    }
+    const memory = createMemoryAppearanceStorage({
+      schemaVersion: 1,
+      presets: [
+        {
+          id: 'valid-user',
+          name: '有效预设',
+          builtIn: false,
+          ...validDraft,
+        },
+        { id: 'bad', name: '', builtIn: false, theme: {}, layout: {}, motion: {} },
+      ],
+      workingAppearance: { broken: true },
+      associatedPresetId: 'missing',
+    })
+
+    const session = createSession({ appearanceStorage: memory.storage })
+    const snapshot = session.getSnapshot()
+    expect(snapshot.presets.map((preset) => preset.name)).toEqual(['内置默认', '有效预设'])
+    expect(snapshot.workingAppearance).toEqual({
+      theme: { strategy: 'follow-cover' },
+      layout: DEFAULT_LAYOUT_LITERAL,
+      motion: DEFAULT_MOTION_SETTINGS_LITERAL,
+    })
+    expect(snapshot.associatedPresetId).toBeNull()
+    expect(snapshot.presetError).toContain('无效工作外观')
+  })
+
+  it('shows an error while keeping memory consistent when storage writes fail', () => {
+    const memory = createMemoryAppearanceStorage()
+    memory.setWritable(false)
+    const session = createSession({ appearanceStorage: memory.storage })
+
+    session.setThemeStrategy('dark-gallery')
+    const snapshot = session.getSnapshot()
+    expect(snapshot.theme.strategy).toBe('dark-gallery')
+    expect(snapshot.presetError).toContain('本机存储不可写')
+  })
+
+  it('writes a versioned appearance-only snapshot with no song content', () => {
+    const memory = createMemoryAppearanceStorage()
+    const session = createSession({ appearanceStorage: memory.storage })
+    void session.savePresetAs('外观方案')
+
+    const save = vi.mocked(memory.storage.save)
+    expect(save).toHaveBeenCalled()
+    const snapshot = save.mock.calls.at(-1)?.[0]
+    expect(snapshot?.schemaVersion).toBe(1)
+    expect(JSON.stringify(snapshot)).not.toContain('synthetic-dawn')
+    expect(JSON.stringify(snapshot)).not.toContain('trackInfo')
+    expect(JSON.stringify(snapshot)).not.toContain('lyrics')
   })
 })
 

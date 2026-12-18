@@ -10,6 +10,7 @@ import type {
   LyricsFileReader,
   MediaInspector,
   ReducedMotionPreference,
+  AppearanceStorage,
 } from './ports'
 import { resolveGhostLine, type GhostLineFrame } from '../motion/ghostLine'
 import {
@@ -116,6 +117,7 @@ export interface MeloPlayerSessionPorts {
   readonly coverAnalyzer: CoverAnalyzer
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
+  readonly appearanceStorage?: AppearanceStorage
 }
 
 const INITIAL_THEME = resolveTheme('follow-cover', null)
@@ -152,6 +154,97 @@ function presetDraftFromPreset(preset: Preset): PresetDraft {
 
 function samePresetName(left: string, right: string): boolean {
   return left.trim() === right.trim()
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isFiniteInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+}
+
+function isPresetDraft(value: unknown): value is PresetDraft {
+  if (
+    !isRecord(value) ||
+    !isRecord(value.theme) ||
+    !isRecord(value.layout) ||
+    !isRecord(value.motion)
+  ) {
+    return false
+  }
+
+  const theme = value.theme
+  if (
+    theme.strategy !== 'follow-cover' &&
+    theme.strategy !== 'light-paper' &&
+    theme.strategy !== 'dark-gallery'
+  ) {
+    return false
+  }
+
+  const layout = value.layout
+  if (
+    typeof layout.showTopMeta !== 'boolean' ||
+    typeof layout.showSubtitle !== 'boolean' ||
+    typeof layout.showLyrics !== 'boolean' ||
+    typeof layout.showGhostLine !== 'boolean'
+  ) {
+    return false
+  }
+
+  const motion = value.motion
+  if (
+    !isRecord(motion.windowShadow) ||
+    !isRecord(motion.coverShadowBreath) ||
+    !isRecord(motion.paperGrain) ||
+    !isRecord(motion.embossedSheen)
+  ) {
+    return false
+  }
+  const windowShadow = motion.windowShadow
+  const coverShadowBreath = motion.coverShadowBreath
+  const paperGrain = motion.paperGrain
+  const embossedSheen = motion.embossedSheen
+
+  return (
+    typeof windowShadow.enabled === 'boolean' &&
+    isFiniteInRange(windowShadow.opacity, 0.02, 0.26) &&
+    typeof windowShadow.cycleSeconds === 'number' &&
+    Number.isFinite(windowShadow.cycleSeconds) &&
+    windowShadow.cycleSeconds > 0 &&
+    typeof coverShadowBreath.enabled === 'boolean' &&
+    isFiniteInRange(coverShadowBreath.amplitude, 0.2, 1.8) &&
+    typeof coverShadowBreath.cycleSeconds === 'number' &&
+    Number.isFinite(coverShadowBreath.cycleSeconds) &&
+    coverShadowBreath.cycleSeconds > 0 &&
+    typeof paperGrain.enabled === 'boolean' &&
+    typeof paperGrain.fps === 'number' &&
+    Number.isFinite(paperGrain.fps) &&
+    paperGrain.fps > 0 &&
+    isFiniteInRange(paperGrain.opacity, 0.01, 0.14) &&
+    typeof embossedSheen.enabled === 'boolean' &&
+    typeof embossedSheen.periodSeconds === 'number' &&
+    Number.isFinite(embossedSheen.periodSeconds) &&
+    embossedSheen.periodSeconds > 0 &&
+    typeof embossedSheen.durationSeconds === 'number' &&
+    Number.isFinite(embossedSheen.durationSeconds) &&
+    embossedSheen.durationSeconds > 0 &&
+    isFiniteInRange(embossedSheen.opacity, 0, 1)
+  )
+}
+
+function cloneValidatedDraft(value: PresetDraft): PresetDraft {
+  return {
+    theme: { strategy: value.theme.strategy },
+    layout: { ...value.layout },
+    motion: {
+      windowShadow: { ...value.motion.windowShadow },
+      coverShadowBreath: { ...value.motion.coverShadowBreath },
+      paperGrain: { ...value.motion.paperGrain },
+      embossedSheen: { ...value.motion.embossedSheen },
+    },
+  }
 }
 
 type MeloPlayerSessionStateInput = Omit<
@@ -305,10 +398,22 @@ export class MeloPlayerSession {
   private currentCoverTone: CoverAnalysis | null = null
 
   constructor(private readonly ports: MeloPlayerSessionPorts) {
-    this.state = resolveSessionState({
+    let initialInput: MeloPlayerSessionStateInput = {
       ...INITIAL_STATE_INPUT,
       reducedMotion: this.ports.reducedMotion.prefersReducedMotion(),
-    })
+    }
+    if (this.ports.appearanceStorage !== undefined) {
+      const loaded = this.restoreAppearanceStorage(initialInput)
+      initialInput = loaded.initialInput
+      if (loaded.message !== null) {
+        initialInput = {
+          ...initialInput,
+          presetNotice: null,
+          presetError: loaded.message,
+        }
+      }
+    }
+    this.state = resolveSessionState(initialInput)
     this.ports.audioEngine.subscribe((event) => {
       this.handleAudioEngineEvent(event)
     })
@@ -1133,8 +1238,166 @@ export class MeloPlayerSession {
     this.setState({ ...this.state, reducedMotion })
   }
 
+  private restoreAppearanceStorage(initialInput: MeloPlayerSessionStateInput): {
+    initialInput: MeloPlayerSessionStateInput
+    message: string | null
+  } {
+    const storage = this.ports.appearanceStorage
+    if (storage === undefined) {
+      return { initialInput, message: null }
+    }
+
+    const loaded = storage.load()
+    if (!loaded.ok) {
+      return {
+        initialInput,
+        message: '无法读取本机预设数据，已继续使用内置默认外观。',
+      }
+    }
+    if (loaded.snapshot === null) {
+      return { initialInput, message: null }
+    }
+    if (!isRecord(loaded.snapshot) || loaded.snapshot.schemaVersion !== 1) {
+      return {
+        initialInput,
+        message: '本地预设数据格式无效，已恢复内置默认外观。',
+      }
+    }
+
+    const validPresets: Preset[] = []
+    const presetIds = new Set<string>()
+    const presetNames = new Set<string>()
+    let ignoredPresetCount = 0
+    if (Array.isArray(loaded.snapshot.presets)) {
+      for (const candidate of loaded.snapshot.presets) {
+        if (
+          !isRecord(candidate) ||
+          candidate.builtIn !== false ||
+          typeof candidate.id !== 'string' ||
+          candidate.id.trim().length === 0 ||
+          typeof candidate.name !== 'string' ||
+          candidate.name.trim().length === 0 ||
+          !isPresetDraft(candidate)
+        ) {
+          ++ignoredPresetCount
+          continue
+        }
+        if (presetIds.has(candidate.id) || presetNames.has(candidate.name.trim())) {
+          ++ignoredPresetCount
+          continue
+        }
+        presetIds.add(candidate.id)
+        presetNames.add(candidate.name.trim())
+        validPresets.push({
+          id: candidate.id,
+          name: candidate.name.trim(),
+          builtIn: false,
+          ...cloneValidatedDraft(candidate),
+        })
+      }
+    } else {
+      ignoredPresetCount = 1
+    }
+
+    const draft = isPresetDraft(loaded.snapshot.workingAppearance)
+      ? cloneValidatedDraft(loaded.snapshot.workingAppearance)
+      : presetDraftFromPreset(BUILTIN_DEFAULT_PRESET)
+    const workingInvalid = !isPresetDraft(loaded.snapshot.workingAppearance)
+    const associatedCandidate =
+      typeof loaded.snapshot.associatedPresetId === 'string'
+        ? loaded.snapshot.associatedPresetId
+        : null
+    const associatedPresetId =
+      associatedCandidate === BUILTIN_DEFAULT_PRESET.id
+        ? BUILTIN_DEFAULT_PRESET.id
+        : validPresets.some((preset) => preset.id === associatedCandidate)
+          ? associatedCandidate
+          : null
+
+    const restoredTheme = resolveTheme(draft.theme.strategy, null)
+    const restoredInput: MeloPlayerSessionStateInput = {
+      ...initialInput,
+      theme: restoredTheme,
+      layout: { ...draft.layout },
+      motion: {
+        windowShadow: { ...draft.motion.windowShadow },
+        coverShadowBreath: { ...draft.motion.coverShadowBreath },
+        paperGrain: { ...draft.motion.paperGrain },
+        embossedSheen: { ...draft.motion.embossedSheen },
+      },
+      presets: [BUILTIN_DEFAULT_PRESET, ...validPresets],
+      workingAppearance: draft,
+      associatedPresetId,
+    }
+
+    if (workingInvalid || ignoredPresetCount > 0) {
+      const message = workingInvalid
+        ? ignoredPresetCount > 0
+          ? '部分本地预设无效，已跳过；无效工作外观已恢复内置默认。'
+          : '无效工作外观已恢复内置默认，有效预设已保留。'
+        : `已跳过 ${ignoredPresetCount} 个无效本地预设，其余预设已保留。`
+      return { initialInput: restoredInput, message }
+    }
+    return { initialInput: restoredInput, message: null }
+  }
+
+  private persistAppearance(): void {
+    const storage = this.ports.appearanceStorage
+    if (storage === undefined) {
+      return
+    }
+    const result = storage.save({
+      schemaVersion: 1,
+      presets: this.state.presets
+        .filter((preset) => !preset.builtIn)
+        .map((preset) => ({
+          id: preset.id,
+          name: preset.name,
+          builtIn: false,
+          theme: { ...preset.theme },
+          layout: { ...preset.layout },
+          motion: {
+            windowShadow: { ...preset.motion.windowShadow },
+            coverShadowBreath: { ...preset.motion.coverShadowBreath },
+            paperGrain: { ...preset.motion.paperGrain },
+            embossedSheen: { ...preset.motion.embossedSheen },
+          },
+        })),
+      workingAppearance: {
+        theme: { ...this.state.workingAppearance.theme },
+        layout: { ...this.state.workingAppearance.layout },
+        motion: {
+          windowShadow: { ...this.state.workingAppearance.motion.windowShadow },
+          coverShadowBreath: {
+            ...this.state.workingAppearance.motion.coverShadowBreath,
+          },
+          paperGrain: { ...this.state.workingAppearance.motion.paperGrain },
+          embossedSheen: { ...this.state.workingAppearance.motion.embossedSheen },
+        },
+      },
+      associatedPresetId: this.state.associatedPresetId,
+    })
+    if (!result.ok) {
+      this.state = resolveSessionState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '本机存储不可写，当前改动仍已应用，但刷新后可能无法恢复。',
+      })
+      for (const listener of this.listeners) {
+        listener()
+      }
+    }
+  }
+
   private setState(next: MeloPlayerSessionStateInput): void {
+    const appearanceChanged =
+      next.presets !== this.state.presets ||
+      next.workingAppearance !== this.state.workingAppearance ||
+      next.associatedPresetId !== this.state.associatedPresetId
     this.state = resolveSessionState(next)
+    if (appearanceChanged) {
+      this.persistAppearance()
+    }
     for (const listener of this.listeners) {
       listener()
     }
