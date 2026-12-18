@@ -88,9 +88,9 @@ test('shows a neutral placeholder and a non-blocking missing-cover hint when the
   const placeholder = page.getByRole('img', { name: '暂无封面' })
   await expect(placeholder).toBeVisible()
   await expect(placeholder).toContainText('暂无封面')
-  await expect(page.locator('.cover-image')).toHaveCount(0)
+  await expect(page.getByRole('img', { name: /的封面$/ })).toHaveCount(0)
 
-  const frameText = (await page.locator('.cover-frame').innerText()).toLowerCase()
+  const frameText = (await placeholder.locator('..').innerText()).toLowerCase()
   expect(frameText).not.toContain('white album')
   expect(frameText).not.toContain('beatles')
   expect(frameText).not.toContain('0000102')
@@ -118,8 +118,9 @@ test('applies dark-gallery tokens for a dark cover and switches manual themes wi
 
   await expect(page.getByRole('heading', { level: 1, name: 'Midnight Study' })).toBeVisible()
   const stage = stageOf(page)
-  const coverFrame = page.locator('.cover-frame')
-  await expect(page.getByRole('img', { name: 'Midnight Study 的封面' })).toBeVisible()
+  const coverImage = page.getByRole('img', { name: 'Midnight Study 的封面' })
+  await expect(coverImage).toBeVisible()
+  const coverFrame = coverImage.locator('..')
   await expect(stage).toHaveAttribute('data-theme-strategy', 'follow-cover')
   await expect(stage).toHaveAttribute('data-polarity', 'dark-gallery')
   await expect(stage).toHaveClass(/dark-gallery/)
@@ -178,7 +179,7 @@ test('forces dark-gallery manually from a light cover and returns to the light d
   await openSong(page, 'light-cover-song.mp3')
 
   const stage = stageOf(page)
-  const coverFrame = page.locator('.cover-frame')
+  const coverFrame = page.getByRole('img', { name: 'Mosaic Morning 的封面' }).locator('..')
   const panel = await openSettings(page)
 
   await panel.getByRole('button', { name: '暗场' }).click()

@@ -1,5 +1,6 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
+import { coverToBlob } from '../media/coverBlob'
 import type { LoadedSong, PlaybackStatus } from '../session/MeloPlayerSession'
 import type { CoverArtwork } from '../session/ports'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
@@ -74,26 +75,36 @@ function EmbeddedCoverImage({
   readonly title: string
 }) {
   const imageRef = useRef<HTMLImageElement>(null)
+  const [undecodableCover, setUndecodableCover] = useState<CoverArtwork | null>(null)
 
   useEffect(() => {
-    const image = imageRef.current
-    if (image === null) {
+    if (imageRef.current === null || undecodableCover === cover) {
       return
     }
 
-    const objectUrl = URL.createObjectURL(
-      new Blob([new Uint8Array(cover.data)], {
-        type: cover.mimeType ?? 'application/octet-stream',
-      }),
-    )
-    image.src = objectUrl
+    const objectUrl = URL.createObjectURL(coverToBlob(cover))
+    imageRef.current.src = objectUrl
 
     return () => {
       URL.revokeObjectURL(objectUrl)
     }
-  }, [cover])
+  }, [cover, undecodableCover])
 
-  return <img ref={imageRef} className="cover-image" alt={`${title} 的封面`} draggable={false} />
+  if (undecodableCover === cover) {
+    return <CoverPlaceholder />
+  }
+
+  return (
+    <img
+      ref={imageRef}
+      className="cover-image"
+      alt={`${title} 的封面`}
+      draggable={false}
+      onError={() => {
+        setUndecodableCover(cover)
+      }}
+    />
+  )
 }
 
 function CoverPlaceholder() {
@@ -126,22 +137,16 @@ export function PosterStageView({
   onPause,
   onSelectTheme,
 }: PosterStageViewProps) {
-  const { poster, playback, cover } = song
+  const { poster, playback, cover, coverColorUnavailable } = song
   const identity = [poster.artist, poster.year].filter((part) => part !== undefined).join(' // ')
   const timecode = `${formatTimecode(playback.positionSeconds)} / ${formatTimecode(playback.durationSeconds)}`
   const actionLabel = playbackActionLabel(playback.status)
-  const polarityClass = theme.polarity === 'dark-gallery' ? 'dark-gallery' : 'light-paper'
   const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
 
   return (
-    <div
-      className={`poster-experience ${polarityClass}`}
-      data-polarity={theme.polarity}
-      data-theme-strategy={theme.strategy}
-      style={themeStyle}
-    >
+    <div className="poster-experience" style={themeStyle}>
       <main
-        className={`poster-stage ${polarityClass}`}
+        className={`poster-stage ${theme.polarity}`}
         data-screen="poster"
         data-polarity={theme.polarity}
         data-theme-strategy={theme.strategy}
@@ -202,6 +207,7 @@ export function PosterStageView({
       <SettingsDrawer
         themeStrategy={theme.strategy}
         coverMissing={cover === null}
+        coverColorUnavailable={coverColorUnavailable}
         onSelectTheme={onSelectTheme}
       />
     </div>

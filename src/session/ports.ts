@@ -1,3 +1,7 @@
+import type { CoverAnalysis } from '../theme/posterTheme'
+
+export type { CoverAnalysis, RgbColor } from '../theme/posterTheme'
+
 export interface AudioTagSnapshot {
   readonly title?: string
   readonly artist?: string
@@ -8,17 +12,6 @@ export interface AudioTagSnapshot {
 export interface CoverArtwork {
   readonly data: Uint8Array
   readonly mimeType?: string
-}
-
-export interface RgbColor {
-  readonly r: number
-  readonly g: number
-  readonly b: number
-}
-
-export interface CoverAnalysis {
-  readonly averageRgb: RgbColor
-  readonly luminance: number
 }
 
 export interface CoverAnalyzer {

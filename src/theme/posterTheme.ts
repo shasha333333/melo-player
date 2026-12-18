@@ -1,7 +1,16 @@
-import type { CoverAnalysis, RgbColor } from '../session/ports'
-
 export type ThemeStrategy = 'follow-cover' | 'light-paper' | 'dark-gallery'
 export type Polarity = 'light-paper' | 'dark-gallery'
+
+export interface RgbColor {
+  readonly r: number
+  readonly g: number
+  readonly b: number
+}
+
+export interface CoverAnalysis {
+  readonly averageRgb: RgbColor
+  readonly luminance: number
+}
 
 export const THEME_TOKEN_NAMES = [
   '--bg-center',
