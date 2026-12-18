@@ -2154,3 +2154,223 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
     expect(session.getSnapshot().lyricsError).toBeNull()
   })
 })
+
+describe('MeloPlayerSession editable track info', () => {
+  async function loadTaggedSong(
+    overrides: Partial<AudioTagSnapshot> = {},
+  ): Promise<MeloPlayerSession> {
+    const session = createSession({
+      mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio(overrides))),
+    })
+    await session.selectAudioFile(createAudioFile('synthetic-dawn.mp3'))
+    return session
+  }
+
+  it('updates the title immediately, survives appearance changes, and falls back to the filename rather than the old tag when cleared', async () => {
+    const session = await loadTaggedSong()
+
+    session.setTrackInfoField('title', '  Hand Typed Title  ')
+
+    expect(session.getSnapshot().song?.trackInfo.title).toBe('Hand Typed Title')
+    expect(session.getSnapshot().song?.poster.title).toBe('Hand Typed Title')
+
+    session.setThemeStrategy('dark-gallery')
+    session.setMotionLayerEnabled('embossedSheen', false)
+    session.setLayoutVisibility('showLyrics', false)
+
+    expect(session.getSnapshot().song?.trackInfo.title).toBe('Hand Typed Title')
+    expect(session.getSnapshot().song?.poster.title).toBe('Hand Typed Title')
+
+    session.setTrackInfoField('title', '   ')
+
+    expect(session.getSnapshot().song?.trackInfo.title).toBe('synthetic-dawn')
+    expect(session.getSnapshot().song?.poster.title).toBe('synthetic-dawn')
+  })
+
+  it('updates and clears artist and year, treats whitespace as missing, and leaves the remaining identity intact', async () => {
+    const session = await loadTaggedSong()
+
+    session.setTrackInfoField('artist', '  New Artist  ')
+    session.setTrackInfoField('year', ' 1998 ')
+
+    expect(session.getSnapshot().song?.trackInfo).toEqual({
+      title: 'Synthetic Dawn',
+      artist: 'New Artist',
+      album: 'Synthetic Album',
+      year: '1998',
+    })
+    expect(session.getSnapshot().song?.poster).toMatchObject({
+      title: 'Synthetic Dawn',
+      artist: 'New Artist',
+      year: '1998',
+    })
+
+    session.setTrackInfoField('artist', '   ')
+
+    expect(session.getSnapshot().song?.trackInfo).not.toHaveProperty('artist')
+    expect(session.getSnapshot().song?.poster).not.toHaveProperty('artist')
+    expect(session.getSnapshot().song?.poster.year).toBe('1998')
+
+    session.setTrackInfoField('year', '')
+
+    expect(session.getSnapshot().song?.trackInfo).not.toHaveProperty('year')
+    expect(session.getSnapshot().song?.poster).not.toHaveProperty('year')
+  })
+
+  it('edits the album and subtitle independently, falls back to the album when the subtitle is blank, and hides the subtitle when both are missing', async () => {
+    const session = await loadTaggedSong()
+
+    expect(session.getSnapshot().song?.trackInfo).not.toHaveProperty('subtitle')
+    expect(session.getSnapshot().song?.poster.subtitle).toBe('Synthetic Album')
+
+    session.setTrackInfoField('album', '  Renamed Album  ')
+
+    expect(session.getSnapshot().song?.trackInfo.album).toBe('Renamed Album')
+    expect(session.getSnapshot().song?.poster.subtitle).toBe('Renamed Album')
+
+    session.setTrackInfoField('subtitle', '  Manual Subtitle  ')
+
+    expect(session.getSnapshot().song?.trackInfo).toMatchObject({
+      album: 'Renamed Album',
+      subtitle: 'Manual Subtitle',
+    })
+    expect(session.getSnapshot().song?.poster.subtitle).toBe('Manual Subtitle')
+
+    session.setTrackInfoField('album', 'Another Album')
+
+    expect(session.getSnapshot().song?.poster.subtitle).toBe('Manual Subtitle')
+
+    session.setTrackInfoField('subtitle', '   ')
+
+    expect(session.getSnapshot().song?.trackInfo).not.toHaveProperty('subtitle')
+    expect(session.getSnapshot().song?.poster.subtitle).toBe('Another Album')
+
+    session.setTrackInfoField('album', '')
+
+    expect(session.getSnapshot().song?.trackInfo).not.toHaveProperty('album')
+    expect(session.getSnapshot().song?.poster).not.toHaveProperty('subtitle')
+  })
+
+  it('keeps the serial hidden until text is entered, renders any manual text, and hides it again when cleared', async () => {
+    const session = await loadTaggedSong()
+
+    expect(session.getSnapshot().song?.trackInfo).not.toHaveProperty('serial')
+    expect(session.getSnapshot().song?.poster).not.toHaveProperty('serial')
+
+    session.setTrackInfoField('serial', '  No. 09 / Limited  ')
+
+    expect(session.getSnapshot().song?.trackInfo.serial).toBe('No. 09 / Limited')
+    expect(session.getSnapshot().song?.poster.serial).toBe('No. 09 / Limited')
+    expect(session.getSnapshot().song?.poster.subtitle).toBe('Synthetic Album')
+
+    session.setTrackInfoField('serial', '   ')
+
+    expect(session.getSnapshot().song?.trackInfo).not.toHaveProperty('serial')
+    expect(session.getSnapshot().song?.poster).not.toHaveProperty('serial')
+  })
+
+  it('keeps manual text through playback, lyric edits and appearance changes, and resets it only for a newly selected song', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile('synthetic-dawn.mp3'))
+
+    session.setTrackInfoField('title', 'My Title')
+    session.setTrackInfoField('artist', 'My Artist')
+    session.setTrackInfoField('album', 'My Album')
+    session.setTrackInfoField('year', '1998')
+    session.setTrackInfoField('subtitle', 'My Subtitle')
+    session.setTrackInfoField('serial', 'My Serial')
+
+    session.setThemeStrategy('light-paper')
+    session.setMotionLayerEnabled('paperGrain', false)
+    session.setLayoutVisibility('showSubtitle', false)
+    session.applyLyricsText('[00:00.00]Edited lyric line')
+    await session.play()
+    audio.setCurrentTime(1.2)
+    session.samplePlaybackClock()
+    session.pause()
+
+    expect(session.getSnapshot().song?.trackInfo).toEqual({
+      title: 'My Title',
+      artist: 'My Artist',
+      album: 'My Album',
+      year: '1998',
+      subtitle: 'My Subtitle',
+      serial: 'My Serial',
+    })
+    expect(session.getSnapshot().song?.poster).toEqual({
+      title: 'My Title',
+      artist: 'My Artist',
+      year: '1998',
+      subtitle: 'My Subtitle',
+      serial: 'My Serial',
+    })
+
+    await session.selectAudioFile(createAudioFile('synthetic-dawn.flac'))
+
+    expect(session.getSnapshot().song?.trackInfo).toEqual({
+      title: 'Synthetic Dawn',
+      artist: 'Test Artist',
+      album: 'Synthetic Album',
+      year: '2026',
+    })
+    expect(session.getSnapshot().song?.poster).toEqual({
+      title: 'Synthetic Dawn',
+      artist: 'Test Artist',
+      year: '2026',
+      subtitle: 'Synthetic Album',
+    })
+  })
+
+  it('fills fields that had no tag value without losing the filename title fallback', async () => {
+    const session = createSession({
+      mediaInspector: createInspectorReturning(
+        Promise.resolve(
+          createInspectedAudio({
+            title: undefined,
+            artist: undefined,
+            album: undefined,
+            year: undefined,
+          }),
+        ),
+      ),
+    })
+    await session.selectAudioFile(createAudioFile('untagged-tone.mp3'))
+
+    expect(session.getSnapshot().song?.trackInfo).toEqual({ title: 'untagged-tone' })
+
+    session.setTrackInfoField('artist', 'Filled Artist')
+    session.setTrackInfoField('album', 'Filled Album')
+    session.setTrackInfoField('year', '1974')
+    session.setTrackInfoField('serial', 'Side A')
+
+    expect(session.getSnapshot().song?.trackInfo).toEqual({
+      title: 'untagged-tone',
+      artist: 'Filled Artist',
+      album: 'Filled Album',
+      year: '1974',
+      serial: 'Side A',
+    })
+    expect(session.getSnapshot().song?.poster).toEqual({
+      title: 'untagged-tone',
+      artist: 'Filled Artist',
+      year: '1974',
+      subtitle: 'Filled Album',
+      serial: 'Side A',
+    })
+
+    session.setTrackInfoField('subtitle', 'Filled Subtitle')
+
+    expect(session.getSnapshot().song?.poster.subtitle).toBe('Filled Subtitle')
+  })
+
+  it('ignores text edits while no song is on the poster stage', () => {
+    const session = createSession()
+    const before = session.getSnapshot()
+
+    session.setTrackInfoField('title', 'Nobody Is Playing')
+    session.setTrackInfoField('artist', 'Ghost')
+
+    expect(session.getSnapshot()).toBe(before)
+  })
+})

@@ -2,13 +2,15 @@
 
 Melo Player 是一个**本地优先的歌词海报播放器**：选择一首本地歌曲，自动解析内嵌的标签、封面与带时间轴歌词，进入以 16:9 海报舞台为主的播放/展示视图。歌曲与预设只留在本机，不联网查询素材，也不需要账号或后端。
 
-> 当前进度：**08 歌词编辑、未同步状态与缺失补充**。应用可以选择本地音频文件，在本机解析内嵌标签、封面与带时间轴歌词并进入 16:9 海报舞台，点击播放可听到真实音频并看到已播/总时长与随音频时钟切换的歌词；设置抽屉可直接编辑或上传 `.lrc` / 纯文本歌词，显式区分已同步、未同步与缺失状态，坏的替换保留旧歌词并报错；舞台沿用原型的亮纸/暗场配色与排版，抽屉可调节主题、四层呼吸动效与排版显示，支持减少动态、全屏、幽灵线与隐藏 UI 的纯净展示。歌曲文字、封面与音频替换、预设等行为仍由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
+> 当前进度：**09 可编辑歌曲文字与缺失/回退实时显示**。应用可以选择本地音频文件，在本机解析内嵌标签、封面与带时间轴歌词并进入 16:9 海报舞台，点击播放可听到真实音频并看到已播/总时长与随音频时钟切换的歌词；设置抽屉可直接编辑或上传 `.lrc` / 纯文本歌词，显式区分已同步、未同步与缺失状态，坏的替换保留旧歌词并报错；抽屉还可即时编辑标题、艺术家、专辑、年份、副标题与编号，清空字段按规则省略或回退，手动文案不会被主题、动效或重新渲染覆盖；舞台沿用原型的亮纸/暗场配色与排版，抽屉可调节主题、四层呼吸动效与排版显示，支持减少动态、全屏、幽灵线与隐藏 UI 的纯净展示。封面与音频替换、预设等行为仍由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
 
 ## 当前能力
 
 - 启动页主操作「选择本地歌曲」打开单文件音频选择器；取消不产生错误或状态变化。
 - 选择文件后显示解析中状态；由浏览器端 `music-metadata` 在本机读取音频内嵌的标题、艺术家、专辑、年份（MP3 / FLAC 优先，其他常见格式尽力解析）。
-- 解析成功进入默认暂停的海报舞台，只读展示标题、副标题与已存在的身份信息：标题缺失回退到去扩展名的文件名；副标题为空且存在专辑时显示专辑名，否则隐藏；艺术家或年份缺失时干净省略；编号默认不生成也不显示。
+- 解析成功进入默认暂停的海报舞台，展示标题、副标题与已存在的身份信息：标题缺失回退到去扩展名的文件名；副标题为空且存在专辑时显示专辑名，否则隐藏；艺术家或年份缺失时干净省略；编号默认不生成也不显示。
+- 设置抽屉「歌曲文字」提供六个受控输入（中文标签「标题」「艺术家」「专辑」「年份」「副标题」「编号」），输入变化立即反映到舞台：清空艺术家/年份/编号即隐藏对应位置；副标题留空时回退显示专辑名，专辑也没有时隐藏；标题清空按缺失回退为去扩展名的文件名，不回退到旧标题标签；编号初始留空隐藏，手动填入任意文字后显示在封面编号位置，清空后再次隐藏。空白或纯空格一律视为缺失，不产生空壳或 `undefined`/`null` 文案；`subtitle`/`serial` 从不由标签自动推导。
+- 手动修改的歌曲文字保存在会话的当前歌曲状态里，之后切换主题、调节动效、切换排版、编辑/上传歌词或播放暂停都不会被原始标签覆盖；只有重新选择音频才按新歌标签重新开始。多词输入时聚焦字段保留含空格的原始草稿，失焦后显示去空白后的会话值。
 - 进入舞台前会验证浏览器确实能解码音频数据：无效、损坏、截断或无法识别的文件留在启动页，显示中文可见错误并可重新选择；错误不会进入不完整舞台。
 - 舞台顶部显示 `已播 mm:ss / 总时长 mm:ss` 与一个播放控制：就绪时「播放」；播放中为「暂停」；暂停后可在同一位置「继续播放」；播完停在最后一帧并变为「重播」，点击从头播放，不自动循环。
 - 播放位置是唯一权威时钟：播放时由 `requestAnimationFrame` 从真实音频当前位置采样，暂停/结束/错误时停止推进；浏览器拒绝播放或播放中出错时显示可见中文错误，不假装仍在播放，可重试。
@@ -33,7 +35,7 @@ Melo Player 是一个**本地优先的歌词海报播放器**：选择一首本�
   - 默认「跟随封面」：按封面 32×32 采样平均色与 Rec.601 亮度阈值 `0.54` 选择亮纸或暗场极性，并按约定公式派生中心/边缘背景色；无封面时回退内置亮纸调色板。
   - 手动「亮纸」或「暗场」使用原型固定调色板，之后选择新歌或更换封面仍保持手动选择；切回「跟随封面」会立即按当前封面重新推导。
   - 解析结果把极性与全部 CSS 自定义属性写到舞台的同一个作用域，暗场下的封面派生背景与投影令牌实际生效（修正原型中 `body.dark-gallery` 遮蔽根元素派生值的问题）。
-- 目前尚无歌曲文字编辑、封面与音频替换、预设、持久化或内置演示；这些是后续 ticket 的范围。
+- 目前尚无封面与音频替换、预设、持久化或内置演示；这些是后续 ticket 的范围。
 
 ## 环境要求
 
@@ -92,17 +94,17 @@ npm run inspect:layout
 
 项目遵循 [ADR-0001](docs/adr/0001-local-first-browser-architecture.md)：纯浏览器单页应用，无后端、无运行时 CDN、无在线素材查询；并遵循 [ADR-0002](docs/adr/0002-realtime-poster-not-video-renderer.md)：只做实时歌词海报，当前不做离线视频导出。
 
-- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前负责选歌后的加载/错误/海报状态、标签到 `TrackInfo` 与 `PosterCopy` 的映射与回退、最近选择优先的竞态处理、封面素材与缺失状态、三态主题策略与解析后的主题令牌、动效设置与每帧解析结果 `motionFrame`、排版设置 `layout`、幽灵线解析结果 `ghostLineFrame`、减少动态环境偏好 `reducedMotion`、歌词三态 `lyrics` 与按时钟推导的 `lyricDisplay`（activeIndex/activeText/previousText）、歌词抽屉错误 `lyricsError`、通过 `applyLyricsText(rawText)` / `replaceLyricsFile(file)` 原子替换歌词并按当前音频位置重算显示（`clearLyricsError()` 清除已展示错误）、能量采样（只在真实播放时的时钟采样中读取）、播放状态机（`ready → playing ↔ paused → ended`，播放失败/中断为 `error`）、唯一音频时钟采样、播完停在总时长与重播归零。依赖通过 `MeloPlayerSessionPorts` 注入 `MediaInspector`、`AudioEngine`、`CoverAnalyzer`、`ReducedMotionPreference` 与 `LyricsFileReader` 五个端口，测试使用确定性假端口；后续本地存储也会以端口注入。
+- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前负责选歌后的加载/错误/海报状态、标签到 `TrackInfo` 与 `PosterCopy` 的映射与回退、最近选择优先的竞态处理、封面素材与缺失状态、三态主题策略与解析后的主题令牌、动效设置与每帧解析结果 `motionFrame`、排版设置 `layout`、幽灵线解析结果 `ghostLineFrame`、减少动态环境偏好 `reducedMotion`、歌词三态 `lyrics` 与按时钟推导的 `lyricDisplay`（activeIndex/activeText/previousText）、歌词抽屉错误 `lyricsError`、通过 `applyLyricsText(rawText)` / `replaceLyricsFile(file)` 原子替换歌词并按当前音频位置重算显示（`clearLyricsError()` 清除已展示错误）、通过 `setTrackInfoField(field, rawValue)` 编辑当前歌曲文字并重新派生 `TrackInfo`/`PosterCopy`（空白按缺失省略、副标题回退专辑、清空标题回退文件名且不回退旧标签）、能量采样（只在真实播放时的时钟采样中读取）、播放状态机（`ready → playing ↔ paused → ended`，播放失败/中断为 `error`）、唯一音频时钟采样、播完停在总时长与重播归零。依赖通过 `MeloPlayerSessionPorts` 注入 `MediaInspector`、`AudioEngine`、`CoverAnalyzer`、`ReducedMotionPreference` 与 `LyricsFileReader` 五个端口，测试使用确定性假端口；后续本地存储也会以端口注入。
 - `src/lyrics/lyrics.ts`：纯歌词领域模块（无 DOM/React）。定义 `LyricsState`（`missing | timed {rawText, lines} | unsynced {rawText}`）、`parseLyrics(rawText)`（时间戳提取、去标签、多时间戳展开、稳定排序、三态判定）、`getLyricsTextProblem(rawText)`（区分空文本与没有可读歌词文字的替换输入）与 `resolveLyricDisplay(lyrics, positionSeconds)`（由权威时钟推导活动行索引、高亮行与上一行）。
 - `src/theme/posterTheme.ts`：纯主题领域模块（无 DOM/React）。定义 `ThemeStrategy`（`follow-cover | light-paper | dark-gallery`）、`Polarity`、原型两套调色板令牌、Rec.601 亮度函数、`0.54` 阈值与亮/暗派生色公式；`resolveTheme(strategy, coverAnalysis)` 返回 `{ strategy, polarity, tokens }`，会话快照直接携带该解析结果。
 - `src/motion/`：纯动效领域与 Canvas 绘制。`posterMotion.ts` 定义 `PosterMotionSettings`、原型默认值 `DEFAULT_POSTER_MOTION`、控制范围 `MOTION_SLIDER_RANGES`，并把 `{ timeSeconds, energy, polarity, shadowRgb, reducedMotion }` 解析为 `PosterMotionFrame`（窗影的 opacity/位移/缩放、投影呼吸的 lift/boxShadow、颗粒 opacity/tick、扫光的 opacity/translateX；`reducedMotion` 时全部进入静态/关闭状态）。`ghostLine.ts` 定义 84 段装饰性合成波的归一化点集与解析器（含减少动态冻结在 `t=0` 无能量波形），`ghostLineCanvas.ts` 负责按 Canvas 尺寸/DPR 绘制。`paperGrainCanvas.ts` 按 tick 生成确定性种子像素并写入 Canvas。
 - `src/layout/posterLayout.ts`：纯排版设置模块。`PosterLayoutSettings` 保存 `showTopMeta`、`showSubtitle`、`showLyrics`、`showGhostLine`（默认前三项开、幽灵线关），`withLayoutVisibility` 返回不可变更新。
 - `src/environment/ReducedMotionMediaQuery.ts`：`ReducedMotionPreference` 端口的浏览器适配器，用 `window.matchMedia('(prefers-reduced-motion: reduce)')` 读取当前偏好并订阅 `change` 事件。
 - `src/media/`：浏览器媒体适配器。`MusicMetadataInspector` 实现 `MediaInspector`，用 `music-metadata` 从用户选中的 `File` 在本机解析标签、内嵌封面（优先 front cover）与内嵌歌词（优先读取原生标签中的原始歌词文本，缺失时用 `lyricsToLrc` 由 `common.lyrics` 的同步行重建；提取同步类型），并用 `decodeAudioData` 验证可解码性与时长完整性；`CanvasCoverAnalyzer` 实现 `CoverAnalyzer`，把封面画到 32×32 采样画布取平均 RGB 并计算 Rec.601 亮度摘要；`HtmlAudioEngine` 实现 `AudioEngine`，管理对象 URL 生命周期与真实 `<audio>` 元素、播放/暂停/归零、当前位置，并在首次播放时懒创建 Web Audio `AnalyserNode`（fftSize 256）以提供前 18 个频点的实时能量，把 `ended`/`error` 事件转成端口事件；`TextLyricsFileReader` 实现 `LyricsFileReader`，严格解码 UTF-8（含 BOM）与带 BOM 的 UTF-16，并拒绝不可读、非法编码或含二进制控制字符的内容，解码文本仍交由会话的歌词有效性校验决定是否提交。四者都不决定展示规则，也不联网。
-- `src/App.tsx`、`src/main.tsx`、`src/views/`、`src/App.css`、`src/index.css`：很薄的组合根与 React 视图层。`App` 创建真实适配器与会话并用 `useSyncExternalStore` 订阅快照，播放中通过 `requestAnimationFrame` 每帧调用会话的 `samplePlaybackClock()` 采样音频位置与能量（不累加独立时钟）；`StartView` 负责选歌入口/加载/错误提示；`PosterStageView` 把会话解析出的主题类/属性与 CSS 变量写到舞台作用域，呈现内嵌封面或中性占位封面、海报文案、时间码与播放按钮，按 `layout` 给可隐藏元素加 `.hidden-el`，并持有纯净模式（`H` 键、隐藏 UI）状态；`usePosterMotionRenderer` 是命令式逐帧渲染层，只把 `motionFrame`/`ghostLineFrame` 写到 DOM 样式、颗粒 Canvas 与幽灵线 Canvas（含 ResizeObserver 适配）；`useFullscreenToggle` 封装 Fullscreen API 状态与可见错误提示；`SettingsDrawer` 是悬浮设置按钮与抽屉外壳（主题三态、四层动效开关/滑杆/读数、排版四开关、封面缺失提示、歌词编辑器入口、展示控制按钮）；`LyricsEditor` 呈现歌词三态提示、原文编辑区、「重新解析并应用」与「上传歌词文件」入口，用中文标签和错误区域反馈；`formatTimecode` 负责 `mm:ss` 格式化。
+- `src/App.tsx`、`src/main.tsx`、`src/views/`、`src/App.css`、`src/index.css`：很薄的组合根与 React 视图层。`App` 创建真实适配器与会话并用 `useSyncExternalStore` 订阅快照，播放中通过 `requestAnimationFrame` 每帧调用会话的 `samplePlaybackClock()` 采样音频位置与能量（不累加独立时钟）；`StartView` 负责选歌入口/加载/错误提示；`PosterStageView` 把会话解析出的主题类/属性与 CSS 变量写到舞台作用域，呈现内嵌封面或中性占位封面、海报文案、时间码与播放按钮，按 `layout` 给可隐藏元素加 `.hidden-el`，并持有纯净模式（`H` 键、隐藏 UI）状态；`usePosterMotionRenderer` 是命令式逐帧渲染层，只把 `motionFrame`/`ghostLineFrame` 写到 DOM 样式、颗粒 Canvas 与幽灵线 Canvas（含 ResizeObserver 适配）；`useFullscreenToggle` 封装 Fullscreen API 状态与可见错误提示；`SettingsDrawer` 是悬浮设置按钮与抽屉外壳（歌曲文字编辑、主题三态、四层动效开关/滑杆/读数、排版四开关、封面缺失提示、歌词编辑器入口、展示控制按钮）；`TrackInfoEditor` 是六个歌曲文字字段的受控表单（中文标签、即时提交、聚焦字段的原始草稿）；`LyricsEditor` 呈现歌词三态提示、原文编辑区、「重新解析并应用」与「上传歌词文件」入口，用中文标签和错误区域反馈；`formatTimecode` 负责 `mm:ss` 格式化。
 - `src/**/*.test.ts`：Vitest 测试与源码同置，只通过公共契约（优先是 `MeloPlayerSession`）观察行为。
 - `scripts/`：开发者辅助脚本（不属于运行时）。`inspect-layout.mjs` 是状态驱动的浏览器 UI 巡检入口，`playwright-diagnostics.mjs` 提供失败时的页面状态诊断工具。
-- `e2e/`：Playwright 测试，只通过真实浏览器中可见的界面、可访问角色与真实文件/存储验证用户旅程，不读取 React 内部状态。`e2e/motion.spec.ts` 用真实音频播放验证四层随时间推进、暂停冻结、抽屉开关/滑杆与样式/读数变化；`e2e/layout.spec.ts` 验证排版开关、隐藏后版位稳定、幽灵线绘制/暂停冻结/开关、纯净模式与 `H` 键、浏览器全屏切换以及真实 `prefers-reduced-motion` 媒体查询下的静态化与时间码推进；`e2e/lyrics.spec.ts` 用原创含内嵌时间歌词的 FLAC 夹具验证首个时间戳前无歌词、播放时逐行切换、暂停冻结、最后一行保持到结束，以及无歌词歌曲不残留假歌词；`e2e/lyrics-editor.spec.ts` 用真实编辑、真实文件选择器上传、暂停在已知播放位置后的重新解析、无效文本提交与失败保留草稿，验证缺失→已同步、已同步↔未同步、当前活动行更新、错误保留旧歌词，以及带 BOM 的 UTF-16 文件可读和二进制/非法 UTF-8/控制字符文件被拒绝。`e2e/fixtures/` 是原创合成音频夹具（带标签的短正弦波、无标签短音频、伪装成音频的文本、带内嵌浅色/深色封面的短音频、带内嵌时间轴歌词的 FLAC）与生成说明，不含第三方歌曲或版权素材。
+- `e2e/`：Playwright 测试，只通过真实浏览器中可见的界面、可访问角色与真实文件/存储验证用户旅程，不读取 React 内部状态。`e2e/motion.spec.ts` 用真实音频播放验证四层随时间推进、暂停冻结、抽屉开关/滑杆与样式/读数变化；`e2e/layout.spec.ts` 验证排版开关、隐藏后版位稳定、幽灵线绘制/暂停冻结/开关、纯净模式与 `H` 键、浏览器全屏切换以及真实 `prefers-reduced-motion` 媒体查询下的静态化与时间码推进；`e2e/lyrics.spec.ts` 用原创含内嵌时间歌词的 FLAC 夹具验证首个时间戳前无歌词、播放时逐行切换、暂停冻结、最后一行保持到结束，以及无歌词歌曲不残留假歌词；`e2e/lyrics-editor.spec.ts` 用真实编辑、真实文件选择器上传、暂停在已知播放位置后的重新解析、无效文本提交与失败保留草稿，验证缺失→已同步、已同步↔未同步、当前活动行更新、错误保留旧歌词，以及带 BOM 的 UTF-16 文件可读和二进制/非法 UTF-8/控制字符文件被拒绝；`e2e/track-info-editor.spec.ts` 在真实抽屉里逐字段编辑、清空与输入多词文本，验证舞台标题/副标题/身份/编号即时变化及专辑回退，并在切换主题、动效与排版后仍保留手动文案。`e2e/fixtures/` 是原创合成音频夹具（带标签的短正弦波、无标签短音频、伪装成音频的文本、带内嵌浅色/深色封面的短音频、带内嵌时间轴歌词的 FLAC）与生成说明，不含第三方歌曲或版权素材。
 - `.scratch/melo-player-alpha/`：本地 issue tracker 中的 spec 与 tickets；`docs/`、`GLOSSARY.md`、`the_beatles_white_album.html` 是决策文档与原始原型参考，运行时不得依赖原型文件。
 
 ## 运行时约束
