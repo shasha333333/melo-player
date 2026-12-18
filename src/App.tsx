@@ -61,6 +61,10 @@ export function App() {
         lyrics={snapshot.lyrics}
         lyricsError={snapshot.lyricsError}
         errorMessage={snapshot.errorMessage}
+        presets={snapshot.presets}
+        associatedPresetId={snapshot.associatedPresetId}
+        presetNotice={snapshot.presetNotice}
+        presetError={snapshot.presetError}
         onPlay={handlePlay}
         onPause={handlePause}
         onReplay={handleReplay}
@@ -93,6 +97,24 @@ export function App() {
         }}
         onClearLyricsError={() => {
           session.clearLyricsError()
+        }}
+        onApplyPreset={(presetId) => {
+          session.applyPreset(presetId)
+        }}
+        onSavePreset={() => {
+          session.savePreset()
+        }}
+        onSavePresetAs={(name) => {
+          session.savePresetAs(name)
+        }}
+        onRenamePreset={(presetId, name) => {
+          session.renamePreset(presetId, name)
+        }}
+        onDeletePreset={(presetId) => {
+          session.deletePreset(presetId)
+        }}
+        onRestoreDefaultAppearance={() => {
+          session.restoreDefaultAppearance()
         }}
       />
     )

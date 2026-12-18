@@ -8,7 +8,7 @@ import {
   type MotionLayerId,
   type PosterMotionSettings,
 } from '../motion/posterMotion'
-import type { TrackInfo, TrackInfoField } from '../session/MeloPlayerSession'
+import type { Preset, TrackInfo, TrackInfoField } from '../session/MeloPlayerSession'
 import type { ThemeStrategy } from '../theme/posterTheme'
 import { LyricsEditor } from './LyricsEditor'
 import { TrackInfoEditor } from './TrackInfoEditor'
@@ -25,6 +25,10 @@ interface SettingsDrawerProps {
   readonly lyricsError: string | null
   readonly isFullscreen: boolean
   readonly fullscreenError: string | null
+  readonly presets: readonly Preset[]
+  readonly associatedPresetId: string | null
+  readonly presetNotice: string | null
+  readonly presetError: string | null
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
@@ -37,6 +41,12 @@ interface SettingsDrawerProps {
   readonly onClearLyricsError: () => void
   readonly onToggleFullscreen: () => void
   readonly onHideUi: () => void
+  readonly onApplyPreset: (presetId: string) => void
+  readonly onSavePreset: () => void
+  readonly onSavePresetAs: (name: string) => void
+  readonly onRenamePreset: (presetId: string, name: string) => void
+  readonly onDeletePreset: (presetId: string) => void
+  readonly onRestoreDefaultAppearance: () => void
 }
 
 const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly label: string }> = [
@@ -124,6 +134,10 @@ export function SettingsDrawer({
   lyricsError,
   isFullscreen,
   fullscreenError,
+  presets,
+  associatedPresetId,
+  presetNotice,
+  presetError,
   onSelectTheme,
   onSetTrackInfoField,
   onSetMotionEnabled,
@@ -136,8 +150,17 @@ export function SettingsDrawer({
   onClearLyricsError,
   onToggleFullscreen,
   onHideUi,
+  onApplyPreset,
+  onSavePreset,
+  onSavePresetAs,
+  onRenamePreset,
+  onDeletePreset,
+  onRestoreDefaultAppearance,
 }: SettingsDrawerProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const [presetName, setPresetName] = useState('')
+  const [renameId, setRenameId] = useState<string | null>(null)
+  const [renameName, setRenameName] = useState('')
   const panelId = useId()
   const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
   const breathAmplitudePercent = motionPercent(motion.coverShadowBreath.amplitude)
@@ -311,6 +334,115 @@ export function SettingsDrawer({
               onSetLayoutVisibility('showGhostLine', visible)
             }}
           />
+        </section>
+
+        <section className="panel-section" aria-labelledby={`${panelId}-preset-heading`}>
+          <h2 id={`${panelId}-preset-heading`} className="panel-label">
+            命名预设
+          </h2>
+          <div className="preset-list" aria-label="预设列表">
+            {presets.map((preset) => (
+              <div className="preset-row" key={preset.id}>
+                <button
+                  className={associatedPresetId === preset.id ? 'mode-btn active' : 'mode-btn'}
+                  type="button"
+                  aria-pressed={associatedPresetId === preset.id}
+                  onClick={() => {
+                    onApplyPreset(preset.id)
+                  }}
+                >
+                  {preset.name}
+                  {preset.builtIn ? '（只读）' : ''}
+                </button>
+                {!preset.builtIn && (
+                  <>
+                    <button
+                      className="panel-btn"
+                      type="button"
+                      onClick={() => {
+                        setRenameId(preset.id)
+                        setRenameName(preset.name)
+                      }}
+                    >
+                      重命名
+                    </button>
+                    <button
+                      className="panel-btn"
+                      type="button"
+                      onClick={() => {
+                        onDeletePreset(preset.id)
+                      }}
+                    >
+                      删除
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {renameId !== null && (
+            <div className="preset-save-row">
+              <input
+                type="text"
+                aria-label="预设新名称"
+                value={renameName}
+                onChange={(event) => {
+                  setRenameName(event.currentTarget.value)
+                }}
+              />
+              <button
+                className="panel-btn"
+                type="button"
+                onClick={() => {
+                  onRenamePreset(renameId, renameName)
+                  setRenameId(null)
+                }}
+              >
+                确认重命名
+              </button>
+            </div>
+          )}
+
+          <div className="preset-save-row">
+            <input
+              type="text"
+              aria-label="新预设名称"
+              placeholder="新预设名称"
+              value={presetName}
+              onChange={(event) => {
+                setPresetName(event.currentTarget.value)
+              }}
+            />
+            <button
+              className="panel-btn"
+              type="button"
+              onClick={() => {
+                onSavePresetAs(presetName)
+              }}
+            >
+              另存为
+            </button>
+          </div>
+
+          <div className="display-actions">
+            <button className="panel-btn" type="button" onClick={onSavePreset}>
+              保存预设
+            </button>
+            <button className="panel-btn" type="button" onClick={onRestoreDefaultAppearance}>
+              恢复默认外观
+            </button>
+          </div>
+          {presetNotice !== null && (
+            <p className="panel-hint" role="status">
+              {presetNotice}
+            </p>
+          )}
+          {presetError !== null && (
+            <p className="panel-hint" role="alert">
+              {presetError}
+            </p>
+          )}
         </section>
 
         {coverMissing && (

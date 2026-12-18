@@ -35,10 +35,10 @@ export interface PosterMotionSettings {
 }
 
 export const DEFAULT_POSTER_MOTION: PosterMotionSettings = {
-  windowShadow: { enabled: true, opacity: 0.09, cycleSeconds: 28 },
-  coverShadowBreath: { enabled: true, amplitude: 1.0, cycleSeconds: 6.8 },
-  paperGrain: { enabled: true, fps: 10, opacity: 0.05 },
-  embossedSheen: { enabled: true, periodSeconds: 9.5, durationSeconds: 2.8, opacity: 0.85 },
+  windowShadow: { enabled: true, opacity: 0.07, cycleSeconds: 28 },
+  coverShadowBreath: { enabled: true, amplitude: 1.38, cycleSeconds: 6.8 },
+  paperGrain: { enabled: true, fps: 10, opacity: 0.03 },
+  embossedSheen: { enabled: false, periodSeconds: 9.5, durationSeconds: 2.8, opacity: 0.85 },
 }
 
 /** Prototype slider ranges in whole percent; config values are percent / 100. */

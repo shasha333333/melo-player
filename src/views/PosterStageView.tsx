@@ -6,7 +6,12 @@ import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
 import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
-import type { LoadedSong, PlaybackStatus, TrackInfoField } from '../session/MeloPlayerSession'
+import type {
+  LoadedSong,
+  PlaybackStatus,
+  Preset,
+  TrackInfoField,
+} from '../session/MeloPlayerSession'
 import type { CoverArtwork } from '../session/ports'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
@@ -26,6 +31,10 @@ interface PosterStageViewProps {
   readonly lyrics: LyricsState
   readonly lyricsError: string | null
   readonly errorMessage: string | null
+  readonly presets: readonly Preset[]
+  readonly associatedPresetId: string | null
+  readonly presetNotice: string | null
+  readonly presetError: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
   readonly onReplay: () => void
@@ -39,6 +48,12 @@ interface PosterStageViewProps {
   readonly onApplyLyricsText: (rawText: string) => void
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
+  readonly onApplyPreset: (presetId: string) => void
+  readonly onSavePreset: () => void
+  readonly onSavePresetAs: (name: string) => void
+  readonly onRenamePreset: (presetId: string, name: string) => void
+  readonly onDeletePreset: (presetId: string) => void
+  readonly onRestoreDefaultAppearance: () => void
 }
 
 const TYPING_SHORTCUT_IGNORE_SELECTOR =
@@ -169,6 +184,10 @@ export function PosterStageView({
   lyrics,
   lyricsError,
   errorMessage,
+  presets,
+  associatedPresetId,
+  presetNotice,
+  presetError,
   onPlay,
   onPause,
   onReplay,
@@ -182,6 +201,12 @@ export function PosterStageView({
   onApplyLyricsText,
   onReplaceLyricsFile,
   onClearLyricsError,
+  onApplyPreset,
+  onSavePreset,
+  onSavePresetAs,
+  onRenamePreset,
+  onDeletePreset,
+  onRestoreDefaultAppearance,
 }: PosterStageViewProps) {
   const { poster, playback, cover, coverColorUnavailable } = song
   const identity = [poster.artist, poster.year].filter((part) => part !== undefined).join(' // ')
@@ -385,6 +410,10 @@ export function PosterStageView({
           lyricsError={lyricsError}
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
+          presets={presets}
+          associatedPresetId={associatedPresetId}
+          presetNotice={presetNotice}
+          presetError={presetError}
           onSelectTheme={onSelectTheme}
           onSetTrackInfoField={onSetTrackInfoField}
           onSetMotionEnabled={onSetMotionEnabled}
@@ -402,6 +431,12 @@ export function PosterStageView({
             setIsPureMode(true)
             setPureModeMessage('已进入纯净模式，按 H 键恢复控制界面。')
           }}
+          onApplyPreset={onApplyPreset}
+          onSavePreset={onSavePreset}
+          onSavePresetAs={onSavePresetAs}
+          onRenamePreset={onRenamePreset}
+          onDeletePreset={onDeletePreset}
+          onRestoreDefaultAppearance={onRestoreDefaultAppearance}
         />
       )}
       <p className="visually-hidden" role="status">

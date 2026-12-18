@@ -84,6 +84,11 @@ export interface MeloPlayerSessionState {
   readonly theme: ResolvedTheme
   readonly motion: PosterMotionSettings
   readonly layout: PosterLayoutSettings
+  readonly presets: readonly Preset[]
+  readonly workingAppearance: PresetDraft
+  readonly associatedPresetId: string | null
+  readonly presetNotice: string | null
+  readonly presetError: string | null
   readonly energy: number
   readonly reducedMotion: boolean
   readonly motionFrame: PosterMotionFrame
@@ -91,6 +96,18 @@ export interface MeloPlayerSessionState {
   readonly lyrics: LyricsState
   readonly lyricDisplay: LyricDisplay
   readonly lyricsError: string | null
+}
+
+export interface PresetDraft {
+  readonly theme: { readonly strategy: ThemeStrategy }
+  readonly layout: PosterLayoutSettings
+  readonly motion: PosterMotionSettings
+}
+
+export interface Preset extends PresetDraft {
+  readonly id: string
+  readonly name: string
+  readonly builtIn: boolean
 }
 
 export interface MeloPlayerSessionPorts {
@@ -102,6 +119,40 @@ export interface MeloPlayerSessionPorts {
 }
 
 const INITIAL_THEME = resolveTheme('follow-cover', null)
+
+const BUILTIN_DEFAULT_PRESET: Preset = {
+  id: 'builtin-default',
+  name: '内置默认',
+  builtIn: true,
+  theme: { strategy: 'follow-cover' },
+  layout: DEFAULT_POSTER_LAYOUT,
+  motion: DEFAULT_POSTER_MOTION,
+}
+
+function clonePresetDraft(
+  themeStrategy: ThemeStrategy,
+  layout: PosterLayoutSettings,
+  motion: PosterMotionSettings,
+): PresetDraft {
+  return {
+    theme: { strategy: themeStrategy },
+    layout: { ...layout },
+    motion: {
+      windowShadow: { ...motion.windowShadow },
+      coverShadowBreath: { ...motion.coverShadowBreath },
+      paperGrain: { ...motion.paperGrain },
+      embossedSheen: { ...motion.embossedSheen },
+    },
+  }
+}
+
+function presetDraftFromPreset(preset: Preset): PresetDraft {
+  return clonePresetDraft(preset.theme.strategy, preset.layout, preset.motion)
+}
+
+function samePresetName(left: string, right: string): boolean {
+  return left.trim() === right.trim()
+}
 
 type MeloPlayerSessionStateInput = Omit<
   MeloPlayerSessionState,
@@ -116,6 +167,11 @@ const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   theme: INITIAL_THEME,
   motion: DEFAULT_POSTER_MOTION,
   layout: DEFAULT_POSTER_LAYOUT,
+  presets: [BUILTIN_DEFAULT_PRESET],
+  workingAppearance: clonePresetDraft('follow-cover', DEFAULT_POSTER_LAYOUT, DEFAULT_POSTER_MOTION),
+  associatedPresetId: BUILTIN_DEFAULT_PRESET.id,
+  presetNotice: null,
+  presetError: null,
   energy: 0,
   reducedMotion: false,
   lyrics: MISSING_LYRICS,
@@ -277,6 +333,7 @@ export class MeloPlayerSession {
     this.sourceFile = null
     this.currentCoverTone = null
     this.setState({
+      ...this.state,
       screen: 'start',
       loadingFileName: file.name,
       errorMessage: null,
@@ -351,6 +408,7 @@ export class MeloPlayerSession {
     const trackInfo = createTrackInfo(file.name, inspected.tags)
     const lyrics = parseLyrics(inspected.lyrics?.rawText)
     this.setState({
+      ...this.state,
       screen: 'poster',
       loadingFileName: null,
       errorMessage: null,
@@ -376,6 +434,9 @@ export class MeloPlayerSession {
     this.setState({
       ...this.state,
       theme: resolveTheme(strategy, this.currentCoverTone),
+      workingAppearance: clonePresetDraft(strategy, this.state.layout, this.state.motion),
+      presetNotice: null,
+      presetError: null,
     })
   }
 
@@ -407,9 +468,13 @@ export class MeloPlayerSession {
       return
     }
 
+    const motion = withMotionLayerEnabled(this.state.motion, layer, enabled)
     this.setState({
       ...this.state,
-      motion: withMotionLayerEnabled(this.state.motion, layer, enabled),
+      motion,
+      workingAppearance: clonePresetDraft(this.state.theme.strategy, this.state.layout, motion),
+      presetNotice: null,
+      presetError: null,
     })
   }
 
@@ -431,7 +496,13 @@ export class MeloPlayerSession {
       return
     }
 
-    this.setState({ ...this.state, layout })
+    this.setState({
+      ...this.state,
+      layout,
+      workingAppearance: clonePresetDraft(this.state.theme.strategy, layout, this.state.motion),
+      presetNotice: null,
+      presetError: null,
+    })
   }
 
   /**
@@ -509,6 +580,242 @@ export class MeloPlayerSession {
     }
 
     this.setState({ ...this.state, lyricsError: null })
+  }
+
+  applyPreset(presetId: string): void {
+    const preset = this.state.presets.find((item) => item.id === presetId)
+    if (preset === undefined) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '预设不存在，当前外观未更改。',
+      })
+      return
+    }
+
+    const draft = presetDraftFromPreset(preset)
+    this.setState({
+      ...this.state,
+      theme: resolveTheme(draft.theme.strategy, this.currentCoverTone),
+      layout: { ...draft.layout },
+      motion: {
+        windowShadow: { ...draft.motion.windowShadow },
+        coverShadowBreath: { ...draft.motion.coverShadowBreath },
+        paperGrain: { ...draft.motion.paperGrain },
+        embossedSheen: { ...draft.motion.embossedSheen },
+      },
+      workingAppearance: draft,
+      associatedPresetId: preset.id,
+      presetNotice: `已应用预设「${preset.name}」。`,
+      presetError: null,
+    })
+  }
+
+  savePreset(): void {
+    const associated = this.state.presets.find(
+      (preset) => preset.id === this.state.associatedPresetId,
+    )
+    if (associated === undefined) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '请先使用「另存为」为当前外观创建一个命名预设。',
+      })
+      return
+    }
+    if (associated.builtIn) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '内置默认只读，不能覆盖。请使用「另存为」创建命名预设。',
+      })
+      return
+    }
+
+    const updated: Preset = {
+      ...associated,
+      ...this.state.workingAppearance,
+      layout: { ...this.state.workingAppearance.layout },
+      motion: {
+        windowShadow: { ...this.state.workingAppearance.motion.windowShadow },
+        coverShadowBreath: { ...this.state.workingAppearance.motion.coverShadowBreath },
+        paperGrain: { ...this.state.workingAppearance.motion.paperGrain },
+        embossedSheen: { ...this.state.workingAppearance.motion.embossedSheen },
+      },
+    }
+    this.setState({
+      ...this.state,
+      presets: this.state.presets.map((preset) => (preset.id === associated.id ? updated : preset)),
+      presetNotice: `已保存预设「${associated.name}」。`,
+      presetError: null,
+    })
+  }
+
+  savePresetAs(rawName: string): void {
+    const name = rawName.trim()
+    if (name.length === 0) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '预设名称不能为空。',
+      })
+      return
+    }
+    if (this.state.presets.some((preset) => samePresetName(preset.name, name))) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: `预设名称「${name}」已存在，请换一个名称。`,
+      })
+      return
+    }
+
+    const preset: Preset = {
+      id: `user-preset-${Date.now()}-${this.state.presets.length}`,
+      name,
+      builtIn: false,
+      theme: { ...this.state.workingAppearance.theme },
+      layout: { ...this.state.workingAppearance.layout },
+      motion: {
+        windowShadow: { ...this.state.workingAppearance.motion.windowShadow },
+        coverShadowBreath: { ...this.state.workingAppearance.motion.coverShadowBreath },
+        paperGrain: { ...this.state.workingAppearance.motion.paperGrain },
+        embossedSheen: { ...this.state.workingAppearance.motion.embossedSheen },
+      },
+    }
+    this.setState({
+      ...this.state,
+      presets: [...this.state.presets, preset],
+      associatedPresetId: preset.id,
+      presetNotice: `已另存为预设「${name}」。`,
+      presetError: null,
+    })
+  }
+
+  renamePreset(presetId: string, rawName: string): void {
+    const preset = this.state.presets.find((item) => item.id === presetId)
+    if (preset === undefined) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '预设不存在，未重命名。',
+      })
+      return
+    }
+    if (preset.builtIn) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '内置预设不能重命名。',
+      })
+      return
+    }
+
+    const name = rawName.trim()
+    if (name.length === 0) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '预设名称不能为空。',
+      })
+      return
+    }
+    if (
+      this.state.presets.some((item) => item.id !== presetId && samePresetName(item.name, name))
+    ) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: `预设名称「${name}」已存在，请换一个名称。`,
+      })
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      presets: this.state.presets.map((item) => (item.id === presetId ? { ...item, name } : item)),
+      presetNotice: `已将预设重命名为「${name}」。`,
+      presetError: null,
+    })
+  }
+
+  deletePreset(presetId: string): void {
+    const preset = this.state.presets.find((item) => item.id === presetId)
+    if (preset === undefined) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '预设不存在，未删除。',
+      })
+      return
+    }
+    if (preset.builtIn) {
+      this.setState({
+        ...this.state,
+        presetNotice: null,
+        presetError: '内置预设不能删除。',
+      })
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      presets: this.state.presets.filter((item) => item.id !== presetId),
+      associatedPresetId:
+        this.state.associatedPresetId === presetId ? null : this.state.associatedPresetId,
+      presetNotice: `已删除预设「${preset.name}」，当前工作外观保持不变。`,
+      presetError: null,
+    })
+  }
+
+  restoreDefaultAppearance(): void {
+    const draft = presetDraftFromPreset(BUILTIN_DEFAULT_PRESET)
+    this.setState({
+      ...this.state,
+      theme: resolveTheme(draft.theme.strategy, this.currentCoverTone),
+      layout: { ...draft.layout },
+      motion: {
+        windowShadow: { ...draft.motion.windowShadow },
+        coverShadowBreath: { ...draft.motion.coverShadowBreath },
+        paperGrain: { ...draft.motion.paperGrain },
+        embossedSheen: { ...draft.motion.embossedSheen },
+      },
+      workingAppearance: draft,
+      associatedPresetId: BUILTIN_DEFAULT_PRESET.id,
+      presetNotice: '已恢复内置默认外观。',
+      presetError: null,
+    })
+  }
+
+  clearPresetMessage(): void {
+    if (this.state.presetNotice === null && this.state.presetError === null) {
+      return
+    }
+    this.setState({ ...this.state, presetNotice: null, presetError: null })
+  }
+
+  createPreset(name: string): void {
+    this.savePresetAs(name)
+  }
+
+  savePresetAsName(name: string): void {
+    this.savePresetAs(name)
+  }
+
+  applyNamedPreset(presetId: string): void {
+    this.applyPreset(presetId)
+  }
+
+  renameUserPreset(presetId: string, name: string): void {
+    this.renamePreset(presetId, name)
+  }
+
+  deleteUserPreset(presetId: string): void {
+    this.deletePreset(presetId)
+  }
+
+  resetDefaultAppearance(): void {
+    this.restoreDefaultAppearance()
   }
 
   async play(): Promise<void> {
@@ -766,6 +1073,7 @@ export class MeloPlayerSession {
 
   private showSelectionError(fileName: string): void {
     this.setState({
+      ...this.state,
       screen: 'start',
       loadingFileName: null,
       errorMessage: `无法读取「${fileName}」的音频信息，请选择有效的本地音频文件后重试。`,
@@ -807,7 +1115,13 @@ export class MeloPlayerSession {
       return
     }
 
-    this.setState({ ...this.state, motion })
+    this.setState({
+      ...this.state,
+      motion,
+      workingAppearance: clonePresetDraft(this.state.theme.strategy, this.state.layout, motion),
+      presetNotice: null,
+      presetError: null,
+    })
   }
 
   private refreshReducedMotion(): void {
