@@ -76,6 +76,15 @@ npx playwright install chromium
 
 Playwright 通过 `playwright.config.ts` 的 `webServer` 自动运行生产构建与预览，不需要手动先开服务器。
 
+### UI 巡检脚本
+
+```bash
+# 需要先运行 npm run dev（或设置 MELO_URL 指向已有页面）
+npm run inspect:layout
+```
+
+`scripts/inspect-layout.mjs` 会在 1440×810 视口下选歌、开关幽灵线、播放并暂停、打开抽屉与进入纯净模式，截图输出到系统临时目录 `melo-layout-check/`。脚本使用可访问角色与状态等待（等待「暂停」/「继续播放」按钮和真实渲染帧）而不是按夹具时长猜固定 sleep；任何一步失败时，`scripts/playwright-diagnostics.mjs` 会先输出页面 URL、标题、所有按钮的 accessible name、暂停按钮数量与舞台主文本，再抛出错误。其他 ad-hoc 巡检脚本可复用 `withFailureDiagnostics`、`collectPageDiagnostics` 与 `logPageDiagnostics`。
+
 ## 模块边界
 
 项目遵循 [ADR-0001](docs/adr/0001-local-first-browser-architecture.md)：纯浏览器单页应用，无后端、无运行时 CDN、无在线素材查询；并遵循 [ADR-0002](docs/adr/0002-realtime-poster-not-video-renderer.md)：只做实时歌词海报，当前不做离线视频导出。
@@ -89,6 +98,7 @@ Playwright 通过 `playwright.config.ts` 的 `webServer` 自动运行生产构�
 - `src/media/`：浏览器媒体适配器。`MusicMetadataInspector` 实现 `MediaInspector`，用 `music-metadata` 从用户选中的 `File` 在本机解析标签、内嵌封面（优先 front cover）与内嵌歌词（优先读取原生标签中的原始歌词文本，缺失时用 `lyricsToLrc` 由 `common.lyrics` 的同步行重建；提取同步类型），并用 `decodeAudioData` 验证可解码性与时长完整性；`CanvasCoverAnalyzer` 实现 `CoverAnalyzer`，把封面画到 32×32 采样画布取平均 RGB 并计算 Rec.601 亮度摘要；`HtmlAudioEngine` 实现 `AudioEngine`，管理对象 URL 生命周期与真实 `<audio>` 元素、播放/暂停/归零、当前位置，并在首次播放时懒创建 Web Audio `AnalyserNode`（fftSize 256）以提供前 18 个频点的实时能量，把 `ended`/`error` 事件转成端口事件。三者都不决定展示规则，也不联网。
 - `src/App.tsx`、`src/main.tsx`、`src/views/`、`src/App.css`、`src/index.css`：很薄的组合根与 React 视图层。`App` 创建真实适配器与会话并用 `useSyncExternalStore` 订阅快照，播放中通过 `requestAnimationFrame` 每帧调用会话的 `samplePlaybackClock()` 采样音频位置与能量（不累加独立时钟）；`StartView` 负责选歌入口/加载/错误提示；`PosterStageView` 把会话解析出的主题类/属性与 CSS 变量写到舞台作用域，呈现内嵌封面或中性占位封面、海报文案、时间码与播放按钮，按 `layout` 给可隐藏元素加 `.hidden-el`，并持有纯净模式（`H` 键、隐藏 UI）状态；`usePosterMotionRenderer` 是命令式逐帧渲染层，只把 `motionFrame`/`ghostLineFrame` 写到 DOM 样式、颗粒 Canvas 与幽灵线 Canvas（含 ResizeObserver 适配）；`useFullscreenToggle` 封装 Fullscreen API 状态与可见错误提示；`SettingsDrawer` 是悬浮设置按钮与抽屉外壳（主题三态、四层动效开关/滑杆/读数、排版四开关、封面缺失提示、展示控制按钮），`formatTimecode` 负责 `mm:ss` 格式化。
 - `src/**/*.test.ts`：Vitest 测试与源码同置，只通过公共契约（优先是 `MeloPlayerSession`）观察行为。
+- `scripts/`：开发者辅助脚本（不属于运行时）。`inspect-layout.mjs` 是状态驱动的浏览器 UI 巡检入口，`playwright-diagnostics.mjs` 提供失败时的页面状态诊断工具。
 - `e2e/`：Playwright 测试，只通过真实浏览器中可见的界面、可访问角色与真实文件/存储验证用户旅程，不读取 React 内部状态。`e2e/motion.spec.ts` 用真实音频播放验证四层随时间推进、暂停冻结、抽屉开关/滑杆与样式/读数变化；`e2e/layout.spec.ts` 验证排版开关、隐藏后版位稳定、幽灵线绘制/暂停冻结/开关、纯净模式与 `H` 键、浏览器全屏切换以及真实 `prefers-reduced-motion` 媒体查询下的静态化与时间码推进；`e2e/lyrics.spec.ts` 用原创含内嵌时间歌词的 FLAC 夹具验证首个时间戳前无歌词、播放时逐行切换、暂停冻结、最后一行保持到结束，以及无歌词歌曲不残留假歌词。`e2e/fixtures/` 是原创合成音频夹具（带标签的短正弦波、无标签短音频、伪装成音频的文本、带内嵌浅色/深色封面的短音频、带内嵌时间轴歌词的 FLAC）与生成说明，不含第三方歌曲或版权素材。
 - `.scratch/melo-player-alpha/`：本地 issue tracker 中的 spec 与 tickets；`docs/`、`GLOSSARY.md`、`the_beatles_white_album.html` 是决策文档与原始原型参考，运行时不得依赖原型文件。
 
