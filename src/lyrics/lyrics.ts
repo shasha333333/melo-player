@@ -26,7 +26,7 @@ export const EMPTY_LYRIC_DISPLAY: LyricDisplay = {
   previousText: null,
 }
 
-const TIMESTAMP_PATTERN = /\[(\d{2}):(\d{2})(?:\.(\d{2,3}))?\]/g
+const LRC_TIMESTAMP_SOURCE = String.raw`\[(\d{1,3}):(\d{2})(?:\.(\d{2,3}))?\]`
 const LINE_BREAK_PATTERN = /\r\n?|\n/
 
 interface OrderedTimedLine extends TimedLyricLine {
@@ -35,7 +35,7 @@ interface OrderedTimedLine extends TimedLyricLine {
 
 function timestampsInLine(line: string): number[] {
   const timestamps: number[] = []
-  const pattern = new RegExp(TIMESTAMP_PATTERN.source, 'g')
+  const pattern = new RegExp(LRC_TIMESTAMP_SOURCE, 'g')
   let match: RegExpExecArray | null
   while ((match = pattern.exec(line)) !== null) {
     const minutes = Number.parseInt(match[1], 10)
@@ -47,7 +47,11 @@ function timestampsInLine(line: string): number[] {
 }
 
 function stripTimestamps(line: string): string {
-  return line.replace(new RegExp(TIMESTAMP_PATTERN.source, 'g'), '').trim()
+  return line.replace(new RegExp(LRC_TIMESTAMP_SOURCE, 'g'), '').trim()
+}
+
+export function hasLrcTimestamps(text: string): boolean {
+  return new RegExp(LRC_TIMESTAMP_SOURCE).test(text)
 }
 
 /**
@@ -101,10 +105,10 @@ export function resolveLyricDisplay(lyrics: LyricsState, positionSeconds: number
     return EMPTY_LYRIC_DISPLAY
   }
 
-  const positionMs = Number.isFinite(positionSeconds) ? Math.max(0, positionSeconds) * 1000 : 0
+  const positionSecondsValue = Number.isFinite(positionSeconds) ? Math.max(0, positionSeconds) : 0
   let activeIndex = -1
   for (let index = 0; index < lyrics.lines.length; index += 1) {
-    if (lyrics.lines[index].timeMs <= positionMs) {
+    if (lyrics.lines[index].timeMs / 1000 <= positionSecondsValue) {
       activeIndex = index
     } else {
       break
