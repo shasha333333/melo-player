@@ -34,7 +34,7 @@
 
 .app-shell__eyebrow {
   margin: 0;
-  color: #7a756d;
+  color: #625d55;
   font-size: clamp(0.62rem, 0.92vw, 0.9rem);
   font-weight: 500;
   letter-spacing: 0.34em;
@@ -150,7 +150,7 @@
 }
 
 .start-actions__hint {
-  color: #7a756d;
+  color: #625d55;
   font-size: clamp(0.68rem, 0.82vw, 0.78rem);
   letter-spacing: 0.06em;
   line-height: 1.6;
@@ -194,7 +194,7 @@
 
 .poster-stage__identity {
   margin: 0;
-  color: #7a756d;
+  color: #625d55;
   font-size: clamp(0.68rem, 0.95vw, 0.95rem);
   font-weight: 500;
   letter-spacing: 0.2em;
@@ -232,7 +232,7 @@
 
 .poster-stage__subtitle {
   margin: 0;
-  color: #7a756d;
+  color: #625d55;
   font-family:
     'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, 'Noto Serif SC', serif;
   font-size: clamp(1rem, 1.65vw, 1.55rem);
@@ -251,7 +251,7 @@
 
 .poster-stage__serial {
   margin: 0;
-  color: #7a756d;
+  color: #625d55;
   font-family: 'Courier New', ui-monospace, monospace;
   font-size: clamp(0.65rem, 0.82vw, 0.8rem);
   letter-spacing: 0.08em;
