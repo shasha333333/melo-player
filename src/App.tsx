@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 import './App.css'
+import { ReducedMotionMediaQuery } from './environment/ReducedMotionMediaQuery'
 import { CanvasCoverAnalyzer } from './media/CanvasCoverAnalyzer'
 import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
@@ -12,6 +13,7 @@ const session = new MeloPlayerSession({
   mediaInspector: new MusicMetadataInspector(),
   audioEngine: new HtmlAudioEngine(),
   coverAnalyzer: new CanvasCoverAnalyzer(),
+  reducedMotion: new ReducedMotionMediaQuery(),
 })
 
 export function App() {
@@ -41,6 +43,8 @@ export function App() {
         theme={snapshot.theme}
         motion={snapshot.motion}
         motionFrame={snapshot.motionFrame}
+        layout={snapshot.layout}
+        ghostLineFrame={snapshot.ghostLineFrame}
         errorMessage={snapshot.errorMessage}
         onPlay={() => {
           void session.play()
@@ -62,6 +66,9 @@ export function App() {
         }}
         onSetPaperGrainOpacity={(opacity) => {
           session.setPaperGrainOpacity(opacity)
+        }}
+        onSetLayoutVisibility={(key, visible) => {
+          session.setLayoutVisibility(key, visible)
         }}
       />
     )

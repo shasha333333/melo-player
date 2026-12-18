@@ -7,7 +7,9 @@ import type {
   CoverArtwork,
   InspectedAudio,
   MediaInspector,
+  ReducedMotionPreference,
 } from './ports'
+import { resolveGhostLine, type GhostLineFrame } from '../motion/ghostLine'
 import {
   DEFAULT_POSTER_MOTION,
   resolveMotionFrame,
@@ -18,6 +20,12 @@ import {
   type PosterMotionFrame,
   type PosterMotionSettings,
 } from '../motion/posterMotion'
+import {
+  DEFAULT_POSTER_LAYOUT,
+  withLayoutVisibility,
+  type LayoutToggleKey,
+  type PosterLayoutSettings,
+} from '../layout/posterLayout'
 import { resolveTheme, type ResolvedTheme, type ThemeStrategy } from '../theme/posterTheme'
 
 export type SessionScreen = 'start' | 'poster'
@@ -63,32 +71,54 @@ export interface MeloPlayerSessionState {
   readonly song: LoadedSong | null
   readonly theme: ResolvedTheme
   readonly motion: PosterMotionSettings
+  readonly layout: PosterLayoutSettings
   readonly energy: number
+  readonly reducedMotion: boolean
   readonly motionFrame: PosterMotionFrame
+  readonly ghostLineFrame: GhostLineFrame
 }
 
 export interface MeloPlayerSessionPorts {
   readonly mediaInspector: MediaInspector
   readonly audioEngine: AudioEngine
   readonly coverAnalyzer: CoverAnalyzer
+  readonly reducedMotion: ReducedMotionPreference
 }
 
 const INITIAL_THEME = resolveTheme('follow-cover', null)
 
-const INITIAL_STATE: MeloPlayerSessionState = {
+type MeloPlayerSessionStateInput = Omit<MeloPlayerSessionState, 'motionFrame' | 'ghostLineFrame'>
+
+const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   screen: 'start',
   loadingFileName: null,
   errorMessage: null,
   song: null,
   theme: INITIAL_THEME,
   motion: DEFAULT_POSTER_MOTION,
+  layout: DEFAULT_POSTER_LAYOUT,
   energy: 0,
-  motionFrame: resolveMotionFrame(DEFAULT_POSTER_MOTION, {
-    timeSeconds: 0,
-    energy: 0,
-    polarity: INITIAL_THEME.polarity,
-    shadowRgb: INITIAL_THEME.tokens['--shadow-rgb'],
-  }),
+  reducedMotion: false,
+}
+
+function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessionState {
+  const timeSeconds = next.song?.playback.positionSeconds ?? 0
+  return {
+    ...next,
+    motionFrame: resolveMotionFrame(next.motion, {
+      timeSeconds,
+      energy: next.energy,
+      polarity: next.theme.polarity,
+      shadowRgb: next.theme.tokens['--shadow-rgb'],
+      reducedMotion: next.reducedMotion,
+    }),
+    ghostLineFrame: resolveGhostLine({
+      visible: next.layout.showGhostLine,
+      timeSeconds,
+      energy: next.energy,
+      reducedMotion: next.reducedMotion,
+    }),
+  }
 }
 
 function cleanTag(value: string | undefined): string | undefined {
@@ -149,7 +179,7 @@ function isValidDuration(seconds: number): boolean {
 }
 
 export class MeloPlayerSession {
-  private state: MeloPlayerSessionState = INITIAL_STATE
+  private state: MeloPlayerSessionState
   private readonly listeners = new Set<() => void>()
   private latestSelection = 0
   private playbackEpoch = 0
@@ -157,8 +187,15 @@ export class MeloPlayerSession {
   private currentCoverTone: CoverAnalysis | null = null
 
   constructor(private readonly ports: MeloPlayerSessionPorts) {
+    this.state = resolveSessionState({
+      ...INITIAL_STATE_INPUT,
+      reducedMotion: this.ports.reducedMotion.prefersReducedMotion(),
+    })
     this.ports.audioEngine.subscribe((event) => {
       this.handleAudioEngineEvent(event)
+    })
+    this.ports.reducedMotion.subscribe(() => {
+      this.refreshReducedMotion()
     })
   }
 
@@ -183,7 +220,9 @@ export class MeloPlayerSession {
       song: null,
       theme: resolveTheme(this.state.theme.strategy, null),
       motion: this.state.motion,
+      layout: this.state.layout,
       energy: 0,
+      reducedMotion: this.state.reducedMotion,
     })
     this.ports.audioEngine.unload()
 
@@ -251,7 +290,9 @@ export class MeloPlayerSession {
       errorMessage: null,
       theme: resolveTheme(this.state.theme.strategy, coverAnalysis),
       motion: this.state.motion,
+      layout: this.state.layout,
       energy: 0,
+      reducedMotion: this.state.reducedMotion,
       song: {
         fileName: file.name,
         trackInfo,
@@ -291,6 +332,15 @@ export class MeloPlayerSession {
 
   setPaperGrainOpacity(opacity: number): void {
     this.setMotionLevel('paperGrainOpacity', opacity)
+  }
+
+  setLayoutVisibility(key: LayoutToggleKey, visible: boolean): void {
+    const layout = withLayoutVisibility(this.state.layout, key, visible)
+    if (layout === this.state.layout) {
+      return
+    }
+
+    this.setState({ ...this.state, layout })
   }
 
   async play(): Promise<void> {
@@ -542,7 +592,9 @@ export class MeloPlayerSession {
       song: null,
       theme: this.state.theme,
       motion: this.state.motion,
+      layout: this.state.layout,
       energy: this.state.energy,
+      reducedMotion: this.state.reducedMotion,
     })
   }
 
@@ -555,16 +607,17 @@ export class MeloPlayerSession {
     this.setState({ ...this.state, motion })
   }
 
-  private setState(next: Omit<MeloPlayerSessionState, 'motionFrame'>): void {
-    this.state = {
-      ...next,
-      motionFrame: resolveMotionFrame(next.motion, {
-        timeSeconds: next.song?.playback.positionSeconds ?? 0,
-        energy: next.energy,
-        polarity: next.theme.polarity,
-        shadowRgb: next.theme.tokens['--shadow-rgb'],
-      }),
+  private refreshReducedMotion(): void {
+    const reducedMotion = this.ports.reducedMotion.prefersReducedMotion()
+    if (reducedMotion === this.state.reducedMotion) {
+      return
     }
+
+    this.setState({ ...this.state, reducedMotion })
+  }
+
+  private setState(next: MeloPlayerSessionStateInput): void {
+    this.state = resolveSessionState(next)
     for (const listener of this.listeners) {
       listener()
     }

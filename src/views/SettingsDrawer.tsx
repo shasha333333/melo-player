@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 
+import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
 import {
   MOTION_SLIDER_RANGES,
   motionPercent,
@@ -11,13 +12,19 @@ import type { ThemeStrategy } from '../theme/posterTheme'
 interface SettingsDrawerProps {
   readonly themeStrategy: ThemeStrategy
   readonly motion: PosterMotionSettings
+  readonly layout: PosterLayoutSettings
   readonly coverMissing: boolean
   readonly coverColorUnavailable: boolean
+  readonly isFullscreen: boolean
+  readonly fullscreenError: string | null
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
   readonly onSetWindowShadowOpacity: (opacity: number) => void
   readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
   readonly onSetPaperGrainOpacity: (opacity: number) => void
+  readonly onSetLayoutVisibility: (key: LayoutToggleKey, visible: boolean) => void
+  readonly onToggleFullscreen: () => void
+  readonly onHideUi: () => void
 }
 
 const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly label: string }> = [
@@ -26,7 +33,7 @@ const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly 
   { strategy: 'dark-gallery', label: '暗场' },
 ]
 
-function MotionToggle({
+function ToggleRow({
   label,
   checked,
   onChange,
@@ -90,13 +97,19 @@ function MotionSlider({
 export function SettingsDrawer({
   themeStrategy,
   motion,
+  layout,
   coverMissing,
   coverColorUnavailable,
+  isFullscreen,
+  fullscreenError,
   onSelectTheme,
   onSetMotionEnabled,
   onSetWindowShadowOpacity,
   onSetCoverShadowBreathAmplitude,
   onSetPaperGrainOpacity,
+  onSetLayoutVisibility,
+  onToggleFullscreen,
+  onHideUi,
 }: SettingsDrawerProps) {
   const [isOpen, setIsOpen] = useState(false)
   const panelId = useId()
@@ -163,7 +176,7 @@ export function SettingsDrawer({
             模块化呼吸动效层
           </h2>
 
-          <MotionToggle
+          <ToggleRow
             label="1. 窗影自然光 (28s 漂移)"
             checked={motion.windowShadow.enabled}
             onChange={(enabled) => {
@@ -181,7 +194,7 @@ export function SettingsDrawer({
             }}
           />
 
-          <MotionToggle
+          <ToggleRow
             label="2. 封面投影微呼吸"
             checked={motion.coverShadowBreath.enabled}
             onChange={(enabled) => {
@@ -199,7 +212,7 @@ export function SettingsDrawer({
             }}
           />
 
-          <MotionToggle
+          <ToggleRow
             label="3. 棉纸颗粒微动 (10fps)"
             checked={motion.paperGrain.enabled}
             onChange={(enabled) => {
@@ -217,11 +230,45 @@ export function SettingsDrawer({
             }}
           />
 
-          <MotionToggle
+          <ToggleRow
             label="4. 压印斜向扫光"
             checked={motion.embossedSheen.enabled}
             onChange={(enabled) => {
               onSetMotionEnabled('embossedSheen', enabled)
+            }}
+          />
+        </section>
+
+        <section className="panel-section" aria-labelledby={`${panelId}-layout-heading`}>
+          <h2 id={`${panelId}-layout-heading`} className="panel-label">
+            排版元素
+          </h2>
+          <ToggleRow
+            label="顶部元信息与时间码"
+            checked={layout.showTopMeta}
+            onChange={(visible) => {
+              onSetLayoutVisibility('showTopMeta', visible)
+            }}
+          />
+          <ToggleRow
+            label="副标题"
+            checked={layout.showSubtitle}
+            onChange={(visible) => {
+              onSetLayoutVisibility('showSubtitle', visible)
+            }}
+          />
+          <ToggleRow
+            label="单语 LRC 歌词"
+            checked={layout.showLyrics}
+            onChange={(visible) => {
+              onSetLayoutVisibility('showLyrics', visible)
+            }}
+          />
+          <ToggleRow
+            label="底部 1px 幽灵呼吸线"
+            checked={layout.showGhostLine}
+            onChange={(visible) => {
+              onSetLayoutVisibility('showGhostLine', visible)
             }}
           />
         </section>
@@ -246,6 +293,30 @@ export function SettingsDrawer({
             <p className="panel-hint">内嵌封面无法读取或取色，已使用内置配色。</p>
           </section>
         )}
+
+        <section className="panel-section" aria-labelledby={`${panelId}-display-heading`}>
+          <h2 id={`${panelId}-display-heading`} className="panel-label">
+            展示控制
+          </h2>
+          <div className="display-actions">
+            <button
+              className="panel-btn"
+              type="button"
+              aria-pressed={isFullscreen}
+              onClick={onToggleFullscreen}
+            >
+              {isFullscreen ? '退出全屏' : '进入全屏'}
+            </button>
+            <button className="panel-btn" type="button" onClick={onHideUi}>
+              隐藏 UI (H)
+            </button>
+          </div>
+          {fullscreenError !== null && (
+            <p className="panel-hint" role="status">
+              {fullscreenError}
+            </p>
+          )}
+        </section>
       </aside>
     </div>
   )

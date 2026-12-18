@@ -2,7 +2,7 @@
 
 Melo Player 是一个**本地优先的歌词海报播放器**：选择一首本地歌曲，自动解析内嵌的标签、封面与带时间轴歌词，进入以 16:9 海报舞台为主的播放/展示视图。歌曲与预设只留在本机，不联网查询素材，也不需要账号或后端。
 
-> 当前进度：**05 四层呼吸动效与参数控制**。应用可以选择本地音频文件，在本机解析内嵌标签与封面并进入 16:9 海报舞台，点击播放可听到真实音频并看到已播/总时长；舞台沿用原型的亮纸/暗场配色与排版，设置抽屉可选择主题并实时开关/调节窗影、封面投影呼吸、棉纸颗粒与压印扫光。歌词同步、排版开关、预设等行为仍由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
+> 当前进度：**06 排版开关、幽灵线、减少动态与纯净/全屏**。应用可以选择本地音频文件，在本机解析内嵌标签与封面并进入 16:9 海报舞台，点击播放可听到真实音频并看到已播/总时长；舞台沿用原型的亮纸/暗场配色与排版，设置抽屉可调节主题、四层呼吸动效与排版显示，支持减少动态、全屏、幽灵线与隐藏 UI 的纯净展示。歌词同步、预设等行为仍由后续 tickets 逐张交付。产品方向见 [spec](.scratch/melo-player-alpha/spec.md)，术语见 [GLOSSARY.md](GLOSSARY.md)。
 
 ## 当前能力
 
@@ -20,11 +20,15 @@ Melo Player 是一个**本地优先的歌词海报播放器**：选择一首本�
   - 棉纸颗粒：480×270 低分辨率 Canvas、10fps、默认强度 `0.05`（5%）；刷新 tick 由 `floor(t × fps)` 从音频时钟派生，同一 tick 始终生成同一组确定性种子像素，不依赖随机刷新计数器。
   - 压印斜向扫光：9.5s 周期内 2.8s 扫过，默认不透明度 `0.85`。
 - 设置抽屉「模块化呼吸动效层」提供四层各自的开关，以及窗影浓度（2–26%）、呼吸幅度（20–180%）、颗粒强度（1–14%）滑杆与百分比读数，调整实时生效；禁用某层时进入原型对应的静态/关闭状态（投影呼吸关闭时按当前极性使用静态阴影），重新启用立即恢复。
+- 设置抽屉「排版元素」可分别显示/隐藏顶部元信息（含时间码）、副标题、单语 LRC 歌词与底部幽灵呼吸线；隐藏用 `visibility: hidden` + 不透明度保留版位，舞台元素不跳动，隐藏内容也不可交互、不被辅助技术读取。排版与动效设置跟随当前工作外观，切换歌曲时保留。
+- 幽灵呼吸线默认关闭；开启后在舞台底部绘制原型的 84 段装饰性合成波（`i = 0..84` 共 85 个采样顶点），只由权威音频时钟与真实播放能量驱动，不宣称也不实现真实频谱；暂停冻结，关闭后隐藏且不绘制。
+- 支持 `prefers-reduced-motion: reduce`：通过可替换的 `ReducedMotionPreference` 媒体查询端口进入会话并监听变化；窗影漂移、封面投影呼吸、棉纸颗粒、压印扫光与幽灵线静态化/禁用（投影使用当前极性的静态阴影，幽灵线冻结在无能量 `t=0` 的静态波形），时间码、播放位置推进与歌曲信息保持正常。
+- 设置抽屉「展示控制」提供全屏与隐藏 UI：全屏按钮通过 Fullscreen API 在进入/退出全屏间切换并跟随 `fullscreenchange`；点击「隐藏 UI (H)」或按 `H` 切换纯净模式，进入时收起/卸载设置抽屉并隐藏播放控件，保留海报内容与时间码；`H` 在输入框、滑杆、复选框、下拉框或可编辑区域聚焦时不触发（也忽略带修饰键与长按重复事件）。
 - 右上角悬浮按钮可展开/收起设置抽屉；主题选择为中文的「跟随封面」「亮纸」「暗场」三态：
   - 默认「跟随封面」：按封面 32×32 采样平均色与 Rec.601 亮度阈值 `0.54` 选择亮纸或暗场极性，并按约定公式派生中心/边缘背景色；无封面时回退内置亮纸调色板。
   - 手动「亮纸」或「暗场」使用原型固定调色板，之后选择新歌或更换封面仍保持手动选择；切回「跟随封面」会立即按当前封面重新推导。
   - 解析结果把极性与全部 CSS 自定义属性写到舞台的同一个作用域，暗场下的封面派生背景与投影令牌实际生效（修正原型中 `body.dark-gallery` 遮蔽根元素派生值的问题）。
-- 目前尚无排版显示开关、幽灵线、减少动态、全屏/纯净模式、歌词同步、预设或内置演示；这些是后续 ticket 的范围。
+- 目前尚无歌词同步、歌曲文字编辑、素材替换、预设、持久化或内置演示；这些是后续 ticket 的范围。
 
 ## 环境要求
 
@@ -74,13 +78,15 @@ Playwright 通过 `playwright.config.ts` 的 `webServer` 自动运行生产构�
 
 项目遵循 [ADR-0001](docs/adr/0001-local-first-browser-architecture.md)：纯浏览器单页应用，无后端、无运行时 CDN、无在线素材查询；并遵循 [ADR-0002](docs/adr/0002-realtime-poster-not-video-renderer.md)：只做实时歌词海报，当前不做离线视频导出。
 
-- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前负责选歌后的加载/错误/海报状态、标签到 `TrackInfo` 与 `PosterCopy` 的映射与回退、最近选择优先的竞态处理、封面素材与缺失状态、三态主题策略与解析后的主题令牌、动效设置与每帧解析结果 `motionFrame`、能量采样（只在真实播放时的时钟采样中读取）、播放状态机（`ready → playing ↔ paused → ended`，播放失败/中断为 `error`）、唯一音频时钟采样、播完停在总时长与重播归零。依赖通过 `MeloPlayerSessionPorts` 注入 `MediaInspector`、`AudioEngine` 与 `CoverAnalyzer` 三个端口，测试使用确定性假端口；后续本地存储也会以端口注入。
+- `src/session/`：无界面的 **`MeloPlayerSession`**，即已约定的主测试缝与状态边界。它拥有用户可见状态与用户意图操作，不导入 React 或 DOM。当前负责选歌后的加载/错误/海报状态、标签到 `TrackInfo` 与 `PosterCopy` 的映射与回退、最近选择优先的竞态处理、封面素材与缺失状态、三态主题策略与解析后的主题令牌、动效设置与每帧解析结果 `motionFrame`、排版设置 `layout`、幽灵线解析结果 `ghostLineFrame`、减少动态环境偏好 `reducedMotion`、能量采样（只在真实播放时的时钟采样中读取）、播放状态机（`ready → playing ↔ paused → ended`，播放失败/中断为 `error`）、唯一音频时钟采样、播完停在总时长与重播归零。依赖通过 `MeloPlayerSessionPorts` 注入 `MediaInspector`、`AudioEngine`、`CoverAnalyzer` 与 `ReducedMotionPreference` 四个端口，测试使用确定性假端口；后续本地存储也会以端口注入。
 - `src/theme/posterTheme.ts`：纯主题领域模块（无 DOM/React）。定义 `ThemeStrategy`（`follow-cover | light-paper | dark-gallery`）、`Polarity`、原型两套调色板令牌、Rec.601 亮度函数、`0.54` 阈值与亮/暗派生色公式；`resolveTheme(strategy, coverAnalysis)` 返回 `{ strategy, polarity, tokens }`，会话快照直接携带该解析结果。
-- `src/motion/`：纯动效领域与 Canvas 绘制。`posterMotion.ts` 定义 `PosterMotionSettings`、原型默认值 `DEFAULT_POSTER_MOTION`、控制范围 `MOTION_SLIDER_RANGES`，并把 `{ timeSeconds, energy, polarity, shadowRgb }` 解析为 `PosterMotionFrame`（窗影的 opacity/位移/缩放、投影呼吸的 lift/boxShadow、颗粒 opacity/tick、扫光的 opacity/translateX）。`paperGrainCanvas.ts` 按 tick 生成确定性种子像素并写入 Canvas。
+- `src/motion/`：纯动效领域与 Canvas 绘制。`posterMotion.ts` 定义 `PosterMotionSettings`、原型默认值 `DEFAULT_POSTER_MOTION`、控制范围 `MOTION_SLIDER_RANGES`，并把 `{ timeSeconds, energy, polarity, shadowRgb, reducedMotion }` 解析为 `PosterMotionFrame`（窗影的 opacity/位移/缩放、投影呼吸的 lift/boxShadow、颗粒 opacity/tick、扫光的 opacity/translateX；`reducedMotion` 时全部进入静态/关闭状态）。`ghostLine.ts` 定义 84 段装饰性合成波的归一化点集与解析器（含减少动态冻结在 `t=0` 无能量波形），`ghostLineCanvas.ts` 负责按 Canvas 尺寸/DPR 绘制。`paperGrainCanvas.ts` 按 tick 生成确定性种子像素并写入 Canvas。
+- `src/layout/posterLayout.ts`：纯排版设置模块。`PosterLayoutSettings` 保存 `showTopMeta`、`showSubtitle`、`showLyrics`、`showGhostLine`（默认前三项开、幽灵线关），`withLayoutVisibility` 返回不可变更新。
+- `src/environment/ReducedMotionMediaQuery.ts`：`ReducedMotionPreference` 端口的浏览器适配器，用 `window.matchMedia('(prefers-reduced-motion: reduce)')` 读取当前偏好并订阅 `change` 事件。
 - `src/media/`：浏览器媒体适配器。`MusicMetadataInspector` 实现 `MediaInspector`，用 `music-metadata` 从用户选中的 `File` 在本机解析标签与内嵌封面（优先 front cover），并用 `decodeAudioData` 验证可解码性与时长完整性；`CanvasCoverAnalyzer` 实现 `CoverAnalyzer`，把封面画到 32×32 采样画布取平均 RGB 并计算 Rec.601 亮度摘要；`HtmlAudioEngine` 实现 `AudioEngine`，管理对象 URL 生命周期与真实 `<audio>` 元素、播放/暂停/归零、当前位置，并在首次播放时懒创建 Web Audio `AnalyserNode`（fftSize 256）以提供前 18 个频点的实时能量，把 `ended`/`error` 事件转成端口事件。三者都不决定展示规则，也不联网。
-- `src/App.tsx`、`src/main.tsx`、`src/views/`、`src/App.css`、`src/index.css`：很薄的组合根与 React 视图层。`App` 创建真实适配器与会话并用 `useSyncExternalStore` 订阅快照，播放中通过 `requestAnimationFrame` 每帧调用会话的 `samplePlaybackClock()` 采样音频位置与能量（不累加独立时钟）；`StartView` 负责选歌入口/加载/错误提示；`PosterStageView` 把会话解析出的主题类/属性与 CSS 变量写到舞台作用域，呈现内嵌封面或中性占位封面、海报文案、时间码与播放按钮；`usePosterMotionRenderer` 是命令式逐帧渲染层，只把 `motionFrame` 写到 DOM 样式与颗粒 Canvas；`SettingsDrawer` 是悬浮设置按钮与抽屉外壳（主题三态、四层动效开关/滑杆/读数、封面缺失提示），`formatTimecode` 负责 `mm:ss` 格式化。
+- `src/App.tsx`、`src/main.tsx`、`src/views/`、`src/App.css`、`src/index.css`：很薄的组合根与 React 视图层。`App` 创建真实适配器与会话并用 `useSyncExternalStore` 订阅快照，播放中通过 `requestAnimationFrame` 每帧调用会话的 `samplePlaybackClock()` 采样音频位置与能量（不累加独立时钟）；`StartView` 负责选歌入口/加载/错误提示；`PosterStageView` 把会话解析出的主题类/属性与 CSS 变量写到舞台作用域，呈现内嵌封面或中性占位封面、海报文案、时间码与播放按钮，按 `layout` 给可隐藏元素加 `.hidden-el`，并持有纯净模式（`H` 键、隐藏 UI）状态；`usePosterMotionRenderer` 是命令式逐帧渲染层，只把 `motionFrame`/`ghostLineFrame` 写到 DOM 样式、颗粒 Canvas 与幽灵线 Canvas（含 ResizeObserver 适配）；`useFullscreenToggle` 封装 Fullscreen API 状态与可见错误提示；`SettingsDrawer` 是悬浮设置按钮与抽屉外壳（主题三态、四层动效开关/滑杆/读数、排版四开关、封面缺失提示、展示控制按钮），`formatTimecode` 负责 `mm:ss` 格式化。
 - `src/**/*.test.ts`：Vitest 测试与源码同置，只通过公共契约（优先是 `MeloPlayerSession`）观察行为。
-- `e2e/`：Playwright 测试，只通过真实浏览器中可见的界面、可访问角色与真实文件/存储验证用户旅程，不读取 React 内部状态。`e2e/motion.spec.ts` 用真实音频播放验证四层随时间推进、暂停冻结、抽屉开关/滑杆与样式/读数变化。`e2e/fixtures/` 是原创合成音频夹具（带标签的短正弦波、无标签短音频、伪装成音频的文本、带内嵌浅色/深色封面的短音频）与生成说明，不含第三方歌曲或版权素材。
+- `e2e/`：Playwright 测试，只通过真实浏览器中可见的界面、可访问角色与真实文件/存储验证用户旅程，不读取 React 内部状态。`e2e/motion.spec.ts` 用真实音频播放验证四层随时间推进、暂停冻结、抽屉开关/滑杆与样式/读数变化；`e2e/layout.spec.ts` 验证排版开关、隐藏后版位稳定、幽灵线绘制/暂停冻结/开关、纯净模式与 `H` 键、浏览器全屏切换以及真实 `prefers-reduced-motion` 媒体查询下的静态化与时间码推进。`e2e/fixtures/` 是原创合成音频夹具（带标签的短正弦波、无标签短音频、伪装成音频的文本、带内嵌浅色/深色封面的短音频）与生成说明，不含第三方歌曲或版权素材。
 - `.scratch/melo-player-alpha/`：本地 issue tracker 中的 spec 与 tickets；`docs/`、`GLOSSARY.md`、`the_beatles_white_album.html` 是决策文档与原始原型参考，运行时不得依赖原型文件。
 
 ## 运行时约束
