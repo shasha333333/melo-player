@@ -39,6 +39,8 @@ export function App() {
       <PosterStageView
         song={snapshot.song}
         theme={snapshot.theme}
+        motion={snapshot.motion}
+        motionFrame={snapshot.motionFrame}
         errorMessage={snapshot.errorMessage}
         onPlay={() => {
           void session.play()
@@ -48,6 +50,18 @@ export function App() {
         }}
         onSelectTheme={(strategy) => {
           session.setThemeStrategy(strategy)
+        }}
+        onSetMotionEnabled={(layer, enabled) => {
+          session.setMotionLayerEnabled(layer, enabled)
+        }}
+        onSetWindowShadowOpacity={(opacity) => {
+          session.setWindowShadowOpacity(opacity)
+        }}
+        onSetCoverShadowBreathAmplitude={(amplitude) => {
+          session.setCoverShadowBreathAmplitude(amplitude)
+        }}
+        onSetPaperGrainOpacity={(opacity) => {
+          session.setPaperGrainOpacity(opacity)
         }}
       />
     )

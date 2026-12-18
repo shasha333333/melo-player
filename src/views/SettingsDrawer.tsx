@@ -1,12 +1,23 @@
 import { useId, useState } from 'react'
 
+import {
+  MOTION_SLIDER_RANGES,
+  motionPercent,
+  type MotionLayerId,
+  type PosterMotionSettings,
+} from '../motion/posterMotion'
 import type { ThemeStrategy } from '../theme/posterTheme'
 
 interface SettingsDrawerProps {
   readonly themeStrategy: ThemeStrategy
+  readonly motion: PosterMotionSettings
   readonly coverMissing: boolean
   readonly coverColorUnavailable: boolean
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
+  readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
+  readonly onSetWindowShadowOpacity: (opacity: number) => void
+  readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
+  readonly onSetPaperGrainOpacity: (opacity: number) => void
 }
 
 const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly label: string }> = [
@@ -15,14 +26,83 @@ const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly 
   { strategy: 'dark-gallery', label: '暗场' },
 ]
 
+function MotionToggle({
+  label,
+  checked,
+  onChange,
+}: {
+  readonly label: string
+  readonly checked: boolean
+  readonly onChange: (checked: boolean) => void
+}) {
+  return (
+    <label className="toggle-row">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => {
+          onChange(event.currentTarget.checked)
+        }}
+      />
+    </label>
+  )
+}
+
+function MotionSlider({
+  id,
+  label,
+  min,
+  max,
+  percent,
+  onChange,
+}: {
+  readonly id: string
+  readonly label: string
+  readonly min: number
+  readonly max: number
+  readonly percent: number
+  readonly onChange: (percent: number) => void
+}) {
+  return (
+    <div className="slider-row">
+      <div className="slider-meta">
+        <label htmlFor={id}>{label}</label>
+        <span aria-hidden="true">{percent}%</span>
+      </div>
+      <input
+        id={id}
+        className="range-input"
+        type="range"
+        min={min}
+        max={max}
+        step={1}
+        value={percent}
+        aria-valuetext={`${percent}%`}
+        onChange={(event) => {
+          onChange(Number(event.currentTarget.value))
+        }}
+      />
+    </div>
+  )
+}
+
 export function SettingsDrawer({
   themeStrategy,
+  motion,
   coverMissing,
   coverColorUnavailable,
   onSelectTheme,
+  onSetMotionEnabled,
+  onSetWindowShadowOpacity,
+  onSetCoverShadowBreathAmplitude,
+  onSetPaperGrainOpacity,
 }: SettingsDrawerProps) {
   const [isOpen, setIsOpen] = useState(false)
   const panelId = useId()
+  const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
+  const breathAmplitudePercent = motionPercent(motion.coverShadowBreath.amplitude)
+  const grainOpacityPercent = motionPercent(motion.paperGrain.opacity)
 
   return (
     <div className="ui-control-anchor">
@@ -76,6 +156,74 @@ export function SettingsDrawer({
               )
             })}
           </div>
+        </section>
+
+        <section className="panel-section" aria-labelledby={`${panelId}-motion-heading`}>
+          <h2 id={`${panelId}-motion-heading`} className="panel-label">
+            模块化呼吸动效层
+          </h2>
+
+          <MotionToggle
+            label="1. 窗影自然光 (28s 漂移)"
+            checked={motion.windowShadow.enabled}
+            onChange={(enabled) => {
+              onSetMotionEnabled('windowShadow', enabled)
+            }}
+          />
+          <MotionSlider
+            id={`${panelId}-window-opacity`}
+            label="窗影浓度"
+            min={MOTION_SLIDER_RANGES.windowShadowOpacity.min}
+            max={MOTION_SLIDER_RANGES.windowShadowOpacity.max}
+            percent={windowOpacityPercent}
+            onChange={(percent) => {
+              onSetWindowShadowOpacity(percent / 100)
+            }}
+          />
+
+          <MotionToggle
+            label="2. 封面投影微呼吸"
+            checked={motion.coverShadowBreath.enabled}
+            onChange={(enabled) => {
+              onSetMotionEnabled('coverShadowBreath', enabled)
+            }}
+          />
+          <MotionSlider
+            id={`${panelId}-breath-amplitude`}
+            label="呼吸幅度"
+            min={MOTION_SLIDER_RANGES.coverShadowBreathAmplitude.min}
+            max={MOTION_SLIDER_RANGES.coverShadowBreathAmplitude.max}
+            percent={breathAmplitudePercent}
+            onChange={(percent) => {
+              onSetCoverShadowBreathAmplitude(percent / 100)
+            }}
+          />
+
+          <MotionToggle
+            label="3. 棉纸颗粒微动 (10fps)"
+            checked={motion.paperGrain.enabled}
+            onChange={(enabled) => {
+              onSetMotionEnabled('paperGrain', enabled)
+            }}
+          />
+          <MotionSlider
+            id={`${panelId}-grain-opacity`}
+            label="颗粒强度"
+            min={MOTION_SLIDER_RANGES.paperGrainOpacity.min}
+            max={MOTION_SLIDER_RANGES.paperGrainOpacity.max}
+            percent={grainOpacityPercent}
+            onChange={(percent) => {
+              onSetPaperGrainOpacity(percent / 100)
+            }}
+          />
+
+          <MotionToggle
+            label="4. 压印斜向扫光"
+            checked={motion.embossedSheen.enabled}
+            onChange={(enabled) => {
+              onSetMotionEnabled('embossedSheen', enabled)
+            }}
+          />
         </section>
 
         {coverMissing && (
