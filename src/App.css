@@ -187,6 +187,8 @@
 .poster-stage__meta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   width: 100%;
   min-height: clamp(1.1rem, 1.6vw, 1.6rem);
   text-align: left;
@@ -200,6 +202,17 @@
   letter-spacing: 0.2em;
   line-height: 1.5;
   text-transform: uppercase;
+}
+
+.poster-stage__time {
+  margin: 0 0 0 auto;
+  color: #625d55;
+  font-size: clamp(0.68rem, 0.95vw, 0.95rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
 .poster-stage__hero {
@@ -242,14 +255,81 @@
 }
 
 .poster-stage__footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: flex-end;
+  column-gap: 1rem;
   width: 100%;
-  min-height: clamp(1.1rem, 1.6vw, 1.6rem);
+  min-height: clamp(2.4rem, 3.2vw, 3rem);
+}
+
+.poster-stage__transport {
+  display: flex;
+  grid-column: 2;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.poster-stage__play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.62em;
+  min-width: 6.8em;
+  padding: 0.62em 1.45em;
+  border: 1px solid rgb(42 40 37 / 24%);
+  border-radius: 999px;
+  color: #2a2825;
+  background: rgb(255 255 255 / 42%);
+  box-shadow: 0 8px 20px rgb(42 40 37 / 9%);
+  font: inherit;
+  font-size: clamp(0.82rem, 1vw, 0.94rem);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+
+.poster-stage__play:hover {
+  border-color: rgb(42 40 37 / 38%);
+  background: rgb(255 255 255 / 72%);
+  transform: translateY(-1px);
+}
+
+.poster-stage__play:active {
+  transform: translateY(0);
+}
+
+.poster-stage__play:focus-visible {
+  outline: 2px solid #8a6d3b;
+  outline-offset: 3px;
+}
+
+.poster-stage__play svg {
+  flex: none;
+}
+
+.poster-stage__error {
+  max-width: min(34rem, 80vw);
+  padding: 0.5em 0.9em;
+  margin: 0;
+  border: 1px solid rgb(138 57 38 / 24%);
+  border-radius: 0.7rem;
+  color: #7c3222;
+  background: rgb(170 68 46 / 8%);
+  font-size: clamp(0.78rem, 0.95vw, 0.9rem);
+  letter-spacing: 0.02em;
+  line-height: 1.55;
 }
 
 .poster-stage__serial {
+  grid-column: 3;
+  justify-self: end;
   margin: 0;
   color: #625d55;
   font-family: 'Courier New', ui-monospace, monospace;
@@ -266,6 +346,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .start-actions__primary {
+    transition: none;
+  }
+
+  .poster-stage__play {
     transition: none;
   }
 

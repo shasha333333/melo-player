@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { MeloPlayerSession, type MeloPlayerSessionState } from './MeloPlayerSession'
-import type { AudioTagSnapshot, InspectedAudio, MediaInspector } from './ports'
+import {
+  MeloPlayerSession,
+  type MeloPlayerSessionPorts,
+  type MeloPlayerSessionState,
+} from './MeloPlayerSession'
+import type {
+  AudioEngine,
+  AudioEngineEvent,
+  AudioTagSnapshot,
+  InspectedAudio,
+  MediaInspector,
+} from './ports'
+
+const DEFAULT_DURATION_SECONDS = 3.5
 
 function createAudioFile(name = 'synthetic-dawn.mp3'): File {
   return new File(['synthetic test bytes'], name, { type: 'audio/mpeg' })
@@ -23,9 +35,53 @@ function createInspectedAudio(overrides: Partial<AudioTagSnapshot> = {}): Inspec
   }
 }
 
+function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
+  let currentTime = 0
+  const durationSeconds = options.durationSeconds ?? DEFAULT_DURATION_SECONDS
+  const listeners = new Set<(event: AudioEngineEvent) => void>()
+
+  const audioEngine: AudioEngine = {
+    load: vi.fn(async () => ({ durationSeconds })),
+    unload: vi.fn(),
+    play: vi.fn(async () => {}),
+    pause: vi.fn(() => {}),
+    restart: vi.fn(() => {
+      currentTime = 0
+    }),
+    getCurrentTime: vi.fn(() => currentTime),
+    subscribe: vi.fn((listener: (event: AudioEngineEvent) => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }),
+  }
+
+  return {
+    audioEngine,
+    durationSeconds,
+    setCurrentTime(seconds: number) {
+      currentTime = seconds
+    },
+    emit(event: AudioEngineEvent) {
+      for (const listener of [...listeners]) {
+        listener(event)
+      }
+    },
+  }
+}
+
+function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPlayerSession {
+  return new MeloPlayerSession({
+    mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
+    audioEngine: createFakeAudioEngine().audioEngine,
+    ...overrides,
+  })
+}
+
 describe('MeloPlayerSession', () => {
   it('starts on the start screen with no loading, error or song', () => {
-    const session = new MeloPlayerSession({
+    const session = createSession({
       mediaInspector: createInspectorReturning(new Promise(() => {})),
     })
 
@@ -43,7 +99,8 @@ describe('MeloPlayerSession', () => {
       resolveInspection = resolve
     })
     const mediaInspector = createInspectorReturning(inspection)
-    const session = new MeloPlayerSession({ mediaInspector })
+    const audio = createFakeAudioEngine()
+    const session = new MeloPlayerSession({ mediaInspector, audioEngine: audio.audioEngine })
     const snapshots: MeloPlayerSessionState[] = []
     const unsubscribe = session.subscribe(() => snapshots.push(session.getSnapshot()))
     const file = createAudioFile()
@@ -62,6 +119,7 @@ describe('MeloPlayerSession', () => {
     await pending
     unsubscribe()
 
+    expect(audio.audioEngine.load).toHaveBeenCalledWith(file)
     expect(session.getSnapshot()).toEqual({
       screen: 'poster',
       loadingFileName: null,
@@ -80,14 +138,18 @@ describe('MeloPlayerSession', () => {
           year: '2026',
           subtitle: 'Synthetic Album',
         },
-        playback: { status: 'paused', positionSeconds: 0 },
+        playback: {
+          status: 'ready',
+          positionSeconds: 0,
+          durationSeconds: audio.durationSeconds,
+        },
       },
     })
     expect(snapshots.length).toBeGreaterThanOrEqual(2)
   })
 
   it('falls back to the filename without its extension when the title tag is missing or blank', async () => {
-    const session = new MeloPlayerSession({
+    const session = createSession({
       mediaInspector: createInspectorReturning(
         Promise.resolve(
           createInspectedAudio({
@@ -117,7 +179,7 @@ describe('MeloPlayerSession', () => {
   })
 
   it('renders only the song identity fields that are actually present', async () => {
-    const session = new MeloPlayerSession({
+    const session = createSession({
       mediaInspector: createInspectorReturning(
         Promise.resolve(
           createInspectedAudio({
@@ -147,7 +209,8 @@ describe('MeloPlayerSession', () => {
         .mockRejectedValueOnce(new Error('unsupported audio container'))
         .mockResolvedValueOnce(createInspectedAudio()),
     }
-    const session = new MeloPlayerSession({ mediaInspector })
+    const audio = createFakeAudioEngine()
+    const session = new MeloPlayerSession({ mediaInspector, audioEngine: audio.audioEngine })
 
     await session.selectAudioFile(createAudioFile('broken.mp3'))
 
@@ -158,6 +221,7 @@ describe('MeloPlayerSession', () => {
     })
     expect(session.getSnapshot().errorMessage).toContain('broken.mp3')
     expect(session.getSnapshot().errorMessage).not.toContain('unsupported audio container')
+    expect(audio.audioEngine.load).not.toHaveBeenCalled()
 
     await session.selectAudioFile(createAudioFile('synthetic-dawn.mp3'))
 
@@ -166,6 +230,24 @@ describe('MeloPlayerSession', () => {
       errorMessage: null,
       song: { poster: { title: 'Synthetic Dawn' } },
     })
+  })
+
+  it('reports an error on the start screen when the browser audio engine cannot load the file', async () => {
+    const audio = createFakeAudioEngine()
+    vi.mocked(audio.audioEngine.load).mockRejectedValueOnce(new Error('unsupported audio'))
+    const session = new MeloPlayerSession({
+      mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
+      audioEngine: audio.audioEngine,
+    })
+
+    await session.selectAudioFile(createAudioFile('unplayable.mp3'))
+
+    expect(session.getSnapshot()).toMatchObject({
+      screen: 'start',
+      loadingFileName: null,
+      song: null,
+    })
+    expect(session.getSnapshot().errorMessage).toContain('unplayable.mp3')
   })
 
   it('keeps the most recently selected song when an earlier inspection finishes late', async () => {
@@ -178,7 +260,11 @@ describe('MeloPlayerSession', () => {
       .fn<MediaInspector['inspect']>()
       .mockReturnValueOnce(firstInspection)
       .mockReturnValueOnce(secondInspection)
-    const session = new MeloPlayerSession({ mediaInspector: { inspect } })
+    const audio = createFakeAudioEngine()
+    const session = new MeloPlayerSession({
+      mediaInspector: { inspect },
+      audioEngine: audio.audioEngine,
+    })
 
     const firstSelection = session.selectAudioFile(createAudioFile('first.mp3'))
     await session.selectAudioFile(createAudioFile('second.mp3'))
@@ -190,5 +276,143 @@ describe('MeloPlayerSession', () => {
       errorMessage: null,
       song: { fileName: 'second.mp3', poster: { title: 'Second Song' } },
     })
+  })
+
+  it('starts playing the loaded audio and samples elapsed position from the engine clock', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+
+    await session.play()
+
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(1)
+    expect(audio.audioEngine.restart).not.toHaveBeenCalled()
+    expect(session.getSnapshot().song?.playback).toEqual({
+      status: 'playing',
+      positionSeconds: 0,
+      durationSeconds: audio.durationSeconds,
+    })
+
+    audio.setCurrentTime(1.75)
+    session.samplePlaybackClock()
+
+    expect(session.getSnapshot().song?.playback).toEqual({
+      status: 'playing',
+      positionSeconds: 1.75,
+      durationSeconds: audio.durationSeconds,
+    })
+  })
+
+  it('pauses at the sampled position, ignores clock samples while paused, and resumes without restarting', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+    await session.play()
+    audio.setCurrentTime(1.5)
+
+    session.pause()
+
+    expect(audio.audioEngine.pause).toHaveBeenCalledTimes(1)
+    expect(session.getSnapshot().song?.playback).toEqual({
+      status: 'paused',
+      positionSeconds: 1.5,
+      durationSeconds: audio.durationSeconds,
+    })
+
+    audio.setCurrentTime(2.7)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().song?.playback.positionSeconds).toBe(1.5)
+
+    audio.setCurrentTime(1.5)
+    await session.play()
+
+    expect(audio.audioEngine.restart).not.toHaveBeenCalled()
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(2)
+    expect(session.getSnapshot().song?.playback.status).toBe('playing')
+
+    audio.setCurrentTime(2.25)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().song?.playback.positionSeconds).toBe(2.25)
+  })
+
+  it('stops at the total duration when the audio ends, does not loop, and restarts from zero on replay', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+    await session.play()
+    audio.setCurrentTime(audio.durationSeconds)
+
+    audio.emit({ type: 'ended' })
+
+    expect(session.getSnapshot().song?.playback).toEqual({
+      status: 'ended',
+      positionSeconds: audio.durationSeconds,
+      durationSeconds: audio.durationSeconds,
+    })
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(1)
+
+    audio.setCurrentTime(999)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'ended',
+      positionSeconds: audio.durationSeconds,
+    })
+
+    await session.play()
+
+    expect(audio.audioEngine.restart).toHaveBeenCalledTimes(1)
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(2)
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'playing',
+      positionSeconds: 0,
+      durationSeconds: audio.durationSeconds,
+    })
+  })
+
+  it('clamps sampled elapsed time to the total duration', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+    await session.play()
+    audio.setCurrentTime(500)
+
+    session.samplePlaybackClock()
+
+    expect(session.getSnapshot().song?.playback.positionSeconds).toBe(audio.durationSeconds)
+  })
+
+  it('reports a visible playback error when the browser rejects play and clears it on a successful retry', async () => {
+    const audio = createFakeAudioEngine()
+    vi.mocked(audio.audioEngine.play).mockRejectedValueOnce(new Error('NotAllowedError'))
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+
+    await session.play()
+
+    expect(session.getSnapshot().song?.playback.status).toBe('error')
+    expect(session.getSnapshot().errorMessage).toContain('synthetic-dawn.mp3')
+    expect(session.getSnapshot().song?.playback.status).not.toBe('playing')
+
+    await session.play()
+
+    expect(session.getSnapshot().song?.playback.status).toBe('playing')
+    expect(session.getSnapshot().errorMessage).toBeNull()
+  })
+
+  it('stops pretending to play and shows an error when the audio engine reports an error mid-playback', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+    await session.play()
+    audio.setCurrentTime(1.25)
+
+    audio.emit({ type: 'error', error: new Error('decode interrupted') })
+
+    expect(audio.audioEngine.pause).toHaveBeenCalled()
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'error',
+      positionSeconds: 1.25,
+    })
+    expect(session.getSnapshot().errorMessage).toContain('synthetic-dawn.mp3')
   })
 })
