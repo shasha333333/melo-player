@@ -2,7 +2,7 @@
 
 **What to build:** 收口整个 alpha 的可访问性、离线自包含与真实浏览器验收：所有核心控件可被键盘和辅助技术理解，运行时不依赖任何外部 CDN，完整 Playwright 冒烟覆盖主要用户旅程并证明没有回归。
 
-**Blocked by:** 10、13、14
+**Blocked by:** 10、10a、13、14
 
 **Status:** ready-for-agent
 
