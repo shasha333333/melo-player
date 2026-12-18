@@ -5,8 +5,29 @@ export interface AudioTagSnapshot {
   readonly year?: string
 }
 
+export interface CoverArtwork {
+  readonly data: Uint8Array
+  readonly mimeType?: string
+}
+
+export interface RgbColor {
+  readonly r: number
+  readonly g: number
+  readonly b: number
+}
+
+export interface CoverAnalysis {
+  readonly averageRgb: RgbColor
+  readonly luminance: number
+}
+
+export interface CoverAnalyzer {
+  analyze(cover: CoverArtwork): Promise<CoverAnalysis>
+}
+
 export interface InspectedAudio {
   readonly tags: AudioTagSnapshot
+  readonly cover?: CoverArtwork
 }
 
 export interface MediaInspector {

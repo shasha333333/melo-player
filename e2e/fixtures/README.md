@@ -26,6 +26,25 @@ ffmpeg -f lavfi -i "sine=frequency=392:sample_rate=44100:duration=3.6" \
   -af "volume=0.06" -c:a libmp3lame -q:a 9 -id3v2_version 3 \
   -metadata title="Long Synthetic Tone" -metadata artist="Test Artist" \
   long-tone.mp3
+
+# Embedded cover fixtures (two 128×128 solid-colour PNGs generated locally):
+#   light-cover.png = rgb(235, 220, 190)
+#   dark-cover.png  = rgb(30, 45, 70)
+ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1.2" \
+  -i light-cover.png -map 0:a -map 1:v -af "volume=0.08" \
+  -c:a libmp3lame -q:a 9 -id3v2_version 3 -c:v copy -disposition:v attached_pic \
+  -metadata title="Mosaic Morning" -metadata artist="Fixture Artisan" \
+  -metadata album="Synthetic Skies" -metadata date="2026" \
+  -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" \
+  light-cover-song.mp3
+
+ffmpeg -f lavfi -i "sine=frequency=392:sample_rate=44100:duration=1.2" \
+  -i dark-cover.png -map 0:a -map 1:v -af "volume=0.06" \
+  -c:a libmp3lame -q:a 9 -id3v2_version 3 -c:v copy -disposition:v attached_pic \
+  -metadata title="Midnight Study" -metadata artist="Fixture Artisan" \
+  -metadata album="Synthetic Skies" -metadata date="2026" \
+  -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" \
+  dark-cover-song.mp3
 ```
 
 - `synthetic-dawn.mp3`: a short sine tone tagged with title, artist, album, year
@@ -41,3 +60,10 @@ ffmpeg -f lavfi -i "sine=frequency=392:sample_rate=44100:duration=3.6" \
   that header-readable files are not accepted without a decodable payload.
 - `corrupt.mp3`: deliberately plain text with an audio extension; tests rejected
   input.
+- `light-cover-song.mp3`: a short tagged sine tone with an embedded 128×128
+  solid PNG cover, average RGB `(235, 220, 190)` / Rec.601 luminance ≈ `0.867`.
+  Drives the follow-cover light-paper polarity and tint assertions.
+- `dark-cover-song.mp3`: a short tagged sine tone with an embedded 128×128
+  solid PNG cover, average RGB `(30, 45, 70)` / Rec.601 luminance ≈ `0.170`.
+  Drives the follow-cover dark-gallery polarity, derived background and dark
+  shadow-token assertions.

@@ -2,9 +2,13 @@ import type {
   AudioEngine,
   AudioEngineEvent,
   AudioTagSnapshot,
+  CoverAnalysis,
+  CoverAnalyzer,
+  CoverArtwork,
   InspectedAudio,
   MediaInspector,
 } from './ports'
+import { resolveTheme, type ResolvedTheme, type ThemeStrategy } from '../theme/posterTheme'
 
 export type SessionScreen = 'start' | 'poster'
 export type PlaybackStatus = 'ready' | 'playing' | 'paused' | 'ended' | 'error'
@@ -37,6 +41,7 @@ export interface LoadedSong {
   readonly trackInfo: TrackInfo
   readonly poster: PosterCopy
   readonly playback: PlaybackState
+  readonly cover: CoverArtwork | null
 }
 
 export interface MeloPlayerSessionState {
@@ -44,11 +49,13 @@ export interface MeloPlayerSessionState {
   readonly loadingFileName: string | null
   readonly errorMessage: string | null
   readonly song: LoadedSong | null
+  readonly theme: ResolvedTheme
 }
 
 export interface MeloPlayerSessionPorts {
   readonly mediaInspector: MediaInspector
   readonly audioEngine: AudioEngine
+  readonly coverAnalyzer: CoverAnalyzer
 }
 
 const INITIAL_STATE: MeloPlayerSessionState = {
@@ -56,6 +63,7 @@ const INITIAL_STATE: MeloPlayerSessionState = {
   loadingFileName: null,
   errorMessage: null,
   song: null,
+  theme: resolveTheme('follow-cover', null),
 }
 
 function cleanTag(value: string | undefined): string | undefined {
@@ -121,6 +129,7 @@ export class MeloPlayerSession {
   private latestSelection = 0
   private playbackEpoch = 0
   private sourceFile: File | null = null
+  private currentCoverTone: CoverAnalysis | null = null
 
   constructor(private readonly ports: MeloPlayerSessionPorts) {
     this.ports.audioEngine.subscribe((event) => {
@@ -141,11 +150,13 @@ export class MeloPlayerSession {
     const selection = ++this.latestSelection
     ++this.playbackEpoch
     this.sourceFile = null
+    this.currentCoverTone = null
     this.setState({
       screen: 'start',
       loadingFileName: file.name,
       errorMessage: null,
       song: null,
+      theme: resolveTheme(this.state.theme.strategy, null),
     })
     this.ports.audioEngine.unload()
 
@@ -163,6 +174,20 @@ export class MeloPlayerSession {
 
     if (selection !== this.latestSelection) {
       return
+    }
+
+    const cover = inspected.cover ?? null
+    let coverAnalysis: CoverAnalysis | null = null
+    if (cover !== null) {
+      try {
+        coverAnalysis = await this.ports.coverAnalyzer.analyze(cover)
+      } catch {
+        coverAnalysis = null
+      }
+
+      if (selection !== this.latestSelection) {
+        return
+      }
     }
 
     let durationSeconds: number
@@ -189,17 +214,27 @@ export class MeloPlayerSession {
     }
 
     this.sourceFile = file
+    this.currentCoverTone = coverAnalysis
     const trackInfo = createTrackInfo(file.name, inspected.tags)
     this.setState({
       screen: 'poster',
       loadingFileName: null,
       errorMessage: null,
+      theme: resolveTheme(this.state.theme.strategy, coverAnalysis),
       song: {
         fileName: file.name,
         trackInfo,
         poster: createPosterCopy(trackInfo),
         playback: { status: 'ready', positionSeconds: 0, durationSeconds },
+        cover: coverAnalysis === null ? null : cover,
       },
+    })
+  }
+
+  setThemeStrategy(strategy: ThemeStrategy): void {
+    this.setState({
+      ...this.state,
+      theme: resolveTheme(strategy, this.currentCoverTone),
     })
   }
 
@@ -446,6 +481,7 @@ export class MeloPlayerSession {
       loadingFileName: null,
       errorMessage: `无法读取「${fileName}」的音频信息，请选择有效的本地音频文件后重试。`,
       song: null,
+      theme: this.state.theme,
     })
   }
 

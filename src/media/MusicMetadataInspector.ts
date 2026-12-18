@@ -1,6 +1,11 @@
 import { parseBlob } from 'music-metadata'
 
-import type { AudioTagSnapshot, InspectedAudio, MediaInspector } from '../session/ports'
+import type {
+  AudioTagSnapshot,
+  CoverArtwork,
+  InspectedAudio,
+  MediaInspector,
+} from '../session/ports'
 
 /**
  * Headers can be readable even when an audio payload is truncated. Decode a
@@ -43,6 +48,16 @@ export class MusicMetadataInspector implements MediaInspector {
       ...(common.year === undefined ? {} : { year: String(common.year) }),
     }
 
-    return { tags }
+    const pictures = common.picture ?? []
+    const picture = pictures.find((candidate) => candidate.type === 'Cover (front)') ?? pictures[0]
+    const cover: CoverArtwork | undefined =
+      picture === undefined || picture.data.byteLength === 0
+        ? undefined
+        : {
+            data: Uint8Array.from(picture.data),
+            ...(picture.format.trim() === '' ? {} : { mimeType: picture.format }),
+          }
+
+    return { tags, ...(cover === undefined ? {} : { cover }) }
   }
 }
