@@ -8,10 +8,13 @@ import {
   type MotionLayerId,
   type PosterMotionSettings,
 } from '../motion/posterMotion'
+import type { TrackInfo, TrackInfoField } from '../session/MeloPlayerSession'
 import type { ThemeStrategy } from '../theme/posterTheme'
 import { LyricsEditor } from './LyricsEditor'
+import { TrackInfoEditor } from './TrackInfoEditor'
 
 interface SettingsDrawerProps {
+  readonly trackInfo: TrackInfo
   readonly themeStrategy: ThemeStrategy
   readonly motion: PosterMotionSettings
   readonly layout: PosterLayoutSettings
@@ -23,6 +26,7 @@ interface SettingsDrawerProps {
   readonly isFullscreen: boolean
   readonly fullscreenError: string | null
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
+  readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
   readonly onSetWindowShadowOpacity: (opacity: number) => void
   readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
@@ -109,6 +113,7 @@ function MotionSlider({
 }
 
 export function SettingsDrawer({
+  trackInfo,
   themeStrategy,
   motion,
   layout,
@@ -120,6 +125,7 @@ export function SettingsDrawer({
   isFullscreen,
   fullscreenError,
   onSelectTheme,
+  onSetTrackInfoField,
   onSetMotionEnabled,
   onSetWindowShadowOpacity,
   onSetCoverShadowBreathAmplitude,
@@ -167,6 +173,8 @@ export function SettingsDrawer({
       </button>
 
       <aside id={panelId} className="control-panel" aria-label="设置面板" hidden={!isOpen}>
+        <TrackInfoEditor trackInfo={trackInfo} onSetField={onSetTrackInfoField} />
+
         <section className="panel-section" aria-labelledby={`${panelId}-theme-heading`}>
           <h2 id={`${panelId}-theme-heading`} className="panel-label">
             主题色逻辑
