@@ -21,12 +21,19 @@ ffmpeg -f lavfi -i "sine=frequency=523.25:sample_rate=44100:duration=1.0" \
   -metadata title="Synthetic Dawn" -metadata artist="Test Artist" \
   -metadata album="Synthetic Album" -metadata date="2026" \
   -metadata track="1" synthetic-dawn.flac
+
+ffmpeg -f lavfi -i "sine=frequency=392:sample_rate=44100:duration=3.6" \
+  -af "volume=0.06" -c:a libmp3lame -q:a 9 -id3v2_version 3 \
+  -metadata title="Long Synthetic Tone" -metadata artist="Test Artist" \
+  long-tone.mp3
 ```
 
 - `synthetic-dawn.mp3`: a short sine tone tagged with title, artist, album, year
   and track number.
 - `synthetic-dawn.flac`: the same tagged metadata in a lossless FLAC container,
   using a different synthetic tone.
+- `long-tone.mp3`: a 3.6 second tagged tone used to observe real playback,
+  pause, resume, and elapsed-time progress in the browser.
 - `untagged-tone.mp3`: a short sine tone with no embedded tags; tests filename
   fallback.
 - `truncated-dawn.mp3`: the first half of `synthetic-dawn.mp3` (2,818 of 5,637
