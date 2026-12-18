@@ -100,6 +100,36 @@ test('edits every song text field from the drawer and shows cleared or fallback 
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('keeps raw focused text through playback re-renders and shows the trimmed session value on blur', async ({
+  page,
+}) => {
+  await openSong(page, 'long-tone.mp3')
+  const panel = await openSettings(page)
+  const titleInput = panel.getByRole('textbox', { name: '标题', exact: true })
+  const title = page.getByRole('heading', { level: 1 })
+  const timecode = page.getByText(/^\d{2}:\d{2} \/ \d{2}:\d{2}$/)
+
+  await titleInput.fill('Focused Draft ')
+  await expect(titleInput).toBeFocused()
+  await expect(titleInput).toHaveValue('Focused Draft ')
+  await expect(title).toHaveText('Focused Draft')
+
+  // Start playback without moving focus, so the audio clock re-renders the
+  // stage on animation frames while the title field stays focused.
+  await page
+    .getByRole('button', { name: '播放' })
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+  await expect(timecode).toHaveText('00:01 / 00:03', { timeout: 2500 })
+  await expect(titleInput).toBeFocused()
+  await expect(titleInput).toHaveValue('Focused Draft ')
+  await expect(title).toHaveText('Focused Draft')
+
+  await titleInput.blur()
+  await expect(titleInput).not.toBeFocused()
+  await expect(titleInput).toHaveValue('Focused Draft')
+})
+
 test('keeps manual song text when switching theme and appearance controls', async ({ page }) => {
   await openSong(page, 'synthetic-dawn.mp3')
   const panel = await openSettings(page)
