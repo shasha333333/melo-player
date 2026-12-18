@@ -1,6 +1,8 @@
 export const PAPER_GRAIN_WIDTH = 480
 export const PAPER_GRAIN_HEIGHT = 270
 
+const grainImageDataCache = new WeakMap<HTMLCanvasElement, ImageData>()
+
 /**
  * Draw the deterministic low-resolution paper grain for a clock-derived tick.
  * The seeded linear-congruential sequence matches the prototype: the same tick
@@ -17,7 +19,11 @@ export function drawPaperGrain(canvas: HTMLCanvasElement, tick: number): void {
     return
   }
 
-  const imageData = context.createImageData(width, height)
+  let imageData = grainImageDataCache.get(canvas)
+  if (imageData === undefined || imageData.width !== width || imageData.height !== height) {
+    imageData = context.createImageData(width, height)
+    grainImageDataCache.set(canvas, imageData)
+  }
   const pixels = imageData.data
   let seed = (tick * 9301 + 49297) % 233280
 
