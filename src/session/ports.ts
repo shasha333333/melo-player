@@ -66,3 +66,22 @@ export interface AudioEngine {
   getEnergy(): number
   subscribe(listener: (event: AudioEngineEvent) => void): () => void
 }
+
+export interface AppearanceStorageSnapshot {
+  readonly schemaVersion: 1
+  readonly presets: ReadonlyArray<unknown>
+  readonly workingAppearance: unknown
+  readonly associatedPresetId: string | null
+}
+
+export type AppearanceStorageLoadResult =
+  | { readonly ok: true; readonly snapshot: unknown | null }
+  | { readonly ok: false; readonly reason: 'unreadable' }
+
+export type AppearanceStorageWriteResult =
+  { readonly ok: true } | { readonly ok: false; readonly reason: 'unwritable' }
+
+export interface AppearanceStorage {
+  load(): AppearanceStorageLoadResult
+  save(snapshot: AppearanceStorageSnapshot): AppearanceStorageWriteResult
+}
