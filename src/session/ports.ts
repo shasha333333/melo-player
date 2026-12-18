@@ -17,8 +17,7 @@ export interface AudioLoadResult {
   readonly durationSeconds: number
 }
 
-export type AudioEngineEvent =
-  { readonly type: 'ended' } | { readonly type: 'error'; readonly error?: unknown }
+export type AudioEngineEvent = { readonly type: 'ended' } | { readonly type: 'error' }
 
 export interface AudioEngine {
   load(file: File): Promise<AudioLoadResult>
@@ -27,5 +26,6 @@ export interface AudioEngine {
   pause(): void
   restart(): void
   getCurrentTime(): number
+  isEnded(): boolean
   subscribe(listener: (event: AudioEngineEvent) => void): () => void
 }

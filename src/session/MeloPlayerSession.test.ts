@@ -37,18 +37,23 @@ function createInspectedAudio(overrides: Partial<AudioTagSnapshot> = {}): Inspec
 
 function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
   let currentTime = 0
+  let ended = false
   const durationSeconds = options.durationSeconds ?? DEFAULT_DURATION_SECONDS
   const listeners = new Set<(event: AudioEngineEvent) => void>()
 
   const audioEngine: AudioEngine = {
     load: vi.fn(async () => ({ durationSeconds })),
     unload: vi.fn(),
-    play: vi.fn(async () => {}),
+    play: vi.fn(async () => {
+      ended = false
+    }),
     pause: vi.fn(() => {}),
     restart: vi.fn(() => {
       currentTime = 0
+      ended = false
     }),
     getCurrentTime: vi.fn(() => currentTime),
+    isEnded: vi.fn(() => ended),
     subscribe: vi.fn((listener: (event: AudioEngineEvent) => void) => {
       listeners.add(listener)
       return () => {
@@ -63,7 +68,13 @@ function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
     setCurrentTime(seconds: number) {
       currentTime = seconds
     },
+    setEnded(value: boolean) {
+      ended = value
+    },
     emit(event: AudioEngineEvent) {
+      if (event.type === 'ended') {
+        ended = true
+      }
       for (const listener of [...listeners]) {
         listener(event)
       }
@@ -406,7 +417,7 @@ describe('MeloPlayerSession', () => {
     await session.play()
     audio.setCurrentTime(1.25)
 
-    audio.emit({ type: 'error', error: new Error('decode interrupted') })
+    audio.emit({ type: 'error' })
 
     expect(audio.audioEngine.pause).toHaveBeenCalled()
     expect(session.getSnapshot().song?.playback).toMatchObject({
@@ -414,5 +425,39 @@ describe('MeloPlayerSession', () => {
       positionSeconds: 1.25,
     })
     expect(session.getSnapshot().errorMessage).toContain('synthetic-dawn.mp3')
+  })
+
+  it('settles into the ended state when pause is requested after the audio already reached its end', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+    await session.play()
+    audio.setCurrentTime(audio.durationSeconds)
+    audio.setEnded(true)
+
+    session.pause()
+
+    expect(session.getSnapshot().song?.playback).toEqual({
+      status: 'ended',
+      positionSeconds: audio.durationSeconds,
+      durationSeconds: audio.durationSeconds,
+    })
+  })
+
+  it('reloads the retained file so a retry after a media error can recover', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    const file = createAudioFile()
+    await session.selectAudioFile(file)
+    await session.play()
+    audio.emit({ type: 'error' })
+    expect(session.getSnapshot().song?.playback.status).toBe('error')
+
+    await session.play()
+
+    expect(audio.audioEngine.load).toHaveBeenCalledTimes(2)
+    expect(audio.audioEngine.load).toHaveBeenLastCalledWith(file)
+    expect(session.getSnapshot().song?.playback.status).toBe('playing')
+    expect(session.getSnapshot().errorMessage).toBeNull()
   })
 })
