@@ -50,6 +50,8 @@ export interface TrackInfo {
   readonly serial?: string
 }
 
+export type TrackInfoField = 'title' | 'artist' | 'album' | 'year' | 'subtitle' | 'serial'
+
 export interface PosterCopy {
   readonly title: string
   readonly artist?: string
@@ -184,6 +186,45 @@ function createPosterCopy(trackInfo: TrackInfo): PosterCopy {
     ...(subtitle === undefined ? {} : { subtitle }),
     ...(serial === undefined ? {} : { serial }),
   }
+}
+
+/**
+ * Rebuild the editable song text after one field changed. Whitespace-only
+ * input is missing text, so optional fields drop out instead of keeping an
+ * empty string. A missing title falls back to the filename, never to the
+ * original title tag of a song the user has already edited.
+ */
+function editTrackInfo(
+  previous: TrackInfo,
+  field: TrackInfoField,
+  rawValue: string,
+  fileName: string,
+): TrackInfo | null {
+  const title =
+    field === 'title' ? (cleanTag(rawValue) ?? titleFromFileName(fileName)) : previous.title
+  const artist = cleanTag(field === 'artist' ? rawValue : previous.artist)
+  const album = cleanTag(field === 'album' ? rawValue : previous.album)
+  const year = cleanTag(field === 'year' ? rawValue : previous.year)
+  const subtitle = cleanTag(field === 'subtitle' ? rawValue : previous.subtitle)
+  const serial = cleanTag(field === 'serial' ? rawValue : previous.serial)
+
+  const next: TrackInfo = {
+    title,
+    ...(artist === undefined ? {} : { artist }),
+    ...(album === undefined ? {} : { album }),
+    ...(year === undefined ? {} : { year }),
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(serial === undefined ? {} : { serial }),
+  }
+  const fields: readonly TrackInfoField[] = [
+    'title',
+    'artist',
+    'album',
+    'year',
+    'subtitle',
+    'serial',
+  ]
+  return fields.some((key) => next[key] !== previous[key]) ? next : null
 }
 
 function clampPosition(seconds: number, durationSeconds: number): number {
@@ -335,6 +376,29 @@ export class MeloPlayerSession {
     this.setState({
       ...this.state,
       theme: resolveTheme(strategy, this.currentCoverTone),
+    })
+  }
+
+  /**
+   * Edit one song text field. Blank or whitespace-only input is missing text:
+   * optional fields disappear instead of rendering empty or sentinel values.
+   * Manual edits stay on the current song only and are never recomputed from
+   * the original tags by appearance or playback updates.
+   */
+  setTrackInfoField(field: TrackInfoField, rawValue: string): void {
+    const song = this.state.song
+    if (this.state.screen !== 'poster' || song === null) {
+      return
+    }
+
+    const trackInfo = editTrackInfo(song.trackInfo, field, rawValue, song.fileName)
+    if (trackInfo === null) {
+      return
+    }
+
+    this.setState({
+      ...this.state,
+      song: { ...song, trackInfo, poster: createPosterCopy(trackInfo) },
     })
   }
 

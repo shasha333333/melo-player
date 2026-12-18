@@ -1,0 +1,138 @@
+import { fileURLToPath } from 'node:url'
+
+import { expect, test, type Page } from '@playwright/test'
+
+const fixture = (name: string): string =>
+  fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+
+async function openSong(page: Page, fileName: string): Promise<void> {
+  await page.goto('/')
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '选择本地歌曲' }).click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles(fixture(fileName))
+  await expect(page.getByRole('main', { name: '歌词海报舞台' })).toBeVisible()
+}
+
+async function openSettings(page: Page) {
+  const toggle = page.getByRole('button', { name: '设置' })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const panel = page.getByRole('complementary', { name: '设置面板' })
+  await expect(panel).toBeVisible()
+  return panel
+}
+
+test('edits every song text field from the drawer and shows cleared or fallback copy immediately on the stage', async ({
+  page,
+}) => {
+  await openSong(page, 'synthetic-dawn.mp3')
+  const title = page.getByRole('heading', { level: 1 })
+  const subtitle = page.locator('.track-subtitle')
+  const identity = page.locator('.top-meta__identity')
+  const serial = page.locator('.serial-number')
+
+  await expect(title).toHaveText('Synthetic Dawn')
+  await expect(subtitle).toHaveText('Synthetic Album')
+  await expect(identity).toHaveText('Test Artist // 2026')
+  await expect(serial).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '歌曲文字' })).toHaveCount(0)
+
+  const panel = await openSettings(page)
+  await expect(panel.getByRole('heading', { name: '歌曲文字' })).toBeVisible()
+  const titleInput = panel.getByRole('textbox', { name: '标题', exact: true })
+  const artistInput = panel.getByRole('textbox', { name: '艺术家', exact: true })
+  const albumInput = panel.getByRole('textbox', { name: '专辑', exact: true })
+  const yearInput = panel.getByRole('textbox', { name: '年份', exact: true })
+  const subtitleInput = panel.getByRole('textbox', { name: '副标题', exact: true })
+  const serialInput = panel.getByRole('textbox', { name: '编号', exact: true })
+
+  await expect(titleInput).toHaveValue('Synthetic Dawn')
+  await expect(artistInput).toHaveValue('Test Artist')
+  await expect(albumInput).toHaveValue('Synthetic Album')
+  await expect(yearInput).toHaveValue('2026')
+  await expect(subtitleInput).toHaveValue('')
+  await expect(serialInput).toHaveValue('')
+
+  await titleInput.fill('Manually Edited Dawn')
+  await expect(title).toHaveText('Manually Edited Dawn')
+
+  await titleInput.fill('')
+  await titleInput.pressSequentially('Typed With Spaces')
+  await expect(title).toHaveText('Typed With Spaces')
+  await expect(titleInput).toHaveValue('Typed With Spaces')
+
+  await subtitleInput.fill('A Hand Written Subtitle')
+  await expect(subtitle).toHaveText('A Hand Written Subtitle')
+
+  await albumInput.fill('Renamed Album')
+  await expect(subtitle).toHaveText('A Hand Written Subtitle')
+
+  await subtitleInput.fill('   ')
+  await expect(subtitle).toHaveText('Renamed Album')
+  await subtitleInput.blur()
+  await expect(subtitleInput).toHaveValue('')
+
+  await albumInput.fill('')
+  await albumInput.blur()
+  await expect(subtitle).toHaveCount(0)
+  await expect(subtitleInput).toHaveValue('')
+
+  await serialInput.fill('No. 09 / Limited')
+  await expect(serial).toHaveText('No. 09 / Limited')
+  await serialInput.fill('   ')
+  await serialInput.blur()
+  await expect(serial).toHaveCount(0)
+  await expect(serialInput).toHaveValue('')
+
+  await artistInput.fill('')
+  await artistInput.blur()
+  await expect(identity).toHaveText('2026')
+  await yearInput.fill('   ')
+  await yearInput.blur()
+  await expect(identity).toHaveCount(0)
+  await expect(page.locator('.top-meta__time')).toBeVisible()
+
+  await titleInput.fill('   ')
+  await expect(title).toHaveText('synthetic-dawn')
+  await titleInput.blur()
+  await expect(titleInput).toHaveValue('synthetic-dawn')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('keeps manual song text when switching theme and appearance controls', async ({ page }) => {
+  await openSong(page, 'synthetic-dawn.mp3')
+  const panel = await openSettings(page)
+  const titleInput = panel.getByRole('textbox', { name: '标题', exact: true })
+  const subtitleInput = panel.getByRole('textbox', { name: '副标题', exact: true })
+  const title = page.getByRole('heading', { level: 1 })
+  const subtitle = page.locator('.track-subtitle')
+
+  await titleInput.fill('Kept Through Theme')
+  await titleInput.blur()
+  await subtitleInput.fill('Kept Subtitle')
+  await subtitleInput.blur()
+
+  await panel.getByRole('button', { name: '暗场' }).click()
+  await expect(page.getByRole('main', { name: '歌词海报舞台' })).toHaveAttribute(
+    'data-polarity',
+    'dark-gallery',
+  )
+  await expect(title).toHaveText('Kept Through Theme')
+  await expect(subtitle).toHaveText('Kept Subtitle')
+  await expect(titleInput).toHaveValue('Kept Through Theme')
+  await expect(subtitleInput).toHaveValue('Kept Subtitle')
+
+  await panel.getByRole('checkbox', { name: '4. 压印斜向扫光' }).uncheck()
+  await panel.getByRole('checkbox', { name: '单语 LRC 歌词' }).uncheck()
+  await panel.getByRole('button', { name: '亮纸' }).click()
+
+  await expect(page.getByRole('main', { name: '歌词海报舞台' })).toHaveAttribute(
+    'data-theme-strategy',
+    'light-paper',
+  )
+  await expect(title).toHaveText('Kept Through Theme')
+  await expect(subtitle).toHaveText('Kept Subtitle')
+  await expect(titleInput).toHaveValue('Kept Through Theme')
+  await expect(subtitleInput).toHaveValue('Kept Subtitle')
+})
