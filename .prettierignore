@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+package-lock.json
+docs
+.scratch
+GLOSSARY.md
+AGENTS.md
+the_beatles_white_album.html
