@@ -14,7 +14,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "inspect:layout": "node scripts/inspect-layout.mjs"
   },
   "dependencies": {
     "music-metadata": "^13.6.1",
