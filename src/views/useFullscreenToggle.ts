@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export function useFullscreenToggle() {
   const [isFullscreen, setIsFullscreen] = useState(() => document.fullscreenElement !== null)
   const [fullscreenError, setFullscreenError] = useState<string | null>(null)
+  const togglePendingRef = useRef(false)
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -17,15 +18,26 @@ export function useFullscreenToggle() {
   }, [])
 
   const toggleFullscreen = async (): Promise<void> => {
+    if (togglePendingRef.current) {
+      return
+    }
+    togglePendingRef.current = true
     setFullscreenError(null)
+    const wantFullscreen = document.fullscreenElement === null
     try {
-      if (document.fullscreenElement === null) {
+      if (wantFullscreen) {
         await document.documentElement.requestFullscreen()
       } else {
         await document.exitFullscreen()
       }
     } catch {
-      setFullscreenError('无法切换全屏，请检查浏览器是否允许全屏。')
+      const nowFullscreen = document.fullscreenElement !== null
+      setIsFullscreen(nowFullscreen)
+      if (nowFullscreen !== wantFullscreen) {
+        setFullscreenError('无法切换全屏，请检查浏览器是否允许全屏。')
+      }
+    } finally {
+      togglePendingRef.current = false
     }
   }
 

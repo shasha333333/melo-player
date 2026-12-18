@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
-import { drawGhostLine } from '../motion/ghostLineCanvas'
+import { clearGhostLine, drawGhostLine } from '../motion/ghostLineCanvas'
 import type { GhostLineFrame } from '../motion/ghostLine'
 import { drawPaperGrain } from '../motion/paperGrainCanvas'
 import type { PosterMotionFrame } from '../motion/posterMotion'
@@ -10,7 +10,11 @@ import type { PosterMotionFrame } from '../motion/posterMotion'
  * decorative ghost line. Session state owns the authoritative values; this
  * hook only writes them to the DOM (styles, transforms, shadows and canvases).
  */
-export function usePosterMotionRenderer(frame: PosterMotionFrame, ghostLineFrame: GhostLineFrame) {
+export function usePosterMotionRenderer(
+  frame: PosterMotionFrame,
+  ghostLineFrame: GhostLineFrame,
+  spectrumColor: string,
+) {
   const windowShadowRef = useRef<HTMLDivElement>(null)
   const coverFrameRef = useRef<HTMLDivElement>(null)
   const coverSheenRef = useRef<HTMLDivElement>(null)
@@ -18,6 +22,9 @@ export function usePosterMotionRenderer(frame: PosterMotionFrame, ghostLineFrame
   const ghostLineCanvasRef = useRef<HTMLCanvasElement>(null)
   const lastGrainRef = useRef<{ canvas: HTMLCanvasElement; tick: number } | null>(null)
   const latestGhostLineRef = useRef(ghostLineFrame)
+  const latestSpectrumColorRef = useRef(spectrumColor)
+  const lastGhostLineRef = useRef<GhostLineFrame | null>(null)
+  const lastSpectrumColorRef = useRef<string | null>(null)
 
   useLayoutEffect(() => {
     const windowShadow = windowShadowRef.current
@@ -53,24 +60,45 @@ export function usePosterMotionRenderer(frame: PosterMotionFrame, ghostLineFrame
     }
 
     latestGhostLineRef.current = ghostLineFrame
+    latestSpectrumColorRef.current = spectrumColor
     const ghostLineCanvas = ghostLineCanvasRef.current
-    if (ghostLineCanvas !== null) {
-      drawGhostLine(ghostLineCanvas, ghostLineFrame)
+    if (
+      ghostLineCanvas !== null &&
+      (ghostLineFrame !== lastGhostLineRef.current ||
+        spectrumColor !== lastSpectrumColorRef.current)
+    ) {
+      lastGhostLineRef.current = ghostLineFrame
+      lastSpectrumColorRef.current = spectrumColor
+      if (ghostLineFrame.visible) {
+        drawGhostLine(ghostLineCanvas, ghostLineFrame, spectrumColor)
+      } else {
+        clearGhostLine(ghostLineCanvas)
+      }
     }
-  }, [frame, ghostLineFrame])
+  }, [frame, ghostLineFrame, spectrumColor])
 
   useEffect(() => {
     const canvas = ghostLineCanvasRef.current
-    if (canvas === null || typeof ResizeObserver === 'undefined') {
+    if (canvas === null) {
       return
     }
 
-    const observer = new ResizeObserver(() => {
-      drawGhostLine(canvas, latestGhostLineRef.current)
-    })
-    observer.observe(canvas)
+    const redraw = () => {
+      const ghostLine = latestGhostLineRef.current
+      if (ghostLine.visible) {
+        drawGhostLine(canvas, ghostLine, latestSpectrumColorRef.current)
+      }
+    }
+
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(redraw)
+      observer.observe(canvas)
+    }
+    window.addEventListener('resize', redraw)
     return () => {
-      observer.disconnect()
+      observer?.disconnect()
+      window.removeEventListener('resize', redraw)
     }
   }, [])
 

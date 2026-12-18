@@ -19,14 +19,8 @@ export function withLayoutVisibility(
   key: LayoutToggleKey,
   visible: boolean,
 ): PosterLayoutSettings {
-  switch (key) {
-    case 'showTopMeta':
-      return layout.showTopMeta === visible ? layout : { ...layout, showTopMeta: visible }
-    case 'showSubtitle':
-      return layout.showSubtitle === visible ? layout : { ...layout, showSubtitle: visible }
-    case 'showLyrics':
-      return layout.showLyrics === visible ? layout : { ...layout, showLyrics: visible }
-    case 'showGhostLine':
-      return layout.showGhostLine === visible ? layout : { ...layout, showGhostLine: visible }
+  if (layout[key] === visible) {
+    return layout
   }
+  return { ...layout, [key]: visible }
 }

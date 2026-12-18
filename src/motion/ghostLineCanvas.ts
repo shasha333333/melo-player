@@ -1,11 +1,27 @@
 import type { GhostLineFrame } from './ghostLine'
 
+export function clearGhostLine(canvas: HTMLCanvasElement): void {
+  if (canvas.width === 0 && canvas.height === 0) {
+    return
+  }
+  canvas.width = 0
+  canvas.height = 0
+}
+
 /**
  * Draw the decorative ghost line as a smooth stroked polyline sized to the
  * canvas CSS box and device pixel ratio. The frame carries normalized points
  * from the pure resolver; this function only paints them.
  */
-export function drawGhostLine(canvas: HTMLCanvasElement, frame: GhostLineFrame): void {
+export function drawGhostLine(
+  canvas: HTMLCanvasElement,
+  frame: GhostLineFrame,
+  color: string,
+): void {
+  if (!frame.visible || frame.points.length === 0) {
+    return
+  }
+
   const context = canvas.getContext('2d')
   if (context === null) {
     return
@@ -24,13 +40,8 @@ export function drawGhostLine(canvas: HTMLCanvasElement, frame: GhostLineFrame):
   }
 
   context.clearRect(0, 0, width, height)
-  if (!frame.visible || frame.points.length === 0) {
-    return
-  }
-
   context.beginPath()
-  context.strokeStyle =
-    getComputedStyle(canvas).getPropertyValue('--spectrum-color').trim() || 'rgba(42, 40, 37, 0.26)'
+  context.strokeStyle = color
   context.lineWidth = Math.max(1, dpr * 0.85)
   const midY = height / 2
 
