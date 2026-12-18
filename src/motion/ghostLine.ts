@@ -1,5 +1,5 @@
-/** The prototype's decorative ghost line uses 84 segments sampled at i = 0..84. */
-export const GHOST_LINE_POINTS = 84
+/** The prototype's decorative ghost line spans 84 segments sampled at i = 0..84. */
+export const GHOST_LINE_SEGMENTS = 84
 
 export interface GhostLinePoint {
   /** Horizontal position normalized to 0..1 across the canvas width. */
@@ -20,23 +20,10 @@ export interface GhostLineInput {
   readonly reducedMotion: boolean
 }
 
-/**
- * Decorative synthetic wave ported from the prototype. It is not a real
- * spectrum: two sine components are shaped by a symmetric envelope, the sole
- * audio clock and real playback energy. Reduced motion freezes it to the
- * energy-free t=0 frame.
- */
-export function resolveGhostLine(input: GhostLineInput): GhostLineFrame {
-  if (!input.visible) {
-    return { visible: false, points: [] }
-  }
-
-  const timeSeconds = input.reducedMotion ? 0 : input.timeSeconds
-  const energy = input.reducedMotion ? 0 : input.energy
+function buildGhostLinePoints(timeSeconds: number, energy: number): GhostLinePoint[] {
   const points: GhostLinePoint[] = []
-
-  for (let index = 0; index <= GHOST_LINE_POINTS; index += 1) {
-    const norm = index / GHOST_LINE_POINTS
+  for (let index = 0; index <= GHOST_LINE_SEGMENTS; index += 1) {
+    const norm = index / GHOST_LINE_SEGMENTS
     const envelope = Math.sin(norm * Math.PI)
     const wave =
       Math.sin(norm * 12 - timeSeconds * 2.0) * 0.6 + Math.sin(norm * 24 + timeSeconds * 1.3) * 0.4
@@ -45,6 +32,28 @@ export function resolveGhostLine(input: GhostLineInput): GhostLineFrame {
       y: wave * (0.16 + energy * 0.3) * envelope,
     })
   }
+  return points
+}
 
-  return { visible: true, points }
+const HIDDEN_GHOST_LINE_FRAME: GhostLineFrame = { visible: false, points: [] }
+const STATIC_GHOST_LINE_POINTS = buildGhostLinePoints(0, 0)
+const STATIC_GHOST_LINE_FRAME: GhostLineFrame = {
+  visible: true,
+  points: STATIC_GHOST_LINE_POINTS,
+}
+
+/**
+ * Decorative synthetic wave ported from the prototype. It is not a real
+ * spectrum: two sine components are shaped by a symmetric envelope, the sole
+ * audio clock and real playback energy. Hidden and reduced-motion frames reuse
+ * stable objects so the renderer can skip redundant canvas work.
+ */
+export function resolveGhostLine(input: GhostLineInput): GhostLineFrame {
+  if (!input.visible) {
+    return HIDDEN_GHOST_LINE_FRAME
+  }
+  if (input.reducedMotion) {
+    return STATIC_GHOST_LINE_FRAME
+  }
+  return { visible: true, points: buildGhostLinePoints(input.timeSeconds, input.energy) }
 }

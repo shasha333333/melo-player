@@ -31,6 +31,9 @@ async function readGhostCanvas(page: Page) {
     if (context === null) {
       throw new Error('ghost line canvas context unavailable')
     }
+    if (canvas.width === 0 || canvas.height === 0) {
+      return { width: canvas.width, height: canvas.height, alphaCount: 0, hash: 2166136261 }
+    }
     const data = context.getImageData(0, 0, canvas.width, canvas.height).data
     let alphaCount = 0
     let hash = 2166136261
@@ -133,6 +136,9 @@ test('keeps the ghost line hidden by default and draws a clock-driven wave when 
 
   await toggle.uncheck()
   await expect(ghostWrap).toBeHidden()
+  const clearedWave = await readGhostCanvas(page)
+  expect(clearedWave.alphaCount).toBe(0)
+  expect(clearedWave.width).toBe(0)
   await toggle.check()
   await expect(ghostWrap).toBeVisible()
   await expect.poll(async () => (await readGhostCanvas(page)).hash).toBe(frozenWave.hash)
@@ -159,6 +165,7 @@ test('pure mode hides UI controls, closes the drawer, and ignores H inside input
     'data-pure-mode',
     'true',
   )
+  await expect(page.getByText('已进入纯净模式，按 H 键恢复控制界面。')).toBeAttached()
   await expect(page.getByRole('button', { name: '设置' })).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: '设置面板' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '播放' })).toHaveCount(0)
@@ -175,17 +182,16 @@ test('pure mode hides UI controls, closes the drawer, and ignores H inside input
   await expect(settingsButton).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByRole('complementary', { name: '设置面板' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
+  await expect(page.getByText('已退出纯净模式。')).toBeAttached()
 })
 
 test('toggles browser fullscreen from the drawer button', async ({ page }) => {
   await openSong(page, 'synthetic-dawn.mp3')
   const panel = await openSettings(page)
   const enterFullscreen = panel.getByRole('button', { name: '进入全屏' })
-  await expect(enterFullscreen).toHaveAttribute('aria-pressed', 'false')
   await enterFullscreen.click()
   await expect.poll(async () => page.evaluate(() => document.fullscreenElement !== null)).toBe(true)
   const exitFullscreen = panel.getByRole('button', { name: '退出全屏' })
-  await expect(exitFullscreen).toHaveAttribute('aria-pressed', 'true')
   await exitFullscreen.click()
   await expect
     .poll(async () => page.evaluate(() => document.fullscreenElement !== null))
@@ -199,6 +205,10 @@ test('respects prefers-reduced-motion while playback and timecode still advance'
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openSong(page, 'long-tone.mp3')
   const panel = await openSettings(page)
+  await expect(panel.getByText(/系统已启用「减少动态」/)).toBeVisible()
+  await expect(panel.getByRole('checkbox', { name: /窗影自然光/ })).toBeDisabled()
+  await expect(panel.getByRole('slider', { name: '颗粒强度' })).toBeDisabled()
+  await expect(panel.getByRole('checkbox', { name: '顶部元信息与时间码' })).toBeEnabled()
   await panel.getByRole('checkbox', { name: '底部 1px 幽灵呼吸线' }).check()
   await page.getByRole('button', { name: '设置' }).click()
 
@@ -223,4 +233,9 @@ test('respects prefers-reduced-motion while playback and timecode still advance'
     .poll(async () => Number((await readReducedStyles(page)).windowOpacity))
     .toBeGreaterThan(0)
   expect(Number((await readReducedStyles(page)).grainOpacity)).toBeGreaterThan(0)
+  await page.getByRole('button', { name: '设置' }).click()
+  const restoredPanel = page.getByRole('complementary', { name: '设置面板' })
+  await expect(restoredPanel.getByRole('checkbox', { name: /窗影自然光/ })).toBeEnabled()
+  await expect(restoredPanel.getByRole('slider', { name: '颗粒强度' })).toBeEnabled()
+  await expect(restoredPanel.getByText(/系统已启用「减少动态」/)).toHaveCount(0)
 })

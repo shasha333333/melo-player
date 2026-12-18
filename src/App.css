@@ -757,6 +757,12 @@
   outline-offset: 2px;
 }
 
+.range-input:disabled,
+.toggle-row input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .panel-hint {
   margin: 0 0 4px;
   font-size: 11px;

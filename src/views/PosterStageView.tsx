@@ -20,6 +20,7 @@ interface PosterStageViewProps {
   readonly motionFrame: PosterMotionFrame
   readonly layout: PosterLayoutSettings
   readonly ghostLineFrame: GhostLineFrame
+  readonly reducedMotion: boolean
   readonly errorMessage: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
@@ -151,6 +152,7 @@ export function PosterStageView({
   motionFrame,
   layout,
   ghostLineFrame,
+  reducedMotion,
   errorMessage,
   onPlay,
   onPause,
@@ -167,14 +169,17 @@ export function PosterStageView({
   const actionLabel = playbackActionLabel(playback.status)
   const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
   const [isPureMode, setIsPureMode] = useState(false)
+  const [pureModeMessage, setPureModeMessage] = useState('')
   const { isFullscreen, fullscreenError, toggleFullscreen } = useFullscreenToggle()
   const { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef, ghostLineCanvasRef } =
-    usePosterMotionRenderer(motionFrame, ghostLineFrame)
+    usePosterMotionRenderer(motionFrame, ghostLineFrame, theme.tokens['--spectrum-color'])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.repeat ||
+        event.defaultPrevented ||
+        event.isComposing ||
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
@@ -194,19 +199,21 @@ export function PosterStageView({
         return
       }
 
-      setIsPureMode((pure) => !pure)
+      const nextPure = !isPureMode
+      setIsPureMode(nextPure)
+      setPureModeMessage(nextPure ? '已进入纯净模式，按 H 键恢复控制界面。' : '已退出纯净模式。')
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [isPureMode])
 
   return (
     <div className="poster-experience" style={themeStyle}>
       <main
-        className={`poster-stage ${theme.polarity}${isPureMode ? ' pure-mode' : ''}`}
+        className={`poster-stage ${theme.polarity}`}
         data-screen="poster"
         data-polarity={theme.polarity}
         data-theme-strategy={theme.strategy}
@@ -306,6 +313,7 @@ export function PosterStageView({
           layout={layout}
           coverMissing={cover === null}
           coverColorUnavailable={coverColorUnavailable}
+          reducedMotion={reducedMotion}
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
           onSelectTheme={onSelectTheme}
@@ -319,9 +327,13 @@ export function PosterStageView({
           }}
           onHideUi={() => {
             setIsPureMode(true)
+            setPureModeMessage('已进入纯净模式，按 H 键恢复控制界面。')
           }}
         />
       )}
+      <p className="visually-hidden" role="status">
+        {pureModeMessage}
+      </p>
     </div>
   )
 }

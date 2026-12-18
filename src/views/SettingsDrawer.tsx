@@ -15,6 +15,7 @@ interface SettingsDrawerProps {
   readonly layout: PosterLayoutSettings
   readonly coverMissing: boolean
   readonly coverColorUnavailable: boolean
+  readonly reducedMotion: boolean
   readonly isFullscreen: boolean
   readonly fullscreenError: string | null
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
@@ -36,10 +37,12 @@ const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly 
 function ToggleRow({
   label,
   checked,
+  disabled = false,
   onChange,
 }: {
   readonly label: string
   readonly checked: boolean
+  readonly disabled?: boolean
   readonly onChange: (checked: boolean) => void
 }) {
   return (
@@ -48,6 +51,7 @@ function ToggleRow({
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(event) => {
           onChange(event.currentTarget.checked)
         }}
@@ -62,6 +66,7 @@ function MotionSlider({
   min,
   max,
   percent,
+  disabled = false,
   onChange,
 }: {
   readonly id: string
@@ -69,6 +74,7 @@ function MotionSlider({
   readonly min: number
   readonly max: number
   readonly percent: number
+  readonly disabled?: boolean
   readonly onChange: (percent: number) => void
 }) {
   return (
@@ -85,6 +91,7 @@ function MotionSlider({
         max={max}
         step={1}
         value={percent}
+        disabled={disabled}
         aria-valuetext={`${percent}%`}
         onChange={(event) => {
           onChange(Number(event.currentTarget.value))
@@ -100,6 +107,7 @@ export function SettingsDrawer({
   layout,
   coverMissing,
   coverColorUnavailable,
+  reducedMotion,
   isFullscreen,
   fullscreenError,
   onSelectTheme,
@@ -175,10 +183,16 @@ export function SettingsDrawer({
           <h2 id={`${panelId}-motion-heading`} className="panel-label">
             模块化呼吸动效层
           </h2>
+          {reducedMotion && (
+            <p className="panel-hint" role="status">
+              系统已启用「减少动态」：装饰动效暂时静态化；以下开关与数值会保留，关闭系统设置后恢复。
+            </p>
+          )}
 
           <ToggleRow
             label="1. 窗影自然光 (28s 漂移)"
             checked={motion.windowShadow.enabled}
+            disabled={reducedMotion}
             onChange={(enabled) => {
               onSetMotionEnabled('windowShadow', enabled)
             }}
@@ -189,6 +203,7 @@ export function SettingsDrawer({
             min={MOTION_SLIDER_RANGES.windowShadowOpacity.min}
             max={MOTION_SLIDER_RANGES.windowShadowOpacity.max}
             percent={windowOpacityPercent}
+            disabled={reducedMotion}
             onChange={(percent) => {
               onSetWindowShadowOpacity(percent / 100)
             }}
@@ -197,6 +212,7 @@ export function SettingsDrawer({
           <ToggleRow
             label="2. 封面投影微呼吸"
             checked={motion.coverShadowBreath.enabled}
+            disabled={reducedMotion}
             onChange={(enabled) => {
               onSetMotionEnabled('coverShadowBreath', enabled)
             }}
@@ -207,6 +223,7 @@ export function SettingsDrawer({
             min={MOTION_SLIDER_RANGES.coverShadowBreathAmplitude.min}
             max={MOTION_SLIDER_RANGES.coverShadowBreathAmplitude.max}
             percent={breathAmplitudePercent}
+            disabled={reducedMotion}
             onChange={(percent) => {
               onSetCoverShadowBreathAmplitude(percent / 100)
             }}
@@ -215,6 +232,7 @@ export function SettingsDrawer({
           <ToggleRow
             label="3. 棉纸颗粒微动 (10fps)"
             checked={motion.paperGrain.enabled}
+            disabled={reducedMotion}
             onChange={(enabled) => {
               onSetMotionEnabled('paperGrain', enabled)
             }}
@@ -225,6 +243,7 @@ export function SettingsDrawer({
             min={MOTION_SLIDER_RANGES.paperGrainOpacity.min}
             max={MOTION_SLIDER_RANGES.paperGrainOpacity.max}
             percent={grainOpacityPercent}
+            disabled={reducedMotion}
             onChange={(percent) => {
               onSetPaperGrainOpacity(percent / 100)
             }}
@@ -233,6 +252,7 @@ export function SettingsDrawer({
           <ToggleRow
             label="4. 压印斜向扫光"
             checked={motion.embossedSheen.enabled}
+            disabled={reducedMotion}
             onChange={(enabled) => {
               onSetMotionEnabled('embossedSheen', enabled)
             }}
@@ -299,12 +319,7 @@ export function SettingsDrawer({
             展示控制
           </h2>
           <div className="display-actions">
-            <button
-              className="panel-btn"
-              type="button"
-              aria-pressed={isFullscreen}
-              onClick={onToggleFullscreen}
-            >
+            <button className="panel-btn" type="button" onClick={onToggleFullscreen}>
               {isFullscreen ? '退出全屏' : '进入全屏'}
             </button>
             <button className="panel-btn" type="button" onClick={onHideUi}>
@@ -312,7 +327,7 @@ export function SettingsDrawer({
             </button>
           </div>
           {fullscreenError !== null && (
-            <p className="panel-hint" role="status">
+            <p className="panel-hint" role="alert">
               {fullscreenError}
             </p>
           )}
