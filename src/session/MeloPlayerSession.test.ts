@@ -12,6 +12,7 @@ import type {
   CoverAnalysis,
   CoverAnalyzer,
   CoverArtwork,
+  EmbeddedLyrics,
   InspectedAudio,
   MediaInspector,
   ReducedMotionPreference,
@@ -30,6 +31,7 @@ function createInspectorReturning(result: Promise<InspectedAudio>): MediaInspect
 function createInspectedAudio(
   overrides: Partial<AudioTagSnapshot> = {},
   cover?: CoverArtwork,
+  lyrics?: EmbeddedLyrics,
 ): InspectedAudio {
   return {
     tags: {
@@ -40,6 +42,7 @@ function createInspectedAudio(
       ...overrides,
     },
     ...(cover === undefined ? {} : { cover }),
+    ...(lyrics === undefined ? {} : { lyrics }),
   }
 }
 
@@ -179,6 +182,8 @@ describe('MeloPlayerSession', () => {
       layout: DEFAULT_LAYOUT_LITERAL,
       reducedMotion: false,
       ghostLineFrame: { visible: false, points: [] },
+      lyrics: { kind: 'missing' },
+      lyricDisplay: { activeIndex: -1, activeText: null, previousText: null },
     })
   })
 
@@ -1379,5 +1384,243 @@ describe('MeloPlayerSession layout, ghost line and reduced motion', () => {
     expect(visualLayers(session).windowShadow.opacity).toBeGreaterThan(0)
     expect(visualLayers(session).paperGrain.tick).not.toBeNull()
     expect(visualLayers(session).ghostLineFrame).not.toEqual(staticLayers.ghostLineFrame)
+  })
+})
+
+describe('MeloPlayerSession embedded lyrics and clock-driven lines', () => {
+  const TIMED_RAW = [
+    '[ti:Timed Test]',
+    '[ar:Fixture Artisan]',
+    '',
+    '[00:05.00]Third by time',
+    '[00:01.00][00:03.000]Repeated',
+    '[00:02.50]Middle',
+    '[00:01.000]Same time second',
+    '[00:03.00]At end of repeat time',
+    'Inline [00:06.00]lyric',
+  ].join('\n')
+
+  const TIMED_LINES = [
+    { timeMs: 1000, text: 'Repeated' },
+    { timeMs: 1000, text: 'Same time second' },
+    { timeMs: 2500, text: 'Middle' },
+    { timeMs: 3000, text: 'Repeated' },
+    { timeMs: 3000, text: 'At end of repeat time' },
+    { timeMs: 5000, text: 'Third by time' },
+    { timeMs: 6000, text: 'Inline lyric' },
+  ]
+
+  const EMPTY_DISPLAY = { activeIndex: -1, activeText: null, previousText: null }
+
+  function createLyricsSession(
+    lyrics: EmbeddedLyrics | undefined,
+    options: { durationSeconds?: number; reducedMotion?: boolean } = {},
+  ) {
+    const audio = createFakeAudioEngine({ durationSeconds: options.durationSeconds ?? 10 })
+    const session = new MeloPlayerSession({
+      mediaInspector: createInspectorReturning(
+        Promise.resolve(createInspectedAudio({}, undefined, lyrics)),
+      ),
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createFakeReducedMotionPreference(options.reducedMotion ?? false).preference,
+    })
+
+    return { session, audio }
+  }
+
+  it('parses centisecond and millisecond timestamps, splits multiple tags, sorts stably and keeps raw text', async () => {
+    const { session } = createLyricsSession({ rawText: TIMED_RAW, synchronized: true })
+
+    await session.selectAudioFile(createAudioFile('timed.flac'))
+
+    expect(session.getSnapshot().lyrics).toEqual({
+      kind: 'timed',
+      rawText: TIMED_RAW,
+      lines: TIMED_LINES,
+    })
+  })
+
+  it('enters timed state from timestamped raw text even when the tag was marked unsynchronized', async () => {
+    const { session } = createLyricsSession({ rawText: TIMED_RAW, synchronized: false })
+
+    await session.selectAudioFile(createAudioFile('tagged-untimed.flac'))
+
+    expect(session.getSnapshot().lyrics).toEqual({
+      kind: 'timed',
+      rawText: TIMED_RAW,
+      lines: TIMED_LINES,
+    })
+  })
+
+  it('extracts inline timestamps anywhere in a line and trims the remaining lyric text', async () => {
+    const rawText = '  [00:00.50]  Hello [00:01.25]world  '
+    const { session } = createLyricsSession({ rawText, synchronized: true })
+
+    await session.selectAudioFile(createAudioFile('inline.flac'))
+
+    expect(session.getSnapshot().lyrics).toEqual({
+      kind: 'timed',
+      rawText,
+      lines: [
+        { timeMs: 500, text: 'Hello world' },
+        { timeMs: 1250, text: 'Hello world' },
+      ],
+    })
+  })
+
+  it('distinguishes unsynced and missing lyrics and clears old lines when the next song has none', async () => {
+    const inspect = vi
+      .fn<MediaInspector['inspect']>()
+      .mockResolvedValueOnce(
+        createInspectedAudio({ title: 'Timed' }, undefined, {
+          rawText: TIMED_RAW,
+          synchronized: true,
+        }),
+      )
+      .mockResolvedValueOnce(
+        createInspectedAudio({ title: 'Plain' }, undefined, {
+          rawText: 'Plain line\nAnother plain line',
+          synchronized: false,
+        }),
+      )
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'Silent' }))
+    const audio = createFakeAudioEngine({ durationSeconds: 10 })
+    const session = new MeloPlayerSession({
+      mediaInspector: { inspect },
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createDefaultReducedMotionPreference(),
+    })
+
+    await session.selectAudioFile(createAudioFile('first.flac'))
+    await session.play()
+    audio.setCurrentTime(1)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().lyricDisplay).toEqual({
+      activeIndex: 1,
+      activeText: 'Same time second',
+      previousText: 'Repeated',
+    })
+
+    await session.selectAudioFile(createAudioFile('plain.flac'))
+    expect(session.getSnapshot().lyrics).toEqual({
+      kind: 'unsynced',
+      rawText: 'Plain line\nAnother plain line',
+    })
+    expect(session.getSnapshot().lyricDisplay).toEqual(EMPTY_DISPLAY)
+
+    await session.selectAudioFile(createAudioFile('silent.flac'))
+    expect(session.getSnapshot().lyrics).toEqual({ kind: 'missing' })
+    expect(session.getSnapshot().lyricDisplay).toEqual(EMPTY_DISPLAY)
+  })
+
+  it('treats blank lyric text as missing and keeps unsynced lines off the stage', async () => {
+    const blank = createLyricsSession({ rawText: '   \n\t\n', synchronized: false })
+    await blank.session.selectAudioFile(createAudioFile('blank.flac'))
+    expect(blank.session.getSnapshot().lyrics).toEqual({ kind: 'missing' })
+    expect(blank.session.getSnapshot().lyricDisplay).toEqual(EMPTY_DISPLAY)
+
+    const plain = createLyricsSession({
+      rawText: 'Just plain words\nNo timestamps here',
+      synchronized: false,
+    })
+    await plain.session.selectAudioFile(createAudioFile('plain.flac'))
+    await plain.session.play()
+    plain.audio.setCurrentTime(2)
+    plain.session.samplePlaybackClock()
+    expect(plain.session.getSnapshot().lyrics).toEqual({
+      kind: 'unsynced',
+      rawText: 'Just plain words\nNo timestamps here',
+    })
+    expect(plain.session.getSnapshot().lyricDisplay).toEqual(EMPTY_DISPLAY)
+  })
+
+  it('derives the active and previous lines from the playback clock at every boundary', async () => {
+    const { session, audio } = createLyricsSession({
+      rawText: '[00:01.00]One\n[00:02.00]Two\n[00:03.00]Three',
+      synchronized: true,
+    })
+    await session.selectAudioFile(createAudioFile('boundaries.flac'))
+    expect(session.getSnapshot().lyricDisplay).toEqual(EMPTY_DISPLAY)
+    await session.play()
+
+    const at = (seconds: number) => {
+      audio.setCurrentTime(seconds)
+      session.samplePlaybackClock()
+      return session.getSnapshot().lyricDisplay
+    }
+
+    expect(at(0)).toEqual(EMPTY_DISPLAY)
+    expect(at(0.999)).toEqual(EMPTY_DISPLAY)
+    expect(at(1)).toEqual({ activeIndex: 0, activeText: 'One', previousText: null })
+    expect(at(1.999)).toEqual({ activeIndex: 0, activeText: 'One', previousText: null })
+    expect(at(2)).toEqual({ activeIndex: 1, activeText: 'Two', previousText: 'One' })
+    expect(at(2.5)).toEqual({ activeIndex: 1, activeText: 'Two', previousText: 'One' })
+    expect(at(3)).toEqual({ activeIndex: 2, activeText: 'Three', previousText: 'Two' })
+    expect(at(9.999)).toEqual({ activeIndex: 2, activeText: 'Three', previousText: 'Two' })
+
+    audio.setCurrentTime(10)
+    audio.emit({ type: 'ended' })
+    expect(session.getSnapshot().lyricDisplay).toEqual({
+      activeIndex: 2,
+      activeText: 'Three',
+      previousText: 'Two',
+    })
+  })
+
+  it('freezes the active lyric while paused and resumes switching from the same position', async () => {
+    const { session, audio } = createLyricsSession({
+      rawText: '[00:01.00]One\n[00:02.00]Two\n[00:03.00]Three',
+      synchronized: true,
+    })
+    await session.selectAudioFile(createAudioFile('pause.flac'))
+    await session.play()
+    audio.setCurrentTime(1.2)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().lyricDisplay.activeText).toBe('One')
+
+    session.pause()
+    expect(session.getSnapshot().lyricDisplay.activeText).toBe('One')
+    audio.setCurrentTime(2.5)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().lyricDisplay).toEqual({
+      activeIndex: 0,
+      activeText: 'One',
+      previousText: null,
+    })
+
+    audio.setCurrentTime(1.2)
+    await session.play()
+    expect(session.getSnapshot().lyricDisplay.activeText).toBe('One')
+    audio.setCurrentTime(2.01)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().lyricDisplay).toEqual({
+      activeIndex: 1,
+      activeText: 'Two',
+      previousText: 'One',
+    })
+  })
+
+  it('still switches lyric lines by the clock when prefers-reduced-motion is active', async () => {
+    const { session, audio } = createLyricsSession(
+      {
+        rawText: '[00:01.00]One\n[00:02.00]Two',
+        synchronized: true,
+      },
+      { reducedMotion: true },
+    )
+    await session.selectAudioFile(createAudioFile('reduced.flac'))
+    await session.play()
+    audio.setCurrentTime(2.25)
+    session.samplePlaybackClock()
+
+    expect(session.getSnapshot().reducedMotion).toBe(true)
+    expect(session.getSnapshot().song?.playback.positionSeconds).toBe(2.25)
+    expect(session.getSnapshot().lyricDisplay).toEqual({
+      activeIndex: 1,
+      activeText: 'Two',
+      previousText: 'One',
+    })
   })
 })

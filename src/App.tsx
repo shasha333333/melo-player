@@ -46,6 +46,7 @@ export function App() {
         layout={snapshot.layout}
         ghostLineFrame={snapshot.ghostLineFrame}
         reducedMotion={snapshot.reducedMotion}
+        lyricDisplay={snapshot.lyricDisplay}
         errorMessage={snapshot.errorMessage}
         onPlay={() => {
           void session.play()

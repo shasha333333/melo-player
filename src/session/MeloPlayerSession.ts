@@ -11,6 +11,13 @@ import type {
 } from './ports'
 import { resolveGhostLine, type GhostLineFrame } from '../motion/ghostLine'
 import {
+  MISSING_LYRICS,
+  parseLyrics,
+  resolveLyricDisplay,
+  type LyricDisplay,
+  type LyricsState,
+} from '../lyrics/lyrics'
+import {
   DEFAULT_POSTER_MOTION,
   resolveMotionFrame,
   withMotionLayerEnabled,
@@ -76,6 +83,8 @@ export interface MeloPlayerSessionState {
   readonly reducedMotion: boolean
   readonly motionFrame: PosterMotionFrame
   readonly ghostLineFrame: GhostLineFrame
+  readonly lyrics: LyricsState
+  readonly lyricDisplay: LyricDisplay
 }
 
 export interface MeloPlayerSessionPorts {
@@ -87,7 +96,10 @@ export interface MeloPlayerSessionPorts {
 
 const INITIAL_THEME = resolveTheme('follow-cover', null)
 
-type MeloPlayerSessionStateInput = Omit<MeloPlayerSessionState, 'motionFrame' | 'ghostLineFrame'>
+type MeloPlayerSessionStateInput = Omit<
+  MeloPlayerSessionState,
+  'motionFrame' | 'ghostLineFrame' | 'lyricDisplay'
+>
 
 const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   screen: 'start',
@@ -99,6 +111,7 @@ const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   layout: DEFAULT_POSTER_LAYOUT,
   energy: 0,
   reducedMotion: false,
+  lyrics: MISSING_LYRICS,
 }
 
 function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessionState {
@@ -118,6 +131,7 @@ function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessi
       energy: next.energy,
       reducedMotion: next.reducedMotion,
     }),
+    lyricDisplay: resolveLyricDisplay(next.lyrics, timeSeconds),
   }
 }
 
@@ -223,6 +237,7 @@ export class MeloPlayerSession {
       layout: this.state.layout,
       energy: 0,
       reducedMotion: this.state.reducedMotion,
+      lyrics: MISSING_LYRICS,
     })
     this.ports.audioEngine.unload()
 
@@ -284,6 +299,7 @@ export class MeloPlayerSession {
     this.sourceFile = file
     this.currentCoverTone = coverAnalysis
     const trackInfo = createTrackInfo(file.name, inspected.tags)
+    const lyrics = parseLyrics(inspected.lyrics?.rawText)
     this.setState({
       screen: 'poster',
       loadingFileName: null,
@@ -293,6 +309,7 @@ export class MeloPlayerSession {
       layout: this.state.layout,
       energy: 0,
       reducedMotion: this.state.reducedMotion,
+      lyrics,
       song: {
         fileName: file.name,
         trackInfo,
@@ -595,6 +612,7 @@ export class MeloPlayerSession {
       layout: this.state.layout,
       energy: this.state.energy,
       reducedMotion: this.state.reducedMotion,
+      lyrics: MISSING_LYRICS,
     })
   }
 

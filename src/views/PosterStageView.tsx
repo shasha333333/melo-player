@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { coverToBlob } from '../media/coverBlob'
 import type { GhostLineFrame } from '../motion/ghostLine'
+import type { LyricDisplay } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
 import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
@@ -21,6 +22,7 @@ interface PosterStageViewProps {
   readonly layout: PosterLayoutSettings
   readonly ghostLineFrame: GhostLineFrame
   readonly reducedMotion: boolean
+  readonly lyricDisplay: LyricDisplay
   readonly errorMessage: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
@@ -153,6 +155,7 @@ export function PosterStageView({
   layout,
   ghostLineFrame,
   reducedMotion,
+  lyricDisplay,
   errorMessage,
   onPlay,
   onPause,
@@ -275,8 +278,12 @@ export function PosterStageView({
               className={`lyric-slot${layout.showLyrics ? '' : ' hidden-el'}`}
               aria-hidden={layout.showLyrics ? undefined : true}
             >
-              <div className="lyric-prev" />
-              <div className="lyric-active" />
+              <div key={`prev-${lyricDisplay.activeIndex}`} className="lyric-prev">
+                {lyricDisplay.previousText ?? ''}
+              </div>
+              <div key={`active-${lyricDisplay.activeIndex}`} className="lyric-active">
+                {lyricDisplay.activeText ?? ''}
+              </div>
             </div>
             <div
               className={`ghost-line-wrap${layout.showGhostLine ? '' : ' hidden-el'}`}

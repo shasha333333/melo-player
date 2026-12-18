@@ -23,9 +23,17 @@ export interface ReducedMotionPreference {
   subscribe(listener: () => void): () => void
 }
 
+export interface EmbeddedLyrics {
+  /** Original lyric text supplied for editing; LRC timestamps live in the text. */
+  readonly rawText: string
+  /** Whether the source tag declared synchronized lyrics. */
+  readonly synchronized: boolean
+}
+
 export interface InspectedAudio {
   readonly tags: AudioTagSnapshot
   readonly cover?: CoverArtwork
+  readonly lyrics?: EmbeddedLyrics
 }
 
 export interface MediaInspector {
