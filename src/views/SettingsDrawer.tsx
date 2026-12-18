@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
+import type { LyricsState } from '../lyrics/lyrics'
 import {
   MOTION_SLIDER_RANGES,
   motionPercent,
@@ -8,6 +9,7 @@ import {
   type PosterMotionSettings,
 } from '../motion/posterMotion'
 import type { ThemeStrategy } from '../theme/posterTheme'
+import { LyricsEditor } from './LyricsEditor'
 
 interface SettingsDrawerProps {
   readonly themeStrategy: ThemeStrategy
@@ -16,6 +18,9 @@ interface SettingsDrawerProps {
   readonly coverMissing: boolean
   readonly coverColorUnavailable: boolean
   readonly reducedMotion: boolean
+  readonly lyrics: LyricsState
+  readonly lyricsVersion: number
+  readonly lyricsError: string | null
   readonly isFullscreen: boolean
   readonly fullscreenError: string | null
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
@@ -24,6 +29,9 @@ interface SettingsDrawerProps {
   readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
   readonly onSetPaperGrainOpacity: (opacity: number) => void
   readonly onSetLayoutVisibility: (key: LayoutToggleKey, visible: boolean) => void
+  readonly onApplyLyricsText: (rawText: string) => void
+  readonly onReplaceLyricsFile: (file: File) => void
+  readonly onClearLyricsError: () => void
   readonly onToggleFullscreen: () => void
   readonly onHideUi: () => void
 }
@@ -108,6 +116,9 @@ export function SettingsDrawer({
   coverMissing,
   coverColorUnavailable,
   reducedMotion,
+  lyrics,
+  lyricsVersion,
+  lyricsError,
   isFullscreen,
   fullscreenError,
   onSelectTheme,
@@ -116,6 +127,9 @@ export function SettingsDrawer({
   onSetCoverShadowBreathAmplitude,
   onSetPaperGrainOpacity,
   onSetLayoutVisibility,
+  onApplyLyricsText,
+  onReplaceLyricsFile,
+  onClearLyricsError,
   onToggleFullscreen,
   onHideUi,
 }: SettingsDrawerProps) {
@@ -313,6 +327,15 @@ export function SettingsDrawer({
             <p className="panel-hint">内嵌封面无法读取或取色，已使用内置配色。</p>
           </section>
         )}
+
+        <LyricsEditor
+          lyrics={lyrics}
+          lyricsVersion={lyricsVersion}
+          lyricsError={lyricsError}
+          onApplyLyricsText={onApplyLyricsText}
+          onReplaceLyricsFile={onReplaceLyricsFile}
+          onClearLyricsError={onClearLyricsError}
+        />
 
         <section className="panel-section" aria-labelledby={`${panelId}-display-heading`}>
           <h2 id={`${panelId}-display-heading`} className="panel-label">

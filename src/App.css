@@ -794,6 +794,66 @@
   opacity: 0.56;
 }
 
+.lyrics-status {
+  margin-bottom: 9px;
+}
+
+.lyrics-field-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.lyrics-editor {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 112px;
+  padding: 8px 9px;
+  color: var(--panel-ink);
+  background: rgba(128, 122, 112, 0.08);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.lyrics-editor::placeholder {
+  color: var(--panel-ink);
+  opacity: 0.46;
+}
+
+.lyrics-editor:focus-visible {
+  outline: 2px solid #b08a4a;
+  outline-offset: 2px;
+}
+
+.lyrics-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.lyrics-format-hint {
+  margin-top: 7px;
+}
+
+.lyrics-error {
+  margin-top: 8px;
+  padding: 6px 8px;
+  color: var(--panel-ink);
+  background: rgba(176, 84, 58, 0.12);
+  border: 1px solid rgba(176, 84, 58, 0.42);
+  border-left-width: 3px;
+  border-radius: 8px;
+  opacity: 1;
+}
+
 @keyframes melo-spin {
   to {
     transform: rotate(360deg);
