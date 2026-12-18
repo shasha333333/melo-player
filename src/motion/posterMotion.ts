@@ -76,6 +76,35 @@ export function withMotionLayerEnabled(
   }
 }
 
+export function withMotionLevel(
+  motion: PosterMotionSettings,
+  key: MotionSliderKey,
+  value: number,
+): PosterMotionSettings {
+  if (!Number.isFinite(value)) {
+    return motion
+  }
+
+  const clamped = clampMotionLevel(key, value)
+  switch (key) {
+    case 'windowShadowOpacity':
+      return clamped === motion.windowShadow.opacity
+        ? motion
+        : { ...motion, windowShadow: { ...motion.windowShadow, opacity: clamped } }
+    case 'coverShadowBreathAmplitude':
+      return clamped === motion.coverShadowBreath.amplitude
+        ? motion
+        : {
+            ...motion,
+            coverShadowBreath: { ...motion.coverShadowBreath, amplitude: clamped },
+          }
+    case 'paperGrainOpacity':
+      return clamped === motion.paperGrain.opacity
+        ? motion
+        : { ...motion, paperGrain: { ...motion.paperGrain, opacity: clamped } }
+  }
+}
+
 export interface WindowShadowFrame {
   readonly opacity: number
   readonly translateXPercent: number

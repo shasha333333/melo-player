@@ -9,11 +9,12 @@ import type {
   MediaInspector,
 } from './ports'
 import {
-  clampMotionLevel,
   DEFAULT_POSTER_MOTION,
   resolveMotionFrame,
   withMotionLayerEnabled,
+  withMotionLevel,
   type MotionLayerId,
+  type MotionSliderKey,
   type PosterMotionFrame,
   type PosterMotionSettings,
 } from '../motion/posterMotion'
@@ -281,60 +282,15 @@ export class MeloPlayerSession {
   }
 
   setWindowShadowOpacity(opacity: number): void {
-    if (!Number.isFinite(opacity)) {
-      return
-    }
-
-    const clamped = clampMotionLevel('windowShadowOpacity', opacity)
-    if (clamped === this.state.motion.windowShadow.opacity) {
-      return
-    }
-
-    this.setState({
-      ...this.state,
-      motion: {
-        ...this.state.motion,
-        windowShadow: { ...this.state.motion.windowShadow, opacity: clamped },
-      },
-    })
+    this.setMotionLevel('windowShadowOpacity', opacity)
   }
 
   setCoverShadowBreathAmplitude(amplitude: number): void {
-    if (!Number.isFinite(amplitude)) {
-      return
-    }
-
-    const clamped = clampMotionLevel('coverShadowBreathAmplitude', amplitude)
-    if (clamped === this.state.motion.coverShadowBreath.amplitude) {
-      return
-    }
-
-    this.setState({
-      ...this.state,
-      motion: {
-        ...this.state.motion,
-        coverShadowBreath: { ...this.state.motion.coverShadowBreath, amplitude: clamped },
-      },
-    })
+    this.setMotionLevel('coverShadowBreathAmplitude', amplitude)
   }
 
   setPaperGrainOpacity(opacity: number): void {
-    if (!Number.isFinite(opacity)) {
-      return
-    }
-
-    const clamped = clampMotionLevel('paperGrainOpacity', opacity)
-    if (clamped === this.state.motion.paperGrain.opacity) {
-      return
-    }
-
-    this.setState({
-      ...this.state,
-      motion: {
-        ...this.state.motion,
-        paperGrain: { ...this.state.motion.paperGrain, opacity: clamped },
-      },
-    })
+    this.setMotionLevel('paperGrainOpacity', opacity)
   }
 
   async play(): Promise<void> {
@@ -588,6 +544,15 @@ export class MeloPlayerSession {
       motion: this.state.motion,
       energy: this.state.energy,
     })
+  }
+
+  private setMotionLevel(key: MotionSliderKey, value: number): void {
+    const motion = withMotionLevel(this.state.motion, key, value)
+    if (motion === this.state.motion) {
+      return
+    }
+
+    this.setState({ ...this.state, motion })
   }
 
   private setState(next: Omit<MeloPlayerSessionState, 'motionFrame'>): void {

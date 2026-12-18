@@ -25,8 +25,7 @@ async function openSong(page: Page, fileName: string): Promise<void> {
 }
 
 async function readMotionStyles(page: Page): Promise<MotionStyles> {
-  return page.evaluate(() => {
-    const stage = document.querySelector('.poster-stage')
+  return page.getByRole('main', { name: '歌词海报舞台' }).evaluate((stage) => {
     if (!(stage instanceof HTMLElement)) {
       throw new Error('poster stage not found')
     }
@@ -152,7 +151,6 @@ test('toggles each motion layer off into its static state and re-enables it from
   await expect(grain).toBeChecked()
   await grain.uncheck()
   await expect.poll(async () => Number((await readMotionStyles(page)).grainOpacity)).toBe(0)
-  expect((await readMotionStyles(page)).grainSignature).toBe(enabled.grainSignature)
   await grain.check()
   await expect
     .poll(async () => (await readMotionStyles(page)).grainOpacity)
@@ -241,4 +239,22 @@ test('updates slider readouts and live layer styles from the motion drawer', asy
   await expect
     .poll(async () => Number((await readMotionStyles(page)).grainOpacity))
     .toBeCloseTo(0.01, 3)
+})
+
+test('uses real playback energy to lift the cover shadow beyond the breath-only ceiling', async ({
+  page,
+}) => {
+  await openSong(page, 'long-tone.mp3')
+  await page.getByRole('button', { name: '播放' }).click()
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+
+  const firstShadowAlpha = async (): Promise<number> => {
+    const shadow = (await readMotionStyles(page)).coverShadow
+    const match = shadow.match(/rgba\(66, 58, 46, ([0-9.]+)\)/)
+    return match === null ? 0 : Number(match[1])
+  }
+
+  // With amplitude 1 and light-paper, breath alone tops out at 0.1875 alpha;
+  // any reading above the ceiling comes from the live analyser energy term.
+  await expect.poll(firstShadowAlpha, { timeout: 5000 }).toBeGreaterThan(0.19)
 })

@@ -8,6 +8,7 @@ export class HtmlAudioEngine implements AudioEngine {
   private audioContext: AudioContext | null = null
   private analyser: AnalyserNode | null = null
   private frequencyData: Uint8Array<ArrayBuffer> | null = null
+  private audioOutputReady = true
 
   constructor(audio: HTMLAudioElement = new Audio()) {
     this.audio = audio
@@ -90,9 +91,23 @@ export class HtmlAudioEngine implements AudioEngine {
     }
   }
 
-  play(): Promise<void> {
-    this.ensureAnalyser()
-    return this.audio.play()
+  async play(): Promise<void> {
+    const context = this.ensureAudioGraph()
+    if (context !== null && !this.audioOutputReady) {
+      throw new Error('The audio output graph could not be connected.')
+    }
+
+    const startPromise = this.audio.play()
+    if (context !== null && context.state !== 'running') {
+      try {
+        await context.resume()
+      } catch (error) {
+        this.audio.pause()
+        void startPromise.catch(() => {})
+        throw error
+      }
+    }
+    await startPromise
   }
 
   pause(): void {
@@ -152,30 +167,51 @@ export class HtmlAudioEngine implements AudioEngine {
     }
   }
 
-  private ensureAnalyser(): void {
-    if (this.audioContext === null) {
+  private ensureAudioGraph(): AudioContext | null {
+    if (this.audioContext !== null) {
+      return this.audioContext
+    }
+
+    let context: AudioContext
+    try {
+      context = new AudioContext()
+    } catch {
+      // Web Audio is optional: plain <audio> playback still works with zero energy.
+      return null
+    }
+
+    let source: MediaElementAudioSourceNode
+    try {
+      source = context.createMediaElementSource(this.audio)
+    } catch {
+      // The element was never bound to this context, so it is safe to discard it.
+      void context.close().catch(() => {})
+      return null
+    }
+
+    // The element is now bound to this context for its lifetime. Retain the
+    // context even if the analyser branch fails so playback can still reach
+    // the destination; never retry createMediaElementSource on a second context.
+    this.audioContext = context
+    try {
+      const analyser = context.createAnalyser()
+      analyser.fftSize = 256
+      source.connect(analyser)
+      analyser.connect(context.destination)
+      this.analyser = analyser
+      this.frequencyData = new Uint8Array(analyser.frequencyBinCount)
+      this.audioOutputReady = true
+    } catch {
+      this.analyser = null
+      this.frequencyData = null
       try {
-        const context = new AudioContext()
-        const source = context.createMediaElementSource(this.audio)
-        const analyser = context.createAnalyser()
-        analyser.fftSize = 256
-        source.connect(analyser)
-        analyser.connect(context.destination)
-        this.audioContext = context
-        this.analyser = analyser
-        this.frequencyData = new Uint8Array(analyser.frequencyBinCount)
+        source.connect(context.destination)
+        this.audioOutputReady = true
       } catch {
-        this.audioContext = null
-        this.analyser = null
-        this.frequencyData = null
-        return
+        this.audioOutputReady = false
       }
     }
 
-    if (this.audioContext.state === 'suspended') {
-      void this.audioContext.resume().catch(() => {
-        // Some environments refuse to resume audio; playback state still reflects the media element.
-      })
-    }
+    return context
   }
 }
