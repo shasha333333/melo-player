@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { coverToBlob } from '../media/coverBlob'
+import type { GhostLineFrame } from '../motion/ghostLine'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
 import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
+import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
 import type { LoadedSong, PlaybackStatus } from '../session/MeloPlayerSession'
 import type { CoverArtwork } from '../session/ports'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
 import { SettingsDrawer } from './SettingsDrawer'
+import { useFullscreenToggle } from './useFullscreenToggle'
 import { usePosterMotionRenderer } from './usePosterMotionRenderer'
 
 interface PosterStageViewProps {
@@ -15,6 +18,8 @@ interface PosterStageViewProps {
   readonly theme: ResolvedTheme
   readonly motion: PosterMotionSettings
   readonly motionFrame: PosterMotionFrame
+  readonly layout: PosterLayoutSettings
+  readonly ghostLineFrame: GhostLineFrame
   readonly errorMessage: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
@@ -23,6 +28,7 @@ interface PosterStageViewProps {
   readonly onSetWindowShadowOpacity: (opacity: number) => void
   readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
   readonly onSetPaperGrainOpacity: (opacity: number) => void
+  readonly onSetLayoutVisibility: (key: LayoutToggleKey, visible: boolean) => void
 }
 
 function playbackActionLabel(status: PlaybackStatus): string {
@@ -143,6 +149,8 @@ export function PosterStageView({
   theme,
   motion,
   motionFrame,
+  layout,
+  ghostLineFrame,
   errorMessage,
   onPlay,
   onPause,
@@ -151,22 +159,58 @@ export function PosterStageView({
   onSetWindowShadowOpacity,
   onSetCoverShadowBreathAmplitude,
   onSetPaperGrainOpacity,
+  onSetLayoutVisibility,
 }: PosterStageViewProps) {
   const { poster, playback, cover, coverColorUnavailable } = song
   const identity = [poster.artist, poster.year].filter((part) => part !== undefined).join(' // ')
   const timecode = `${formatTimecode(playback.positionSeconds)} / ${formatTimecode(playback.durationSeconds)}`
   const actionLabel = playbackActionLabel(playback.status)
   const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
-  const { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef } =
-    usePosterMotionRenderer(motionFrame)
+  const [isPureMode, setIsPureMode] = useState(false)
+  const { isFullscreen, fullscreenError, toggleFullscreen } = useFullscreenToggle()
+  const { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef, ghostLineCanvasRef } =
+    usePosterMotionRenderer(motionFrame, ghostLineFrame)
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== 'h'
+      ) {
+        return
+      }
+
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+
+      setIsPureMode((pure) => !pure)
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [])
 
   return (
     <div className="poster-experience" style={themeStyle}>
       <main
-        className={`poster-stage ${theme.polarity}`}
+        className={`poster-stage ${theme.polarity}${isPureMode ? ' pure-mode' : ''}`}
         data-screen="poster"
         data-polarity={theme.polarity}
         data-theme-strategy={theme.strategy}
+        data-pure-mode={isPureMode ? 'true' : 'false'}
         aria-label="歌词海报舞台"
       >
         <div ref={windowShadowRef} className="window-shadow-layer" aria-hidden="true" />
@@ -180,7 +224,10 @@ export function PosterStageView({
         />
 
         <div className="poster-content">
-          <header className="top-meta">
+          <header
+            className={`top-meta${layout.showTopMeta ? '' : ' hidden-el'}`}
+            aria-hidden={layout.showTopMeta ? undefined : true}
+          >
             {identity !== '' && <span className="top-meta__identity">{identity}</span>}
             <span className="top-meta__time">{timecode}</span>
           </header>
@@ -205,16 +252,35 @@ export function PosterStageView({
 
             <div className="title-block">
               <h1 className="track-title">{poster.title}</h1>
-              {poster.subtitle !== undefined && <p className="track-subtitle">{poster.subtitle}</p>}
+              {poster.subtitle !== undefined && (
+                <p
+                  className={`track-subtitle${layout.showSubtitle ? '' : ' hidden-el'}`}
+                  aria-hidden={layout.showSubtitle ? undefined : true}
+                >
+                  {poster.subtitle}
+                </p>
+              )}
             </div>
           </section>
 
           <footer className="bottom-area">
-            <div className="lyric-slot">
+            <div
+              className={`lyric-slot${layout.showLyrics ? '' : ' hidden-el'}`}
+              aria-hidden={layout.showLyrics ? undefined : true}
+            >
               <div className="lyric-prev" />
               <div className="lyric-active" />
             </div>
-            <div className="poster-transport">
+            <div
+              className={`ghost-line-wrap${layout.showGhostLine ? '' : ' hidden-el'}`}
+              aria-hidden="true"
+            >
+              <canvas ref={ghostLineCanvasRef} className="ghost-line-canvas" aria-hidden="true" />
+            </div>
+            <div
+              className={`poster-transport${isPureMode ? ' hidden-el' : ''}`}
+              aria-hidden={isPureMode ? true : undefined}
+            >
               {errorMessage !== null && (
                 <p className="poster-error" role="alert">
                   {errorMessage}
@@ -233,17 +299,29 @@ export function PosterStageView({
         </div>
       </main>
 
-      <SettingsDrawer
-        themeStrategy={theme.strategy}
-        motion={motion}
-        coverMissing={cover === null}
-        coverColorUnavailable={coverColorUnavailable}
-        onSelectTheme={onSelectTheme}
-        onSetMotionEnabled={onSetMotionEnabled}
-        onSetWindowShadowOpacity={onSetWindowShadowOpacity}
-        onSetCoverShadowBreathAmplitude={onSetCoverShadowBreathAmplitude}
-        onSetPaperGrainOpacity={onSetPaperGrainOpacity}
-      />
+      {!isPureMode && (
+        <SettingsDrawer
+          themeStrategy={theme.strategy}
+          motion={motion}
+          layout={layout}
+          coverMissing={cover === null}
+          coverColorUnavailable={coverColorUnavailable}
+          isFullscreen={isFullscreen}
+          fullscreenError={fullscreenError}
+          onSelectTheme={onSelectTheme}
+          onSetMotionEnabled={onSetMotionEnabled}
+          onSetWindowShadowOpacity={onSetWindowShadowOpacity}
+          onSetCoverShadowBreathAmplitude={onSetCoverShadowBreathAmplitude}
+          onSetPaperGrainOpacity={onSetPaperGrainOpacity}
+          onSetLayoutVisibility={onSetLayoutVisibility}
+          onToggleFullscreen={() => {
+            void toggleFullscreen()
+          }}
+          onHideUi={() => {
+            setIsPureMode(true)
+          }}
+        />
+      )}
     </div>
   )
 }

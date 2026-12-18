@@ -18,6 +18,11 @@ export interface CoverAnalyzer {
   analyze(cover: CoverArtwork): Promise<CoverAnalysis>
 }
 
+export interface ReducedMotionPreference {
+  prefersReducedMotion(): boolean
+  subscribe(listener: () => void): () => void
+}
+
 export interface InspectedAudio {
   readonly tags: AudioTagSnapshot
   readonly cover?: CoverArtwork

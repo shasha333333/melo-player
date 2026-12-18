@@ -1,19 +1,23 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
+import { drawGhostLine } from '../motion/ghostLineCanvas'
+import type { GhostLineFrame } from '../motion/ghostLine'
 import { drawPaperGrain } from '../motion/paperGrainCanvas'
 import type { PosterMotionFrame } from '../motion/posterMotion'
 
 /**
- * Imperative per-frame renderer for the four poster motion layers. Session
- * state owns the authoritative values; this hook only writes them to the DOM
- * (transforms, opacity, box-shadow and the grain canvas).
+ * Imperative per-frame renderer for the four poster motion layers and the
+ * decorative ghost line. Session state owns the authoritative values; this
+ * hook only writes them to the DOM (styles, transforms, shadows and canvases).
  */
-export function usePosterMotionRenderer(frame: PosterMotionFrame) {
+export function usePosterMotionRenderer(frame: PosterMotionFrame, ghostLineFrame: GhostLineFrame) {
   const windowShadowRef = useRef<HTMLDivElement>(null)
   const coverFrameRef = useRef<HTMLDivElement>(null)
   const coverSheenRef = useRef<HTMLDivElement>(null)
   const grainCanvasRef = useRef<HTMLCanvasElement>(null)
+  const ghostLineCanvasRef = useRef<HTMLCanvasElement>(null)
   const lastGrainRef = useRef<{ canvas: HTMLCanvasElement; tick: number } | null>(null)
+  const latestGhostLineRef = useRef(ghostLineFrame)
 
   useLayoutEffect(() => {
     const windowShadow = windowShadowRef.current
@@ -47,7 +51,34 @@ export function usePosterMotionRenderer(frame: PosterMotionFrame) {
         }
       }
     }
-  }, [frame])
 
-  return { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef }
+    latestGhostLineRef.current = ghostLineFrame
+    const ghostLineCanvas = ghostLineCanvasRef.current
+    if (ghostLineCanvas !== null) {
+      drawGhostLine(ghostLineCanvas, ghostLineFrame)
+    }
+  }, [frame, ghostLineFrame])
+
+  useEffect(() => {
+    const canvas = ghostLineCanvasRef.current
+    if (canvas === null || typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const observer = new ResizeObserver(() => {
+      drawGhostLine(canvas, latestGhostLineRef.current)
+    })
+    observer.observe(canvas)
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
+
+  return {
+    windowShadowRef,
+    coverFrameRef,
+    coverSheenRef,
+    grainCanvasRef,
+    ghostLineCanvasRef,
+  }
 }

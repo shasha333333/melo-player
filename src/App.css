@@ -167,6 +167,12 @@
   border: 0;
 }
 
+.hidden-el {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 /* ===========================
    16:9 海报舞台 · 视觉基线
    所有调色板令牌由会话解析后写到 .poster-experience 这一个作用域上，
@@ -497,6 +503,19 @@
   transform: translateY(8px);
 }
 
+.ghost-line-wrap {
+  width: 42%;
+  height: clamp(14px, 2vh, 22px);
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.ghost-line-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .poster-transport {
   display: flex;
   flex-direction: column;
@@ -602,7 +621,8 @@
 }
 
 .floating-toggle-btn:focus-visible,
-.mode-btn:focus-visible {
+.mode-btn:focus-visible,
+.panel-btn:focus-visible {
   outline: 2px solid #b08a4a;
   outline-offset: 2px;
 }
@@ -677,6 +697,29 @@
   font-weight: 500;
 }
 
+.display-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.panel-btn {
+  padding: 6px 8px;
+  color: var(--panel-ink);
+  background: rgba(128, 122, 112, 0.08);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.panel-btn:hover {
+  background: rgba(128, 122, 112, 0.18);
+}
+
 .toggle-row {
   display: flex;
   align-items: center;
@@ -748,9 +791,11 @@
   .lyric-slot,
   .lyric-prev,
   .lyric-active,
+  .ghost-line-wrap,
   .poster-play,
   .floating-toggle-btn,
   .mode-btn,
+  .panel-btn,
   .ui-control-anchor {
     transition: none;
   }

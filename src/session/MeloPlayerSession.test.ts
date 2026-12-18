@@ -14,6 +14,7 @@ import type {
   CoverArtwork,
   InspectedAudio,
   MediaInspector,
+  ReducedMotionPreference,
 } from './ports'
 
 const DEFAULT_DURATION_SECONDS = 3.5
@@ -61,6 +62,37 @@ function createDefaultCoverAnalyzer(): CoverAnalyzer {
     averageRgb: { r: 138, g: 138, b: 138 },
     luminance: 0.541,
   }).coverAnalyzer
+}
+
+function createFakeReducedMotionPreference(initial = false) {
+  let reduced = initial
+  const listeners = new Set<() => void>()
+  const preference: ReducedMotionPreference = {
+    prefersReducedMotion: vi.fn(() => reduced),
+    subscribe: vi.fn((listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }),
+  }
+
+  return {
+    preference,
+    setReducedMotion(value: boolean) {
+      reduced = value
+      for (const listener of [...listeners]) {
+        listener()
+      }
+    },
+  }
+}
+
+function createDefaultReducedMotionPreference(): ReducedMotionPreference {
+  return {
+    prefersReducedMotion: () => false,
+    subscribe: () => () => {},
+  }
 }
 
 function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
@@ -120,6 +152,7 @@ function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPla
     mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
     audioEngine: createFakeAudioEngine().audioEngine,
     coverAnalyzer: createDefaultCoverAnalyzer(),
+    reducedMotion: createDefaultReducedMotionPreference(),
     ...overrides,
   })
 }
@@ -143,6 +176,9 @@ describe('MeloPlayerSession', () => {
       motion: DEFAULT_MOTION_SETTINGS_LITERAL,
       energy: 0,
       motionFrame: INITIAL_MOTION_FRAME_LITERAL,
+      layout: DEFAULT_LAYOUT_LITERAL,
+      reducedMotion: false,
+      ghostLineFrame: { visible: false, points: [] },
     })
   })
 
@@ -157,6 +193,7 @@ describe('MeloPlayerSession', () => {
       mediaInspector,
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
     const snapshots: MeloPlayerSessionState[] = []
     const unsubscribe = session.subscribe(() => snapshots.push(session.getSnapshot()))
@@ -274,6 +311,7 @@ describe('MeloPlayerSession', () => {
       mediaInspector,
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     await session.selectAudioFile(createAudioFile('broken.mp3'))
@@ -303,6 +341,7 @@ describe('MeloPlayerSession', () => {
       mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     await session.selectAudioFile(createAudioFile('unplayable.mp3'))
@@ -330,6 +369,7 @@ describe('MeloPlayerSession', () => {
       mediaInspector: { inspect },
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     const firstSelection = session.selectAudioFile(createAudioFile('first.mp3'))
@@ -579,6 +619,7 @@ describe('MeloPlayerSession theme and cover', () => {
       mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio({}, cover))),
       audioEngine: audio.audioEngine,
       coverAnalyzer: analyzer.coverAnalyzer,
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     return { session, analyzer }
@@ -728,6 +769,7 @@ describe('MeloPlayerSession theme and cover', () => {
       mediaInspector: { inspect },
       audioEngine: audio.audioEngine,
       coverAnalyzer: { analyze },
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     await session.selectAudioFile(createAudioFile('first.mp3'))
@@ -786,6 +828,7 @@ describe('MeloPlayerSession theme and cover', () => {
       mediaInspector: { inspect },
       audioEngine: audio.audioEngine,
       coverAnalyzer: { analyze },
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     await session.selectAudioFile(createAudioFile('first.mp3'))
@@ -817,6 +860,7 @@ describe('MeloPlayerSession theme and cover', () => {
       mediaInspector: { inspect },
       audioEngine: audio.audioEngine,
       coverAnalyzer: { analyze },
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     const firstSelection = session.selectAudioFile(createAudioFile('first.mp3'))
@@ -866,6 +910,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
       mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createDefaultReducedMotionPreference(),
     })
 
     return { session, audio }
@@ -1125,5 +1170,214 @@ describe('MeloPlayerSession motion layers and controls', () => {
     audio.setEnergy(0.42)
     session.samplePlaybackClock()
     expect(session.getSnapshot().motionFrame).toEqual(first)
+  })
+})
+
+const DEFAULT_LAYOUT_LITERAL = {
+  showTopMeta: true,
+  showSubtitle: true,
+  showLyrics: true,
+  showGhostLine: false,
+}
+
+describe('MeloPlayerSession layout, ghost line and reduced motion', () => {
+  function createLayoutSession(reducedMotion = createFakeReducedMotionPreference(false)) {
+    const audio = createFakeAudioEngine({ durationSeconds: 10 })
+    const session = new MeloPlayerSession({
+      mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: reducedMotion.preference,
+    })
+
+    return { session, audio, reducedMotion }
+  }
+
+  function visualLayers(session: MeloPlayerSession) {
+    const snapshot = session.getSnapshot()
+    return {
+      windowShadow: snapshot.motionFrame.windowShadow,
+      coverShadowBreath: snapshot.motionFrame.coverShadowBreath,
+      paperGrain: snapshot.motionFrame.paperGrain,
+      embossedSheen: snapshot.motionFrame.embossedSheen,
+      ghostLineFrame: snapshot.ghostLineFrame,
+    }
+  }
+
+  it('starts with every layout element shown except the ghost line', () => {
+    const session = createSession()
+
+    expect(session.getSnapshot().layout).toEqual(DEFAULT_LAYOUT_LITERAL)
+    expect(session.getSnapshot().ghostLineFrame).toEqual({ visible: false, points: [] })
+    expect(session.getSnapshot().reducedMotion).toBe(false)
+  })
+
+  it('toggles top meta, subtitle, lyrics and ghost line visibility independently', async () => {
+    const { session } = createLayoutSession()
+    await session.selectAudioFile(createAudioFile())
+
+    session.setLayoutVisibility('showTopMeta', false)
+    expect(session.getSnapshot().layout).toEqual({
+      ...DEFAULT_LAYOUT_LITERAL,
+      showTopMeta: false,
+    })
+    session.setLayoutVisibility('showTopMeta', true)
+    expect(session.getSnapshot().layout).toEqual(DEFAULT_LAYOUT_LITERAL)
+
+    session.setLayoutVisibility('showSubtitle', false)
+    expect(session.getSnapshot().layout).toEqual({
+      ...DEFAULT_LAYOUT_LITERAL,
+      showSubtitle: false,
+    })
+    session.setLayoutVisibility('showLyrics', false)
+    expect(session.getSnapshot().layout).toEqual({
+      ...DEFAULT_LAYOUT_LITERAL,
+      showSubtitle: false,
+      showLyrics: false,
+    })
+    session.setLayoutVisibility('showGhostLine', true)
+    expect(session.getSnapshot().layout).toEqual({
+      ...DEFAULT_LAYOUT_LITERAL,
+      showSubtitle: false,
+      showLyrics: false,
+      showGhostLine: true,
+    })
+    expect(session.getSnapshot().ghostLineFrame.visible).toBe(true)
+
+    session.setLayoutVisibility('showGhostLine', false)
+    expect(session.getSnapshot().layout).toEqual({
+      ...DEFAULT_LAYOUT_LITERAL,
+      showSubtitle: false,
+      showLyrics: false,
+    })
+    expect(session.getSnapshot().ghostLineFrame).toEqual({ visible: false, points: [] })
+
+    await session.selectAudioFile(createAudioFile('second.mp3'))
+    expect(session.getSnapshot().layout).toMatchObject({
+      showSubtitle: false,
+      showLyrics: false,
+      showGhostLine: false,
+    })
+  })
+
+  it('keeps the ghost line hidden by default and draws the deterministic synthetic wave only when enabled', async () => {
+    const { session, audio } = createLayoutSession()
+    await session.selectAudioFile(createAudioFile())
+    audio.setEnergy(0.8)
+    await session.play()
+    audio.setCurrentTime(1.7)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().ghostLineFrame).toEqual({ visible: false, points: [] })
+
+    audio.setCurrentTime(0)
+    audio.setEnergy(0)
+    session.samplePlaybackClock()
+    session.setLayoutVisibility('showGhostLine', true)
+    const quiet = session.getSnapshot().ghostLineFrame
+    expect(quiet.visible).toBe(true)
+    expect(quiet.points).toHaveLength(85)
+    expect(quiet.points[0]).toMatchObject({ x: 0 })
+    expect(quiet.points[0]?.y).toBeCloseTo(0)
+    expect(quiet.points[84]?.x).toBe(1)
+    expect(quiet.points[84]?.y).toBeCloseTo(0)
+    expect(quiet.points[21]).toMatchObject({ x: 0.25 })
+    expect(quiet.points[21]?.y).toBeCloseTo(-0.003065358179502689)
+
+    audio.setEnergy(0.8)
+    session.samplePlaybackClock()
+    const loud = session.getSnapshot().ghostLineFrame
+    expect(loud.points[21]?.y).toBeCloseTo(-0.0076633954487567236)
+
+    audio.setEnergy(0)
+    audio.setCurrentTime(1.7)
+    session.samplePlaybackClock()
+    const later = session.getSnapshot().ghostLineFrame
+    expect(later.points[21]?.y).toBeCloseTo(0.01598240149942845)
+    expect(later.points[21]?.y).not.toBeCloseTo(quiet.points[21]?.y ?? 0)
+  })
+
+  it('freezes the ghost line and motion frame on pause and resumes from the same position', async () => {
+    const { session, audio } = createLayoutSession()
+    await session.selectAudioFile(createAudioFile())
+    session.setLayoutVisibility('showGhostLine', true)
+    audio.setEnergy(0.8)
+    await session.play()
+    audio.setCurrentTime(1.7)
+    session.samplePlaybackClock()
+    const frozenLayers = visualLayers(session)
+    expect(frozenLayers.ghostLineFrame.visible).toBe(true)
+    expect(frozenLayers.ghostLineFrame.points[21]?.y).toBeCloseTo(0.039956003748571126)
+
+    session.pause()
+    expect(visualLayers(session)).toEqual(frozenLayers)
+    audio.setCurrentTime(5)
+    audio.setEnergy(0.1)
+    session.samplePlaybackClock()
+    expect(visualLayers(session)).toEqual(frozenLayers)
+
+    audio.setCurrentTime(1.7)
+    audio.setEnergy(0.8)
+    await session.play()
+    expect(visualLayers(session)).toEqual(frozenLayers)
+    audio.setCurrentTime(1.8)
+    session.samplePlaybackClock()
+    expect(visualLayers(session).ghostLineFrame).not.toEqual(frozenLayers.ghostLineFrame)
+  })
+
+  it('reads prefers-reduced-motion from its injected preference port at startup', () => {
+    const reduced = createFakeReducedMotionPreference(true)
+    const { session } = createLayoutSession(reduced)
+
+    expect(session.getSnapshot().reducedMotion).toBe(true)
+    expect(session.getSnapshot().motionFrame.windowShadow.opacity).toBe(0)
+    expect(session.getSnapshot().motionFrame.paperGrain.tick).toBeNull()
+  })
+
+  it('staticizes decorative layers under prefers-reduced-motion while playback and timecode continue', async () => {
+    const reduced = createFakeReducedMotionPreference(false)
+    const { session, audio } = createLayoutSession(reduced)
+    await session.selectAudioFile(createAudioFile())
+    session.setLayoutVisibility('showGhostLine', true)
+    audio.setEnergy(0.8)
+    await session.play()
+    audio.setCurrentTime(1.7)
+    session.samplePlaybackClock()
+    const moving = visualLayers(session)
+    expect(moving.windowShadow.opacity).toBeGreaterThan(0)
+    expect(moving.paperGrain.tick).not.toBeNull()
+    expect(moving.ghostLineFrame.points[21]?.y).toBeCloseTo(0.039956003748571126)
+
+    reduced.setReducedMotion(true)
+    expect(session.getSnapshot().reducedMotion).toBe(true)
+    const staticLayers = visualLayers(session)
+    expect(staticLayers.windowShadow).toEqual({
+      opacity: 0,
+      translateXPercent: 0,
+      translateYPercent: 0,
+      scale: 1,
+    })
+    expect(staticLayers.coverShadowBreath).toEqual({
+      lift: 0,
+      boxShadow: '0 26px 56px rgba(66, 58, 46, 0.14), 0 6px 16px rgba(66, 58, 46, 0.07)',
+    })
+    expect(staticLayers.paperGrain).toEqual({ opacity: 0, tick: null })
+    expect(staticLayers.embossedSheen).toEqual({ opacity: 0, translateXPercent: null })
+    expect(staticLayers.ghostLineFrame.visible).toBe(true)
+    expect(staticLayers.ghostLineFrame.points[21]?.y).toBeCloseTo(-0.003065358179502689)
+
+    audio.setCurrentTime(3.6)
+    audio.setEnergy(0.2)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'playing',
+      positionSeconds: 3.6,
+    })
+    expect(visualLayers(session)).toEqual(staticLayers)
+
+    reduced.setReducedMotion(false)
+    expect(session.getSnapshot().reducedMotion).toBe(false)
+    expect(visualLayers(session).windowShadow.opacity).toBeGreaterThan(0)
+    expect(visualLayers(session).paperGrain.tick).not.toBeNull()
+    expect(visualLayers(session).ghostLineFrame).not.toEqual(staticLayers.ghostLineFrame)
   })
 })

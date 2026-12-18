@@ -141,6 +141,7 @@ export interface MotionFrameInput {
   readonly energy: number
   readonly polarity: Polarity
   readonly shadowRgb: string
+  readonly reducedMotion: boolean
 }
 
 function resolveWindowShadow(
@@ -230,18 +231,27 @@ export function resolveMotionFrame(
   motion: PosterMotionSettings,
   input: MotionFrameInput,
 ): PosterMotionFrame {
+  const effectiveMotion: PosterMotionSettings = input.reducedMotion
+    ? {
+        windowShadow: { ...motion.windowShadow, enabled: false },
+        coverShadowBreath: { ...motion.coverShadowBreath, enabled: false },
+        paperGrain: { ...motion.paperGrain, enabled: false },
+        embossedSheen: { ...motion.embossedSheen, enabled: false },
+      }
+    : motion
+
   return {
     timeSeconds: input.timeSeconds,
     energy: input.energy,
-    windowShadow: resolveWindowShadow(motion.windowShadow, input.timeSeconds),
+    windowShadow: resolveWindowShadow(effectiveMotion.windowShadow, input.timeSeconds),
     coverShadowBreath: resolveCoverShadowBreath(
-      motion.coverShadowBreath,
+      effectiveMotion.coverShadowBreath,
       input.timeSeconds,
       input.energy,
       input.polarity,
       input.shadowRgb,
     ),
-    paperGrain: resolvePaperGrain(motion.paperGrain, input.timeSeconds),
-    embossedSheen: resolveEmbossedSheen(motion.embossedSheen, input.timeSeconds),
+    paperGrain: resolvePaperGrain(effectiveMotion.paperGrain, input.timeSeconds),
+    embossedSheen: resolveEmbossedSheen(effectiveMotion.embossedSheen, input.timeSeconds),
   }
 }
