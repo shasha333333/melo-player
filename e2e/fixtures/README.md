@@ -29,5 +29,8 @@ ffmpeg -f lavfi -i "sine=frequency=523.25:sample_rate=44100:duration=1.0" \
   using a different synthetic tone.
 - `untagged-tone.mp3`: a short sine tone with no embedded tags; tests filename
   fallback.
+- `truncated-dawn.mp3`: the first half of `synthetic-dawn.mp3` (2,818 of 5,637
+  bytes). Its ID3 headers still parse, but the audio stream is damaged; tests
+  that header-readable files are not accepted without a decodable payload.
 - `corrupt.mp3`: deliberately plain text with an audio extension; tests rejected
   input.

@@ -65,3 +65,21 @@ test('keeps the start screen with a visible error when the chosen file is not va
   await expect(page.getByRole('heading', { level: 1, name: 'Melo Player' })).toBeVisible()
   await expect(page.getByRole('button', { name: '选择本地歌曲' })).toBeEnabled()
 })
+
+test('rejects a truncated audio file even though its metadata headers are readable', async ({
+  page,
+}) => {
+  await page.goto('/')
+
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '选择本地歌曲' }).click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles(fixture('truncated-dawn.mp3'))
+
+  const alert = page.getByRole('alert')
+  await expect(alert).toBeVisible()
+  await expect(alert).toContainText('truncated-dawn.mp3')
+  await expect(page.getByRole('heading', { level: 1, name: 'Melo Player' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Synthetic Dawn' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '选择本地歌曲' })).toBeEnabled()
+})
