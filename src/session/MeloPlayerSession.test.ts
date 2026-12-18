@@ -14,6 +14,8 @@ import type {
   CoverArtwork,
   EmbeddedLyrics,
   InspectedAudio,
+  LyricsFileReadResult,
+  LyricsFileReader,
   MediaInspector,
   ReducedMotionPreference,
 } from './ports'
@@ -98,6 +100,18 @@ function createDefaultReducedMotionPreference(): ReducedMotionPreference {
   }
 }
 
+function createInertLyricsFileReader(): LyricsFileReader {
+  return {
+    read: vi.fn<LyricsFileReader['read']>(async () => ({ ok: false, reason: 'unreadable' })),
+  }
+}
+
+function createLyricsFileReaderReturning(result: LyricsFileReadResult): LyricsFileReader {
+  return {
+    read: vi.fn<LyricsFileReader['read']>(async () => result),
+  }
+}
+
 function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
   let currentTime = 0
   let ended = false
@@ -156,6 +170,7 @@ function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPla
     audioEngine: createFakeAudioEngine().audioEngine,
     coverAnalyzer: createDefaultCoverAnalyzer(),
     reducedMotion: createDefaultReducedMotionPreference(),
+    lyricsFileReader: createInertLyricsFileReader(),
     ...overrides,
   })
 }
@@ -185,7 +200,6 @@ describe('MeloPlayerSession', () => {
       lyrics: { kind: 'missing' },
       lyricDisplay: { activeIndex: -1, activeText: null, previousText: null },
       lyricsError: null,
-      lyricsVersion: 0,
     })
   })
 
@@ -201,6 +215,7 @@ describe('MeloPlayerSession', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
     const snapshots: MeloPlayerSessionState[] = []
     const unsubscribe = session.subscribe(() => snapshots.push(session.getSnapshot()))
@@ -319,6 +334,7 @@ describe('MeloPlayerSession', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     await session.selectAudioFile(createAudioFile('broken.mp3'))
@@ -349,6 +365,7 @@ describe('MeloPlayerSession', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     await session.selectAudioFile(createAudioFile('unplayable.mp3'))
@@ -377,6 +394,7 @@ describe('MeloPlayerSession', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     const firstSelection = session.selectAudioFile(createAudioFile('first.mp3'))
@@ -627,6 +645,7 @@ describe('MeloPlayerSession theme and cover', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: analyzer.coverAnalyzer,
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     return { session, analyzer }
@@ -777,6 +796,7 @@ describe('MeloPlayerSession theme and cover', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: { analyze },
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     await session.selectAudioFile(createAudioFile('first.mp3'))
@@ -836,6 +856,7 @@ describe('MeloPlayerSession theme and cover', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: { analyze },
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     await session.selectAudioFile(createAudioFile('first.mp3'))
@@ -868,6 +889,7 @@ describe('MeloPlayerSession theme and cover', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: { analyze },
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     const firstSelection = session.selectAudioFile(createAudioFile('first.mp3'))
@@ -918,6 +940,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     return { session, audio }
@@ -1195,6 +1218,7 @@ describe('MeloPlayerSession layout, ghost line and reduced motion', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: reducedMotion.preference,
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     return { session, audio, reducedMotion }
@@ -1426,6 +1450,7 @@ describe('MeloPlayerSession embedded lyrics and clock-driven lines', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createFakeReducedMotionPreference(options.reducedMotion ?? false).preference,
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     return { session, audio }
@@ -1493,6 +1518,7 @@ describe('MeloPlayerSession embedded lyrics and clock-driven lines', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
     })
 
     await session.selectAudioFile(createAudioFile('first.flac'))
@@ -1656,7 +1682,10 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
     '[00:05.00]Original last',
   ].join('\n')
 
-  function createEditSession(lyrics: EmbeddedLyrics | undefined = undefined) {
+  function createEditSession(
+    lyrics: EmbeddedLyrics | undefined = undefined,
+    lyricsFileReader: LyricsFileReader = createInertLyricsFileReader(),
+  ) {
     const audio = createFakeAudioEngine({ durationSeconds: 10 })
     const session = new MeloPlayerSession({
       mediaInspector: createInspectorReturning(
@@ -1665,6 +1694,7 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
       audioEngine: audio.audioEngine,
       coverAnalyzer: createDefaultCoverAnalyzer(),
       reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader,
     })
 
     return { session, audio }
@@ -1786,6 +1816,10 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
     ['whitespace only', '  \n\t  '],
     ['metadata tags only', '[ti:Only A Title]\n[ar:Only An Artist]\n[language:zh]\n[offset:250]'],
     ['timestamp tags without words', '[00:01.00]\n[00:02.000]   '],
+    [
+      'metadata tags sharing lines with timestamps',
+      '[ar:Only An Artist][00:01.00]\n[00:02.00][ti:Only A Title]',
+    ],
   ])(
     'rejects %s and keeps the previous lyrics and playback state intact',
     async (_label, invalidRaw) => {
@@ -1799,12 +1833,10 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
       session.samplePlaybackClock()
       const previousLyrics = session.getSnapshot().lyrics
       const previousSong = session.getSnapshot().song
-      const previousVersion = session.getSnapshot().lyricsVersion
 
       session.applyLyricsText(invalidRaw)
 
       expect(session.getSnapshot().lyrics).toBe(previousLyrics)
-      expect(session.getSnapshot().lyricsVersion).toBe(previousVersion)
       expect(session.getSnapshot().song).toBe(previousSong)
       expect(session.getSnapshot().lyricDisplay).toEqual({
         activeIndex: 1,
@@ -1815,6 +1847,25 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
       expect(session.getSnapshot().errorMessage).toBeNull()
     },
   )
+
+  it('keeps readable plain words as unsynced when the document only has empty timestamp tags', async () => {
+    const { session } = createEditSession({
+      rawText: ORIGINAL_TIMED_RAW,
+      synchronized: true,
+    })
+    await session.selectAudioFile(createAudioFile('editable.flac'))
+    const rawText = '[00:01.00]\nThis line has no usable timestamp\n[00:02.00] '
+
+    session.applyLyricsText(rawText)
+
+    expect(session.getSnapshot().lyrics).toEqual({ kind: 'unsynced', rawText })
+    expect(session.getSnapshot().lyricDisplay).toEqual({
+      activeIndex: -1,
+      activeText: null,
+      previousText: null,
+    })
+    expect(session.getSnapshot().lyricsError).toBeNull()
+  })
 
   it('clears the lyric error on an explicit dismiss or a valid edit without discarding the old lyrics', async () => {
     const { session } = createEditSession({
@@ -1845,44 +1896,50 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
     })
   })
 
-  it('assigns a new lyrics version to each accepted replacement while rejected edits keep the version', async () => {
-    const { session } = createEditSession()
-    await session.selectAudioFile(createAudioFile('versions.flac'))
-    const afterSong = session.getSnapshot().lyricsVersion
+  it('ignores LRC metadata tags even when they share a line with timestamps', async () => {
+    const rawText = [
+      '[ar:Fixture Artisan][00:01.00]',
+      '[00:02.00][ti:Synthetic Title]Real lyric',
+      '[00:03.00]Another lyric [al:Synthetic Album]',
+    ].join('\n')
+    const { session } = createEditSession({ rawText, synchronized: true })
 
-    session.applyLyricsText('Plain words')
-    const afterPlain = session.getSnapshot().lyricsVersion
-    session.applyLyricsText('Plain words')
-    const afterRepeat = session.getSnapshot().lyricsVersion
-    session.applyLyricsText('[00:00.00]Timed words')
-    const afterTimed = session.getSnapshot().lyricsVersion
+    await session.selectAudioFile(createAudioFile('mixed-metadata.flac'))
 
-    expect(afterPlain).toBeGreaterThan(afterSong)
-    expect(afterRepeat).toBeGreaterThan(afterPlain)
-    expect(afterTimed).toBeGreaterThan(afterRepeat)
+    expect(session.getSnapshot().lyrics).toEqual({
+      kind: 'timed',
+      rawText,
+      lines: [
+        { timeMs: 2000, text: 'Real lyric' },
+        { timeMs: 3000, text: 'Another lyric' },
+      ],
+    })
   })
 
   it('atomically replaces lyrics from a readable .lrc file without touching the song or playback', async () => {
-    const { session, audio } = createEditSession({
-      rawText: ORIGINAL_TIMED_RAW,
-      synchronized: true,
-    })
-    await session.selectAudioFile(createAudioFile('editable.flac'))
-    await session.play()
-    audio.setCurrentTime(2.4)
-    session.samplePlaybackClock()
-    const previousSong = session.getSnapshot().song
-    const previousVersion = session.getSnapshot().lyricsVersion
     const uploadedText = [
       '[00:00.00]Uploaded opener',
       '[00:02.00]Uploaded current line',
       '[00:06.00]Uploaded future line',
     ].join('\n')
-
-    await session.replaceLyricsFile(
-      new File([`\uFEFF${uploadedText}`], 'edited-lyrics.lrc', { type: 'text/plain' }),
+    const lyricsFileReader = createLyricsFileReaderReturning({ ok: true, text: uploadedText })
+    const { session, audio } = createEditSession(
+      {
+        rawText: ORIGINAL_TIMED_RAW,
+        synchronized: true,
+      },
+      lyricsFileReader,
     )
+    await session.selectAudioFile(createAudioFile('editable.flac'))
+    await session.play()
+    audio.setCurrentTime(2.4)
+    session.samplePlaybackClock()
+    const previousSong = session.getSnapshot().song
+    const file = new File(['reader-owned contents'], 'edited-lyrics.lrc', { type: 'text/plain' })
 
+    await session.replaceLyricsFile(file)
+
+    expect(lyricsFileReader.read).toHaveBeenCalledWith(file)
     expect(session.getSnapshot().lyrics).toEqual({
       kind: 'timed',
       rawText: uploadedText,
@@ -1900,25 +1957,25 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
     expect(session.getSnapshot().song).toBe(previousSong)
     expect(session.getSnapshot().song?.playback.status).toBe('playing')
     expect(session.getSnapshot().lyricsError).toBeNull()
-    expect(session.getSnapshot().lyricsVersion).toBeGreaterThan(previousVersion)
   })
 
   it('accepts a plain-text lyrics file as unsynced and clears the stage without interrupting playback', async () => {
-    const { session, audio } = createEditSession({
-      rawText: ORIGINAL_TIMED_RAW,
-      synchronized: true,
-    })
+    const uploadedText = 'Uploaded plain line\nSecond uploaded line'
+    const { session, audio } = createEditSession(
+      {
+        rawText: ORIGINAL_TIMED_RAW,
+        synchronized: true,
+      },
+      createLyricsFileReaderReturning({ ok: true, text: uploadedText }),
+    )
     await session.selectAudioFile(createAudioFile('editable.flac'))
     await session.play()
     audio.setCurrentTime(2.4)
     session.samplePlaybackClock()
     const previousSong = session.getSnapshot().song
-    const uploadedText = 'Uploaded plain line\nSecond uploaded line'
 
     await session.replaceLyricsFile(
-      new File([new TextEncoder().encode(uploadedText)], 'edited-lyrics.txt', {
-        type: 'text/plain',
-      }),
+      new File(['reader-owned contents'], 'edited-lyrics.txt', { type: 'text/plain' }),
     )
 
     expect(session.getSnapshot().lyrics).toEqual({ kind: 'unsynced', rawText: uploadedText })
@@ -1932,54 +1989,63 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
     expect(session.getSnapshot().lyricsError).toBeNull()
   })
 
-  const INVALID_LYRICS_FILES: ReadonlyArray<{
+  const INVALID_LYRICS_FILE_RESULTS: ReadonlyArray<{
     readonly label: string
     readonly name: string
-    readonly contents: string | Uint8Array<ArrayBuffer>
+    readonly result: LyricsFileReadResult
   }> = [
-    { label: 'an empty file', name: 'empty.lrc', contents: '' },
-    { label: 'a whitespace-only file', name: 'spaces.txt', contents: '  \n\t  ' },
+    { label: 'an empty file', name: 'empty.lrc', result: { ok: true, text: '' } },
+    {
+      label: 'a whitespace-only file',
+      name: 'spaces.txt',
+      result: { ok: true, text: '  \n\t  ' },
+    },
     {
       label: 'a metadata-only file',
       name: 'metadata.lrc',
-      contents: '[ti:Only A Title]\n[ar:Only An Artist]',
+      result: { ok: true, text: '[ti:Only A Title]\n[ar:Only An Artist]' },
     },
     {
       label: 'a file with timestamp tags but no lyric words',
       name: 'timestamps.lrc',
-      contents: '[00:01.00]\n[00:02.00] ',
+      result: { ok: true, text: '[00:01.00]\n[00:02.00] ' },
     },
     {
-      label: 'a binary file',
-      name: 'binary.lrc',
-      contents: new Uint8Array([0, 1, 2, 3, 255, 254]),
+      label: 'a file with metadata tags sharing timestamp lines',
+      name: 'mixed-tags.lrc',
+      result: { ok: true, text: '[ar:Only An Artist][00:01.00]\n[00:02.00][ti:Only A Title]' },
     },
+    { label: 'a binary file', name: 'binary.lrc', result: { ok: false, reason: 'not-text' } },
     {
       label: 'a file with invalid UTF-8 bytes',
       name: 'broken.lrc',
-      contents: new Uint8Array([0xc3, 0x28, 0xa0, 0xa1]),
+      result: { ok: false, reason: 'not-text' },
     },
   ]
 
-  it.each(INVALID_LYRICS_FILES)(
-    'rejects $label as lyrics and keeps the previous lyrics, version, and song intact',
-    async ({ name, contents }) => {
-      const { session, audio } = createEditSession({
-        rawText: ORIGINAL_TIMED_RAW,
-        synchronized: true,
-      })
+  it.each(INVALID_LYRICS_FILE_RESULTS)(
+    'rejects $label as lyrics and keeps the previous lyrics and song intact',
+    async ({ name, result }) => {
+      const lyricsFileReader = createLyricsFileReaderReturning(result)
+      const { session, audio } = createEditSession(
+        {
+          rawText: ORIGINAL_TIMED_RAW,
+          synchronized: true,
+        },
+        lyricsFileReader,
+      )
       await session.selectAudioFile(createAudioFile('editable.flac'))
       await session.play()
       audio.setCurrentTime(2.4)
       session.samplePlaybackClock()
       const previousLyrics = session.getSnapshot().lyrics
       const previousSong = session.getSnapshot().song
-      const previousVersion = session.getSnapshot().lyricsVersion
+      const file = new File(['reader-owned contents'], name, { type: 'text/plain' })
 
-      await session.replaceLyricsFile(new File([contents], name, { type: 'text/plain' }))
+      await session.replaceLyricsFile(file)
 
+      expect(lyricsFileReader.read).toHaveBeenCalledWith(file)
       expect(session.getSnapshot().lyrics).toBe(previousLyrics)
-      expect(session.getSnapshot().lyricsVersion).toBe(previousVersion)
       expect(session.getSnapshot().song).toBe(previousSong)
       expect(session.getSnapshot().lyricDisplay).toEqual({
         activeIndex: 1,
@@ -1992,14 +2058,16 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
   )
 
   it('reports an unreadable lyrics file without changing the old lyrics', async () => {
-    const { session } = createEditSession({
-      rawText: ORIGINAL_TIMED_RAW,
-      synchronized: true,
-    })
+    const { session } = createEditSession(
+      {
+        rawText: ORIGINAL_TIMED_RAW,
+        synchronized: true,
+      },
+      createLyricsFileReaderReturning({ ok: false, reason: 'unreadable' }),
+    )
     await session.selectAudioFile(createAudioFile('editable.flac'))
     const previousLyrics = session.getSnapshot().lyrics
     const file = new File(['[00:00.00]Never applied'], 'denied.lrc', { type: 'text/plain' })
-    vi.spyOn(file, 'arrayBuffer').mockRejectedValueOnce(new Error('disk read failed'))
 
     await session.replaceLyricsFile(file)
 
@@ -2008,44 +2076,69 @@ describe('MeloPlayerSession lyric editing and replacement', () => {
     expect(session.getSnapshot().lyricsError).toContain('无法读取')
   })
 
+  it('treats a rejected lyrics file reader as an unreadable file and preserves the old lyrics', async () => {
+    const lyricsFileReader: LyricsFileReader = {
+      read: vi.fn<LyricsFileReader['read']>(async () => {
+        throw new Error('disk read failed')
+      }),
+    }
+    const { session } = createEditSession(
+      {
+        rawText: ORIGINAL_TIMED_RAW,
+        synchronized: true,
+      },
+      lyricsFileReader,
+    )
+    await session.selectAudioFile(createAudioFile('editable.flac'))
+    const previousLyrics = session.getSnapshot().lyrics
+
+    await session.replaceLyricsFile(new File(['placeholder'], 'denied.lrc'))
+
+    expect(session.getSnapshot().lyrics).toBe(previousLyrics)
+    expect(session.getSnapshot().lyricsError).toContain('denied.lrc')
+    expect(session.getSnapshot().lyricsError).toContain('无法读取')
+  })
+
   it('ignores a slow lyrics file read whose song is superseded before it finishes', async () => {
-    let settleRead!: (value: ArrayBuffer) => void
-    const pendingRead = new Promise<ArrayBuffer>((resolve) => {
+    let settleRead!: (value: LyricsFileReadResult) => void
+    const pendingRead = new Promise<LyricsFileReadResult>((resolve) => {
       settleRead = resolve
     })
     const slowFile = new File(['placeholder'], 'slow.lrc', { type: 'text/plain' })
-    vi.spyOn(slowFile, 'arrayBuffer').mockReturnValue(pendingRead)
-    const { session } = createEditSession()
+    const lyricsFileReader: LyricsFileReader = {
+      read: vi.fn<LyricsFileReader['read']>(() => pendingRead),
+    }
+    const { session } = createEditSession(undefined, lyricsFileReader)
     await session.selectAudioFile(createAudioFile('first.flac'))
     const replacement = session.replaceLyricsFile(slowFile)
 
     await session.selectAudioFile(createAudioFile('second.flac'))
     const secondSong = session.getSnapshot().song
-    const secondVersion = session.getSnapshot().lyricsVersion
-    settleRead(new TextEncoder().encode('[00:00.00]Stale words').buffer)
+    settleRead({ ok: true, text: '[00:00.00]Stale words' })
     await replacement
 
     expect(session.getSnapshot().song).toBe(secondSong)
     expect(session.getSnapshot().lyrics).toEqual({ kind: 'missing' })
-    expect(session.getSnapshot().lyricsVersion).toBe(secondVersion)
     expect(session.getSnapshot().lyricsError).toBeNull()
   })
 
   it('keeps a newer direct edit when a previously started lyrics file read finishes late', async () => {
-    let settleRead!: (value: ArrayBuffer) => void
-    const pendingRead = new Promise<ArrayBuffer>((resolve) => {
+    let settleRead!: (value: LyricsFileReadResult) => void
+    const pendingRead = new Promise<LyricsFileReadResult>((resolve) => {
       settleRead = resolve
     })
     const slowFile = new File(['placeholder'], 'slow.lrc', { type: 'text/plain' })
-    vi.spyOn(slowFile, 'arrayBuffer').mockReturnValue(pendingRead)
-    const { session } = createEditSession()
+    const lyricsFileReader: LyricsFileReader = {
+      read: vi.fn<LyricsFileReader['read']>(() => pendingRead),
+    }
+    const { session } = createEditSession(undefined, lyricsFileReader)
     await session.selectAudioFile(createAudioFile('editable.flac'))
     const replacement = session.replaceLyricsFile(slowFile)
 
     const newerText = '[00:00.00]Typed while the file was loading'
     session.applyLyricsText(newerText)
     const newerLyrics = session.getSnapshot().lyrics
-    settleRead(new TextEncoder().encode('[00:00.00]Stale file words').buffer)
+    settleRead({ ok: true, text: '[00:00.00]Stale file words' })
     await replacement
 
     expect(session.getSnapshot().lyrics).toBe(newerLyrics)

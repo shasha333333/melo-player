@@ -19,7 +19,6 @@ interface SettingsDrawerProps {
   readonly coverColorUnavailable: boolean
   readonly reducedMotion: boolean
   readonly lyrics: LyricsState
-  readonly lyricsVersion: number
   readonly lyricsError: string | null
   readonly isFullscreen: boolean
   readonly fullscreenError: string | null
@@ -117,7 +116,6 @@ export function SettingsDrawer({
   coverColorUnavailable,
   reducedMotion,
   lyrics,
-  lyricsVersion,
   lyricsError,
   isFullscreen,
   fullscreenError,
@@ -330,7 +328,6 @@ export function SettingsDrawer({
 
         <LyricsEditor
           lyrics={lyrics}
-          lyricsVersion={lyricsVersion}
           lyricsError={lyricsError}
           onApplyLyricsText={onApplyLyricsText}
           onReplaceLyricsFile={onReplaceLyricsFile}

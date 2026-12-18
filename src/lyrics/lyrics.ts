@@ -27,11 +27,16 @@ export const EMPTY_LYRIC_DISPLAY: LyricDisplay = {
 }
 
 const LRC_TIMESTAMP_SOURCE = String.raw`\[(\d{1,3}):(\d{2})(?:\.(\d{2,3}))?\]`
+const LRC_METADATA_TAG_PATTERN = /\[[a-z][a-z0-9#_-]*:[^\]]*\]/gi
 const LINE_BREAK_PATTERN = /\r\n?|\n/
-const LRC_METADATA_LINE_PATTERN = /^\s*(?:\[[a-z][a-z0-9#_-]*:[^\]]*\]\s*)+$/i
 
 interface OrderedTimedLine extends TimedLyricLine {
   readonly order: number
+}
+
+interface ClassifiedLyricLine {
+  readonly timestamps: ReadonlyArray<number>
+  readonly text: string
 }
 
 function timestampsInLine(line: string): number[] {
@@ -51,6 +56,14 @@ function stripTimestamps(line: string): string {
   return line.replace(new RegExp(LRC_TIMESTAMP_SOURCE, 'g'), '').trim()
 }
 
+function classifyLyricLine(line: string): ClassifiedLyricLine {
+  const withoutMetadata = line.replace(LRC_METADATA_TAG_PATTERN, '')
+  return {
+    timestamps: timestampsInLine(withoutMetadata),
+    text: stripTimestamps(withoutMetadata),
+  }
+}
+
 export function hasLrcTimestamps(text: string): boolean {
   return new RegExp(LRC_TIMESTAMP_SOURCE).test(text)
 }
@@ -68,18 +81,9 @@ export function getLyricsTextProblem(rawText: string): LyricsTextProblem | null 
   }
 
   for (const line of rawText.split(LINE_BREAK_PATTERN)) {
-    if (line.trim().length === 0 || LRC_METADATA_LINE_PATTERN.test(line)) {
-      continue
+    if (classifyLyricLine(line).text.length > 0) {
+      return null
     }
-
-    if (timestampsInLine(line).length > 0) {
-      if (stripTimestamps(line).length > 0) {
-        return null
-      }
-      continue
-    }
-
-    return null
   }
 
   return 'no-readable-content'
@@ -99,13 +103,8 @@ export function parseLyrics(rawText: string | undefined): LyricsState {
   const entries: OrderedTimedLine[] = []
   let order = 0
   for (const line of rawText.split(LINE_BREAK_PATTERN)) {
-    const timestamps = timestampsInLine(line)
-    if (timestamps.length === 0) {
-      continue
-    }
-
-    const text = stripTimestamps(line)
-    if (text.length === 0) {
+    const { timestamps, text } = classifyLyricLine(line)
+    if (timestamps.length === 0 || text.length === 0) {
       continue
     }
 

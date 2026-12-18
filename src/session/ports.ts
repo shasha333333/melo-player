@@ -40,6 +40,14 @@ export interface MediaInspector {
   inspect(file: File): Promise<InspectedAudio>
 }
 
+export type LyricsFileReadResult =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly reason: 'unreadable' | 'not-text' }
+
+export interface LyricsFileReader {
+  read(file: File): Promise<LyricsFileReadResult>
+}
+
 export interface AudioLoadResult {
   readonly durationSeconds: number
 }

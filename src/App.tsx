@@ -5,6 +5,7 @@ import { ReducedMotionMediaQuery } from './environment/ReducedMotionMediaQuery'
 import { CanvasCoverAnalyzer } from './media/CanvasCoverAnalyzer'
 import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
+import { TextLyricsFileReader } from './media/TextLyricsFileReader'
 import { MeloPlayerSession } from './session/MeloPlayerSession'
 import { PosterStageView } from './views/PosterStageView'
 import { StartView } from './views/StartView'
@@ -14,6 +15,7 @@ const session = new MeloPlayerSession({
   audioEngine: new HtmlAudioEngine(),
   coverAnalyzer: new CanvasCoverAnalyzer(),
   reducedMotion: new ReducedMotionMediaQuery(),
+  lyricsFileReader: new TextLyricsFileReader(),
 })
 
 export function App() {
@@ -48,7 +50,6 @@ export function App() {
         reducedMotion={snapshot.reducedMotion}
         lyricDisplay={snapshot.lyricDisplay}
         lyrics={snapshot.lyrics}
-        lyricsVersion={snapshot.lyricsVersion}
         lyricsError={snapshot.lyricsError}
         errorMessage={snapshot.errorMessage}
         onPlay={() => {
