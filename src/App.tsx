@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 import './App.css'
+import { CanvasCoverAnalyzer } from './media/CanvasCoverAnalyzer'
 import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
 import { MeloPlayerSession } from './session/MeloPlayerSession'
@@ -10,6 +11,7 @@ import { StartView } from './views/StartView'
 const session = new MeloPlayerSession({
   mediaInspector: new MusicMetadataInspector(),
   audioEngine: new HtmlAudioEngine(),
+  coverAnalyzer: new CanvasCoverAnalyzer(),
 })
 
 export function App() {
@@ -36,12 +38,16 @@ export function App() {
     return (
       <PosterStageView
         song={snapshot.song}
+        theme={snapshot.theme}
         errorMessage={snapshot.errorMessage}
         onPlay={() => {
           void session.play()
         }}
         onPause={() => {
           session.pause()
+        }}
+        onSelectTheme={(strategy) => {
+          session.setThemeStrategy(strategy)
         }}
       />
     )

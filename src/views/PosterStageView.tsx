@@ -1,11 +1,18 @@
+import { useEffect, useRef, type CSSProperties } from 'react'
+
 import type { LoadedSong, PlaybackStatus } from '../session/MeloPlayerSession'
+import type { CoverArtwork } from '../session/ports'
+import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
+import { SettingsDrawer } from './SettingsDrawer'
 
 interface PosterStageViewProps {
   readonly song: LoadedSong
+  readonly theme: ResolvedTheme
   readonly errorMessage: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
+  readonly onSelectTheme: (strategy: ThemeStrategy) => void
 }
 
 function playbackActionLabel(status: PlaybackStatus): string {
@@ -59,46 +66,144 @@ function PlaybackIcon({ status }: { readonly status: PlaybackStatus }) {
   )
 }
 
-export function PosterStageView({ song, errorMessage, onPlay, onPause }: PosterStageViewProps) {
-  const { poster, playback } = song
+function EmbeddedCoverImage({
+  cover,
+  title,
+}: {
+  readonly cover: CoverArtwork
+  readonly title: string
+}) {
+  const imageRef = useRef<HTMLImageElement>(null)
+
+  useEffect(() => {
+    const image = imageRef.current
+    if (image === null) {
+      return
+    }
+
+    const objectUrl = URL.createObjectURL(
+      new Blob([new Uint8Array(cover.data)], {
+        type: cover.mimeType ?? 'application/octet-stream',
+      }),
+    )
+    image.src = objectUrl
+
+    return () => {
+      URL.revokeObjectURL(objectUrl)
+    }
+  }, [cover])
+
+  return <img ref={imageRef} className="cover-image" alt={`${title} 的封面`} draggable={false} />
+}
+
+function CoverPlaceholder() {
+  return (
+    <div className="cover-placeholder" role="img" aria-label="暂无封面">
+      <svg className="cover-placeholder__art" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="43" fill="none" stroke="currentColor" strokeWidth="1" />
+        <circle
+          cx="60"
+          cy="60"
+          r="30"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1"
+          strokeDasharray="2 6"
+        />
+        <circle cx="60" cy="60" r="15" fill="none" stroke="currentColor" strokeWidth="1" />
+        <circle cx="60" cy="60" r="3.5" fill="currentColor" />
+      </svg>
+      <span className="cover-placeholder__caption">暂无封面</span>
+    </div>
+  )
+}
+
+export function PosterStageView({
+  song,
+  theme,
+  errorMessage,
+  onPlay,
+  onPause,
+  onSelectTheme,
+}: PosterStageViewProps) {
+  const { poster, playback, cover } = song
   const identity = [poster.artist, poster.year].filter((part) => part !== undefined).join(' // ')
   const timecode = `${formatTimecode(playback.positionSeconds)} / ${formatTimecode(playback.durationSeconds)}`
   const actionLabel = playbackActionLabel(playback.status)
+  const polarityClass = theme.polarity === 'dark-gallery' ? 'dark-gallery' : 'light-paper'
+  const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
 
   return (
-    <main className="poster-stage" data-screen="poster" aria-label="歌词海报舞台">
-      <div className="poster-stage__content">
-        <header className="poster-stage__meta">
-          {identity !== '' && <p className="poster-stage__identity">{identity}</p>}
-          <p className="poster-stage__time">{timecode}</p>
-        </header>
+    <div
+      className={`poster-experience ${polarityClass}`}
+      data-polarity={theme.polarity}
+      data-theme-strategy={theme.strategy}
+      style={themeStyle}
+    >
+      <main
+        className={`poster-stage ${polarityClass}`}
+        data-screen="poster"
+        data-polarity={theme.polarity}
+        data-theme-strategy={theme.strategy}
+        aria-label="歌词海报舞台"
+      >
+        <div className="window-shadow-layer" aria-hidden="true" />
+        <div className="vignette-overlay" aria-hidden="true" />
 
-        <section className="poster-stage__hero">
-          <h1 className="poster-stage__title">{poster.title}</h1>
-          {poster.subtitle !== undefined && (
-            <p className="poster-stage__subtitle">{poster.subtitle}</p>
-          )}
-        </section>
+        <div className="poster-content">
+          <header className="top-meta">
+            {identity !== '' && <span className="top-meta__identity">{identity}</span>}
+            <span className="top-meta__time">{timecode}</span>
+          </header>
 
-        <footer className="poster-stage__footer">
-          <div className="poster-stage__transport">
-            {errorMessage !== null && (
-              <p className="poster-stage__error" role="alert">
-                {errorMessage}
-              </p>
-            )}
-            <button
-              className="poster-stage__play"
-              type="button"
-              onClick={playback.status === 'playing' ? onPause : onPlay}
-            >
-              <PlaybackIcon status={playback.status} />
-              <span>{actionLabel}</span>
-            </button>
-          </div>
-          {poster.serial !== undefined && <p className="poster-stage__serial">{poster.serial}</p>}
-        </footer>
-      </div>
-    </main>
+          <section className="center-hero">
+            <div className="cover-frame" data-cover={cover === null ? 'placeholder' : 'embedded'}>
+              {cover === null ? (
+                <CoverPlaceholder />
+              ) : (
+                <EmbeddedCoverImage cover={cover} title={poster.title} />
+              )}
+              {poster.serial !== undefined && (
+                <span className="serial-number">{poster.serial}</span>
+              )}
+              <div className="cover-bevel" aria-hidden="true" />
+            </div>
+
+            <div className="title-block">
+              <h1 className="track-title">{poster.title}</h1>
+              {poster.subtitle !== undefined && <p className="track-subtitle">{poster.subtitle}</p>}
+            </div>
+          </section>
+
+          <footer className="bottom-area">
+            <div className="lyric-slot">
+              <div className="lyric-prev" />
+              <div className="lyric-active" />
+            </div>
+            <div className="poster-transport">
+              {errorMessage !== null && (
+                <p className="poster-error" role="alert">
+                  {errorMessage}
+                </p>
+              )}
+              <button
+                className="poster-play"
+                type="button"
+                onClick={playback.status === 'playing' ? onPause : onPlay}
+              >
+                <PlaybackIcon status={playback.status} />
+                <span>{actionLabel}</span>
+              </button>
+            </div>
+          </footer>
+        </div>
+      </main>
+
+      <SettingsDrawer
+        themeStrategy={theme.strategy}
+        coverMissing={cover === null}
+        onSelectTheme={onSelectTheme}
+      />
+    </div>
   )
 }

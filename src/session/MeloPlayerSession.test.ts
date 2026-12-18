@@ -9,6 +9,9 @@ import type {
   AudioEngine,
   AudioEngineEvent,
   AudioTagSnapshot,
+  CoverAnalysis,
+  CoverAnalyzer,
+  CoverArtwork,
   InspectedAudio,
   MediaInspector,
 } from './ports'
@@ -23,7 +26,10 @@ function createInspectorReturning(result: Promise<InspectedAudio>): MediaInspect
   return { inspect: vi.fn(() => result) }
 }
 
-function createInspectedAudio(overrides: Partial<AudioTagSnapshot> = {}): InspectedAudio {
+function createInspectedAudio(
+  overrides: Partial<AudioTagSnapshot> = {},
+  cover?: CoverArtwork,
+): InspectedAudio {
   return {
     tags: {
       title: 'Synthetic Dawn',
@@ -32,7 +38,29 @@ function createInspectedAudio(overrides: Partial<AudioTagSnapshot> = {}): Inspec
       year: '2026',
       ...overrides,
     },
+    ...(cover === undefined ? {} : { cover }),
   }
+}
+
+function createFakeCoverAnalyzer(result: CoverAnalysis | Error) {
+  const analyze = vi.fn<CoverAnalyzer['analyze']>(async () => {
+    if (result instanceof Error) {
+      throw result
+    }
+    return result
+  })
+
+  return {
+    coverAnalyzer: { analyze } satisfies CoverAnalyzer,
+    analyze,
+  }
+}
+
+function createDefaultCoverAnalyzer(): CoverAnalyzer {
+  return createFakeCoverAnalyzer({
+    averageRgb: { r: 138, g: 138, b: 138 },
+    luminance: 0.541,
+  }).coverAnalyzer
 }
 
 function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
@@ -86,6 +114,7 @@ function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPla
   return new MeloPlayerSession({
     mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
     audioEngine: createFakeAudioEngine().audioEngine,
+    coverAnalyzer: createDefaultCoverAnalyzer(),
     ...overrides,
   })
 }
@@ -96,11 +125,12 @@ describe('MeloPlayerSession', () => {
       mediaInspector: createInspectorReturning(new Promise(() => {})),
     })
 
-    expect(session.getSnapshot()).toEqual({
+    expect(session.getSnapshot()).toMatchObject({
       screen: 'start',
       loadingFileName: null,
       errorMessage: null,
       song: null,
+      theme: { strategy: 'follow-cover', polarity: 'light-paper' },
     })
   })
 
@@ -111,7 +141,11 @@ describe('MeloPlayerSession', () => {
     })
     const mediaInspector = createInspectorReturning(inspection)
     const audio = createFakeAudioEngine()
-    const session = new MeloPlayerSession({ mediaInspector, audioEngine: audio.audioEngine })
+    const session = new MeloPlayerSession({
+      mediaInspector,
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
+    })
     const snapshots: MeloPlayerSessionState[] = []
     const unsubscribe = session.subscribe(() => snapshots.push(session.getSnapshot()))
     const file = createAudioFile()
@@ -131,30 +165,32 @@ describe('MeloPlayerSession', () => {
     unsubscribe()
 
     expect(audio.audioEngine.load).toHaveBeenCalledWith(file)
-    expect(session.getSnapshot()).toEqual({
+    expect(session.getSnapshot()).toMatchObject({
       screen: 'poster',
       loadingFileName: null,
       errorMessage: null,
-      song: {
-        fileName: 'synthetic-dawn.mp3',
-        trackInfo: {
-          title: 'Synthetic Dawn',
-          artist: 'Test Artist',
-          album: 'Synthetic Album',
-          year: '2026',
-        },
-        poster: {
-          title: 'Synthetic Dawn',
-          artist: 'Test Artist',
-          year: '2026',
-          subtitle: 'Synthetic Album',
-        },
-        playback: {
-          status: 'ready',
-          positionSeconds: 0,
-          durationSeconds: audio.durationSeconds,
-        },
+      theme: { strategy: 'follow-cover', polarity: 'light-paper' },
+    })
+    expect(session.getSnapshot().song).toEqual({
+      fileName: 'synthetic-dawn.mp3',
+      trackInfo: {
+        title: 'Synthetic Dawn',
+        artist: 'Test Artist',
+        album: 'Synthetic Album',
+        year: '2026',
       },
+      poster: {
+        title: 'Synthetic Dawn',
+        artist: 'Test Artist',
+        year: '2026',
+        subtitle: 'Synthetic Album',
+      },
+      playback: {
+        status: 'ready',
+        positionSeconds: 0,
+        durationSeconds: audio.durationSeconds,
+      },
+      cover: null,
     })
     expect(snapshots.length).toBeGreaterThanOrEqual(2)
   })
@@ -221,7 +257,11 @@ describe('MeloPlayerSession', () => {
         .mockResolvedValueOnce(createInspectedAudio()),
     }
     const audio = createFakeAudioEngine()
-    const session = new MeloPlayerSession({ mediaInspector, audioEngine: audio.audioEngine })
+    const session = new MeloPlayerSession({
+      mediaInspector,
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
+    })
 
     await session.selectAudioFile(createAudioFile('broken.mp3'))
 
@@ -249,6 +289,7 @@ describe('MeloPlayerSession', () => {
     const session = new MeloPlayerSession({
       mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio())),
       audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
     })
 
     await session.selectAudioFile(createAudioFile('unplayable.mp3'))
@@ -275,6 +316,7 @@ describe('MeloPlayerSession', () => {
     const session = new MeloPlayerSession({
       mediaInspector: { inspect },
       audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
     })
 
     const firstSelection = session.selectAudioFile(createAudioFile('first.mp3'))
@@ -459,5 +501,280 @@ describe('MeloPlayerSession', () => {
     expect(audio.audioEngine.load).toHaveBeenLastCalledWith(file)
     expect(session.getSnapshot().song?.playback.status).toBe('playing')
     expect(session.getSnapshot().errorMessage).toBeNull()
+  })
+})
+
+const LIGHT_PAPER_PALETTE = {
+  '--bg-center': '#f4f2ec',
+  '--bg-edge': '#eae6dc',
+  '--ink-primary': '#2a2825',
+  '--ink-secondary': '#7a756d',
+  '--ink-lyric': 'rgba(42, 40, 37, 0.90)',
+  '--ink-lyric-prev': 'rgba(122, 117, 109, 0.36)',
+  '--vignette-edge': 'rgba(158, 148, 130, 0.26)',
+  '--cover-border': 'rgba(42, 40, 37, 0.08)',
+  '--shadow-rgb': '66, 58, 46',
+  '--window-shadow-color': 'rgba(88, 78, 62, 1)',
+  '--panel-bg': 'rgba(247, 245, 240, 0.90)',
+  '--panel-border': 'rgba(42, 40, 37, 0.12)',
+  '--panel-ink': '#2a2825',
+  '--spectrum-color': 'rgba(42, 40, 37, 0.26)',
+}
+
+const DARK_GALLERY_PALETTE = {
+  '--bg-center': '#161513',
+  '--bg-edge': '#0a0908',
+  '--ink-primary': '#ece7dc',
+  '--ink-secondary': '#9c9588',
+  '--ink-lyric': 'rgba(242, 237, 226, 0.90)',
+  '--ink-lyric-prev': 'rgba(156, 149, 136, 0.34)',
+  '--vignette-edge': 'rgba(0, 0, 0, 0.68)',
+  '--cover-border': 'rgba(255, 255, 255, 0.12)',
+  '--shadow-rgb': '0, 0, 0',
+  '--window-shadow-color': 'rgba(236, 226, 206, 1)',
+  '--panel-bg': 'rgba(20, 19, 17, 0.90)',
+  '--panel-border': 'rgba(255, 255, 255, 0.12)',
+  '--panel-ink': '#ece7dc',
+  '--spectrum-color': 'rgba(236, 231, 220, 0.26)',
+}
+
+const LIGHT_COVER: CoverArtwork = {
+  data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+  mimeType: 'image/png',
+}
+
+const LIGHT_TONE: CoverAnalysis = {
+  averageRgb: { r: 200, g: 180, b: 160 },
+  luminance: 0.72,
+}
+
+const DARK_TONE: CoverAnalysis = {
+  averageRgb: { r: 60, g: 80, b: 100 },
+  luminance: 0.3,
+}
+
+describe('MeloPlayerSession theme and cover', () => {
+  function createThemedSession(analysis: CoverAnalysis | Error, cover = LIGHT_COVER) {
+    const analyzer = createFakeCoverAnalyzer(analysis)
+    const audio = createFakeAudioEngine()
+    const session = new MeloPlayerSession({
+      mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio({}, cover))),
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: analyzer.coverAnalyzer,
+    })
+
+    return { session, analyzer }
+  }
+
+  it('starts in follow-cover with the built-in light-paper palette before any cover exists', () => {
+    const session = createSession()
+
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    })
+  })
+
+  it('shows the embedded cover and derives light-paper tinting from a light cover average', async () => {
+    const { session, analyzer } = createThemedSession(LIGHT_TONE)
+
+    await session.selectAudioFile(createAudioFile())
+
+    expect(analyzer.analyze).toHaveBeenCalledWith(LIGHT_COVER)
+    expect(session.getSnapshot().song?.cover).toBe(LIGHT_COVER)
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'light-paper',
+      tokens: {
+        ...LIGHT_PAPER_PALETTE,
+        '--bg-center': 'rgb(214, 194, 172)',
+        '--bg-edge': 'rgb(186, 180, 172)',
+      },
+    })
+  })
+
+  it('chooses dark-gallery below the luminance threshold and applies the dark palette with derived background and shadow tokens', async () => {
+    const { session } = createThemedSession(DARK_TONE)
+
+    await session.selectAudioFile(createAudioFile())
+
+    expect(session.getSnapshot().song?.cover).toBe(LIGHT_COVER)
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'dark-gallery',
+      tokens: {
+        ...DARK_GALLERY_PALETTE,
+        '--bg-center': 'rgb(27, 36, 45)',
+        '--bg-edge': 'rgb(11, 14, 18)',
+      },
+    })
+  })
+
+  it.each([
+    {
+      label: 'exactly 0.54 is light-paper',
+      tone: { averageRgb: { r: 138, g: 138, b: 138 }, luminance: 0.54 },
+      polarity: 'light-paper',
+    },
+    {
+      label: 'just below 0.54 is dark-gallery',
+      tone: { averageRgb: { r: 138, g: 138, b: 138 }, luminance: 0.5399 },
+      polarity: 'dark-gallery',
+    },
+    {
+      label: 'a light gray average is light-paper',
+      tone: { averageRgb: { r: 138, g: 138, b: 138 }, luminance: 138 / 255 },
+      polarity: 'light-paper',
+    },
+    {
+      label: 'a slightly darker gray average is dark-gallery',
+      tone: { averageRgb: { r: 137, g: 137, b: 137 }, luminance: 137 / 255 },
+      polarity: 'dark-gallery',
+    },
+  ])('uses the Rec.601 luminance threshold: $label', async ({ tone, polarity }) => {
+    const { session } = createThemedSession(tone)
+
+    await session.selectAudioFile(createAudioFile())
+
+    expect(session.getSnapshot().theme.polarity).toBe(polarity)
+  })
+
+  it('clamps light-paper derived colors at the palette limits', async () => {
+    const { session } = createThemedSession({
+      averageRgb: { r: 255, g: 255, b: 255 },
+      luminance: 1,
+    })
+
+    await session.selectAudioFile(createAudioFile())
+
+    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(250, 248, 244)')
+    expect(session.getSnapshot().theme.tokens['--bg-edge']).toBe('rgb(241, 241, 241)')
+    expect(session.getSnapshot().theme.tokens['--bg-center']).not.toBe('#f4f2ec')
+  })
+
+  it('clamps dark-gallery derived colors at the palette limits', async () => {
+    const { session } = createThemedSession({
+      averageRgb: { r: 0, g: 0, b: 0 },
+      luminance: 0,
+    })
+
+    await session.selectAudioFile(createAudioFile())
+
+    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(18, 18, 20)')
+    expect(session.getSnapshot().theme.tokens['--bg-edge']).toBe('rgb(8, 8, 10)')
+    expect(session.getSnapshot().theme.tokens['--shadow-rgb']).toBe('0, 0, 0')
+  })
+
+  it('falls back to the built-in light-paper palette when follow-cover has no cover', async () => {
+    const analyzer = createFakeCoverAnalyzer(LIGHT_TONE)
+    const session = createSession({ coverAnalyzer: analyzer.coverAnalyzer })
+
+    await session.selectAudioFile(createAudioFile())
+
+    expect(analyzer.analyze).not.toHaveBeenCalled()
+    expect(session.getSnapshot().song?.cover).toBeNull()
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    })
+  })
+
+  it('treats an unreadable embedded cover as missing and falls back to the default light-paper palette', async () => {
+    const { session } = createThemedSession(new Error('cover image could not be decoded'))
+
+    await session.selectAudioFile(createAudioFile())
+
+    expect(session.getSnapshot().screen).toBe('poster')
+    expect(session.getSnapshot().song?.cover).toBeNull()
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    })
+  })
+
+  it('uses fixed manual palettes, keeps a manual choice for later songs, and re-derives immediately when returning to follow-cover', async () => {
+    const inspect = vi
+      .fn<MediaInspector['inspect']>()
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'First Song' }, LIGHT_COVER))
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'Second Song' }, LIGHT_COVER))
+    let nextTone = DARK_TONE
+    const analyze = vi.fn<CoverAnalyzer['analyze']>(async () => nextTone)
+    const audio = createFakeAudioEngine()
+    const session = new MeloPlayerSession({
+      mediaInspector: { inspect },
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: { analyze },
+    })
+
+    await session.selectAudioFile(createAudioFile('first.mp3'))
+    expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
+    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')
+
+    session.setThemeStrategy('light-paper')
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'light-paper',
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    })
+
+    nextTone = LIGHT_TONE
+    await session.selectAudioFile(createAudioFile('second.mp3'))
+    expect(analyze).toHaveBeenCalledTimes(2)
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'light-paper',
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    })
+
+    session.setThemeStrategy('follow-cover')
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'light-paper',
+      tokens: {
+        ...LIGHT_PAPER_PALETTE,
+        '--bg-center': 'rgb(214, 194, 172)',
+        '--bg-edge': 'rgb(186, 180, 172)',
+      },
+    })
+
+    session.setThemeStrategy('dark-gallery')
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'dark-gallery',
+      polarity: 'dark-gallery',
+      tokens: DARK_GALLERY_PALETTE,
+    })
+
+    session.setThemeStrategy('follow-cover')
+    expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
+    expect(session.getSnapshot().theme.polarity).toBe('light-paper')
+    expect(session.getSnapshot().theme.tokens['--bg-edge']).toBe('rgb(186, 180, 172)')
+  })
+
+  it('re-derives the polarity from the new cover while follow-cover is active', async () => {
+    const inspect = vi
+      .fn<MediaInspector['inspect']>()
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'First Song' }, LIGHT_COVER))
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'Second Song' }, LIGHT_COVER))
+    let nextTone = LIGHT_TONE
+    const analyze = vi.fn<CoverAnalyzer['analyze']>(async () => nextTone)
+    const audio = createFakeAudioEngine()
+    const session = new MeloPlayerSession({
+      mediaInspector: { inspect },
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: { analyze },
+    })
+
+    await session.selectAudioFile(createAudioFile('first.mp3'))
+    expect(session.getSnapshot().theme.polarity).toBe('light-paper')
+    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(214, 194, 172)')
+
+    nextTone = DARK_TONE
+    await session.selectAudioFile(createAudioFile('second.mp3'))
+    expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
+    expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
+    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')
   })
 })
