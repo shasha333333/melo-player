@@ -125,12 +125,16 @@ describe('MeloPlayerSession', () => {
       mediaInspector: createInspectorReturning(new Promise(() => {})),
     })
 
-    expect(session.getSnapshot()).toMatchObject({
+    expect(session.getSnapshot()).toEqual({
       screen: 'start',
       loadingFileName: null,
       errorMessage: null,
       song: null,
-      theme: { strategy: 'follow-cover', polarity: 'light-paper' },
+      theme: {
+        strategy: 'follow-cover',
+        polarity: 'light-paper',
+        tokens: LIGHT_PAPER_PALETTE,
+      },
     })
   })
 
@@ -191,6 +195,7 @@ describe('MeloPlayerSession', () => {
         durationSeconds: audio.durationSeconds,
       },
       cover: null,
+      coverColorUnavailable: false,
     })
     expect(snapshots.length).toBeGreaterThanOrEqual(2)
   })
@@ -538,8 +543,13 @@ const DARK_GALLERY_PALETTE = {
   '--spectrum-color': 'rgba(236, 231, 220, 0.26)',
 }
 
-const LIGHT_COVER: CoverArtwork = {
+const EMBEDDED_COVER: CoverArtwork = {
   data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+  mimeType: 'image/png',
+}
+
+const SECOND_EMBEDDED_COVER: CoverArtwork = {
+  data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]),
   mimeType: 'image/png',
 }
 
@@ -554,7 +564,7 @@ const DARK_TONE: CoverAnalysis = {
 }
 
 describe('MeloPlayerSession theme and cover', () => {
-  function createThemedSession(analysis: CoverAnalysis | Error, cover = LIGHT_COVER) {
+  function createThemedSession(analysis: CoverAnalysis | Error, cover = EMBEDDED_COVER) {
     const analyzer = createFakeCoverAnalyzer(analysis)
     const audio = createFakeAudioEngine()
     const session = new MeloPlayerSession({
@@ -581,8 +591,9 @@ describe('MeloPlayerSession theme and cover', () => {
 
     await session.selectAudioFile(createAudioFile())
 
-    expect(analyzer.analyze).toHaveBeenCalledWith(LIGHT_COVER)
-    expect(session.getSnapshot().song?.cover).toBe(LIGHT_COVER)
+    expect(analyzer.analyze).toHaveBeenCalledWith(EMBEDDED_COVER)
+    expect(session.getSnapshot().song?.cover).toBe(EMBEDDED_COVER)
+    expect(session.getSnapshot().song?.coverColorUnavailable).toBe(false)
     expect(session.getSnapshot().theme).toEqual({
       strategy: 'follow-cover',
       polarity: 'light-paper',
@@ -599,7 +610,7 @@ describe('MeloPlayerSession theme and cover', () => {
 
     await session.selectAudioFile(createAudioFile())
 
-    expect(session.getSnapshot().song?.cover).toBe(LIGHT_COVER)
+    expect(session.getSnapshot().song?.cover).toBe(EMBEDDED_COVER)
     expect(session.getSnapshot().theme).toEqual({
       strategy: 'follow-cover',
       polarity: 'dark-gallery',
@@ -674,6 +685,7 @@ describe('MeloPlayerSession theme and cover', () => {
 
     expect(analyzer.analyze).not.toHaveBeenCalled()
     expect(session.getSnapshot().song?.cover).toBeNull()
+    expect(session.getSnapshot().song?.coverColorUnavailable).toBe(false)
     expect(session.getSnapshot().theme).toEqual({
       strategy: 'follow-cover',
       polarity: 'light-paper',
@@ -681,13 +693,14 @@ describe('MeloPlayerSession theme and cover', () => {
     })
   })
 
-  it('treats an unreadable embedded cover as missing and falls back to the default light-paper palette', async () => {
+  it('keeps the embedded cover when colour sampling fails and falls back to the default light-paper palette', async () => {
     const { session } = createThemedSession(new Error('cover image could not be decoded'))
 
     await session.selectAudioFile(createAudioFile())
 
     expect(session.getSnapshot().screen).toBe('poster')
-    expect(session.getSnapshot().song?.cover).toBeNull()
+    expect(session.getSnapshot().song?.cover).toBe(EMBEDDED_COVER)
+    expect(session.getSnapshot().song?.coverColorUnavailable).toBe(true)
     expect(session.getSnapshot().theme).toEqual({
       strategy: 'follow-cover',
       polarity: 'light-paper',
@@ -698,8 +711,8 @@ describe('MeloPlayerSession theme and cover', () => {
   it('uses fixed manual palettes, keeps a manual choice for later songs, and re-derives immediately when returning to follow-cover', async () => {
     const inspect = vi
       .fn<MediaInspector['inspect']>()
-      .mockResolvedValueOnce(createInspectedAudio({ title: 'First Song' }, LIGHT_COVER))
-      .mockResolvedValueOnce(createInspectedAudio({ title: 'Second Song' }, LIGHT_COVER))
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'First Song' }, EMBEDDED_COVER))
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'Second Song' }, EMBEDDED_COVER))
     let nextTone = DARK_TONE
     const analyze = vi.fn<CoverAnalyzer['analyze']>(async () => nextTone)
     const audio = createFakeAudioEngine()
@@ -756,8 +769,8 @@ describe('MeloPlayerSession theme and cover', () => {
   it('re-derives the polarity from the new cover while follow-cover is active', async () => {
     const inspect = vi
       .fn<MediaInspector['inspect']>()
-      .mockResolvedValueOnce(createInspectedAudio({ title: 'First Song' }, LIGHT_COVER))
-      .mockResolvedValueOnce(createInspectedAudio({ title: 'Second Song' }, LIGHT_COVER))
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'First Song' }, EMBEDDED_COVER))
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'Second Song' }, EMBEDDED_COVER))
     let nextTone = LIGHT_TONE
     const analyze = vi.fn<CoverAnalyzer['analyze']>(async () => nextTone)
     const audio = createFakeAudioEngine()
@@ -773,6 +786,41 @@ describe('MeloPlayerSession theme and cover', () => {
 
     nextTone = DARK_TONE
     await session.selectAudioFile(createAudioFile('second.mp3'))
+    expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
+    expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
+    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')
+  })
+
+  it('ignores late cover colour analysis from a superseded song selection', async () => {
+    let resolveFirstAnalysis!: (analysis: CoverAnalysis) => void
+    const firstAnalysis = new Promise<CoverAnalysis>((resolve) => {
+      resolveFirstAnalysis = resolve
+    })
+    const inspect = vi
+      .fn<MediaInspector['inspect']>()
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'First Song' }, EMBEDDED_COVER))
+      .mockResolvedValueOnce(createInspectedAudio({ title: 'Second Song' }, SECOND_EMBEDDED_COVER))
+    const analyze = vi
+      .fn<CoverAnalyzer['analyze']>()
+      .mockReturnValueOnce(firstAnalysis)
+      .mockResolvedValueOnce(DARK_TONE)
+    const audio = createFakeAudioEngine()
+    const session = new MeloPlayerSession({
+      mediaInspector: { inspect },
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: { analyze },
+    })
+
+    const firstSelection = session.selectAudioFile(createAudioFile('first.mp3'))
+    await vi.waitFor(() => {
+      expect(analyze).toHaveBeenCalledTimes(1)
+    })
+    await session.selectAudioFile(createAudioFile('second.mp3'))
+    resolveFirstAnalysis(LIGHT_TONE)
+    await firstSelection
+
+    expect(session.getSnapshot().song?.fileName).toBe('second.mp3')
+    expect(session.getSnapshot().song?.cover).toBe(SECOND_EMBEDDED_COVER)
     expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
     expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
     expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')

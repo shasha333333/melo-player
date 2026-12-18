@@ -42,6 +42,8 @@ export interface LoadedSong {
   readonly poster: PosterCopy
   readonly playback: PlaybackState
   readonly cover: CoverArtwork | null
+  /** True when an embedded cover exists but its colours could not be sampled. */
+  readonly coverColorUnavailable: boolean
 }
 
 export interface MeloPlayerSessionState {
@@ -178,11 +180,13 @@ export class MeloPlayerSession {
 
     const cover = inspected.cover ?? null
     let coverAnalysis: CoverAnalysis | null = null
+    let coverColorUnavailable = false
     if (cover !== null) {
       try {
         coverAnalysis = await this.ports.coverAnalyzer.analyze(cover)
       } catch {
         coverAnalysis = null
+        coverColorUnavailable = true
       }
 
       if (selection !== this.latestSelection) {
@@ -226,7 +230,8 @@ export class MeloPlayerSession {
         trackInfo,
         poster: createPosterCopy(trackInfo),
         playback: { status: 'ready', positionSeconds: 0, durationSeconds },
-        cover: coverAnalysis === null ? null : cover,
+        cover,
+        coverColorUnavailable,
       },
     })
   }

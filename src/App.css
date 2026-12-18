@@ -286,20 +286,20 @@
   overflow: hidden;
   border: 1px solid var(--cover-border);
   border-radius: 3px;
-  background: #f6f4ee;
+  background: var(--bg-edge);
   transition:
     border-color 0.6s ease,
     box-shadow 0.6s ease;
   will-change: box-shadow;
 }
 
-.poster-experience[data-polarity='light-paper'] .cover-frame {
+.poster-stage[data-polarity='light-paper'] .cover-frame {
   box-shadow:
     0 26px 56px rgba(var(--shadow-rgb), 0.14),
     0 6px 16px rgba(var(--shadow-rgb), 0.07);
 }
 
-.poster-experience[data-polarity='dark-gallery'] .cover-frame {
+.poster-stage[data-polarity='dark-gallery'] .cover-frame {
   box-shadow:
     0 28px 64px rgba(var(--shadow-rgb), 0.62),
     0 6px 18px rgba(var(--shadow-rgb), 0.35);
@@ -659,10 +659,31 @@
 @media (prefers-reduced-motion: reduce) {
   .start-actions__primary,
   .poster-stage,
+  .vignette-overlay,
+  .cover-frame,
+  .top-meta,
+  .title-block,
+  .track-title,
+  .track-subtitle,
+  .lyric-slot,
+  .lyric-prev,
+  .lyric-active,
   .poster-play,
   .floating-toggle-btn,
-  .mode-btn {
+  .mode-btn,
+  .ui-control-anchor {
     transition: none;
+  }
+
+  .poster-play:hover,
+  .poster-play:active,
+  .floating-toggle-btn:hover {
+    transform: none;
+  }
+
+  .lyric-active.fading-out,
+  .lyric-active.fading-in {
+    transform: none;
   }
 
   .start-actions__status::before {

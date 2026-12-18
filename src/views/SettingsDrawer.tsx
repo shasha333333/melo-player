@@ -5,6 +5,7 @@ import type { ThemeStrategy } from '../theme/posterTheme'
 interface SettingsDrawerProps {
   readonly themeStrategy: ThemeStrategy
   readonly coverMissing: boolean
+  readonly coverColorUnavailable: boolean
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
 }
 
@@ -17,6 +18,7 @@ const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly 
 export function SettingsDrawer({
   themeStrategy,
   coverMissing,
+  coverColorUnavailable,
   onSelectTheme,
 }: SettingsDrawerProps) {
   const [isOpen, setIsOpen] = useState(false)
@@ -51,45 +53,52 @@ export function SettingsDrawer({
         </svg>
       </button>
 
-      {isOpen && (
-        <aside id={panelId} className="control-panel" aria-label="设置面板">
-          <section className="panel-section" aria-labelledby={`${panelId}-theme-heading`}>
-            <h2 id={`${panelId}-theme-heading`} className="panel-label">
-              主题色逻辑
-            </h2>
-            <div className="mode-switch-grid" role="group" aria-label="主题策略">
-              {THEME_OPTIONS.map((option) => {
-                const isActive = themeStrategy === option.strategy
-                return (
-                  <button
-                    key={option.strategy}
-                    className={isActive ? 'mode-btn active' : 'mode-btn'}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => {
-                      onSelectTheme(option.strategy)
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
-            </div>
-          </section>
+      <aside id={panelId} className="control-panel" aria-label="设置面板" hidden={!isOpen}>
+        <section className="panel-section" aria-labelledby={`${panelId}-theme-heading`}>
+          <h2 id={`${panelId}-theme-heading`} className="panel-label">
+            主题色逻辑
+          </h2>
+          <div className="mode-switch-grid" role="group" aria-label="主题策略">
+            {THEME_OPTIONS.map((option) => {
+              const isActive = themeStrategy === option.strategy
+              return (
+                <button
+                  key={option.strategy}
+                  className={isActive ? 'mode-btn active' : 'mode-btn'}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    onSelectTheme(option.strategy)
+                  }}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
+        </section>
 
-          {coverMissing && (
-            <section className="panel-section" aria-labelledby={`${panelId}-cover-heading`}>
-              <h2 id={`${panelId}-cover-heading`} className="panel-label">
-                封面素材
-              </h2>
-              <p className="panel-hint">未检测到内嵌封面，当前显示中性占位封面。</p>
-              <p className="panel-hint panel-hint--muted">
-                补上封面后，「跟随封面」会按新封面重新取色。
-              </p>
-            </section>
-          )}
-        </aside>
-      )}
+        {coverMissing && (
+          <section className="panel-section" aria-labelledby={`${panelId}-cover-heading`}>
+            <h2 id={`${panelId}-cover-heading`} className="panel-label">
+              封面素材
+            </h2>
+            <p className="panel-hint">未检测到内嵌封面，当前显示中性占位封面。</p>
+            <p className="panel-hint panel-hint--muted">
+              补上封面后，「跟随封面」会按新封面重新取色。
+            </p>
+          </section>
+        )}
+
+        {!coverMissing && coverColorUnavailable && (
+          <section className="panel-section" aria-labelledby={`${panelId}-cover-heading`}>
+            <h2 id={`${panelId}-cover-heading`} className="panel-label">
+              封面素材
+            </h2>
+            <p className="panel-hint">内嵌封面无法读取或取色，已使用内置配色。</p>
+          </section>
+        )}
+      </aside>
     </div>
   )
 }

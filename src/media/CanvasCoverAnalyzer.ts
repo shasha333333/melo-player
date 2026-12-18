@@ -1,5 +1,6 @@
-import type { CoverAnalysis, CoverAnalyzer, CoverArtwork } from '../session/ports'
-import { rec601Luminance } from '../theme/posterTheme'
+import type { CoverAnalyzer, CoverArtwork } from '../session/ports'
+import { rec601Luminance, type CoverAnalysis } from '../theme/posterTheme'
+import { coverToBlob } from './coverBlob'
 
 const SAMPLE_SIZE = 32
 
@@ -18,10 +19,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
  */
 export class CanvasCoverAnalyzer implements CoverAnalyzer {
   async analyze(cover: CoverArtwork): Promise<CoverAnalysis> {
-    const blob = new Blob([new Uint8Array(cover.data)], {
-      type: cover.mimeType ?? 'application/octet-stream',
-    })
-    const url = URL.createObjectURL(blob)
+    const url = URL.createObjectURL(coverToBlob(cover))
 
     try {
       const image = await loadImage(url)
