@@ -21,14 +21,18 @@ test('switches embedded timed lyrics with the audio clock, freezes on pause, and
   await expect(page.getByRole('heading', { level: 1, name: 'Timed Lyrics Tone' })).toBeVisible()
   const active = page.locator('.lyric-active')
   const previous = page.locator('.lyric-prev')
+  const activeIncoming = active.locator('.lyric-active__line--incoming')
 
   await expect(active).toHaveText('')
   await expect(previous).toHaveText('')
 
   await page.getByRole('button', { name: '播放' }).click()
-  await expect(active).toHaveText('First synthetic line', { timeout: 3000 })
+  await expect(activeIncoming).toHaveText('First synthetic line', { timeout: 3000 })
   await expect(previous).toHaveText('')
-  await expect(active).toHaveText('Second synthetic line', { timeout: 3000 })
+  await expect(activeIncoming).toHaveText('Second synthetic line', { timeout: 3000 })
+  await expect(active.locator('.lyric-line__outgoing')).toHaveText('First synthetic line')
+  await expect(active.locator('.lyric-line__outgoing')).toHaveCount(0)
+  await expect(active).toHaveText('Second synthetic line')
   await expect(previous).toHaveText('First synthetic line')
 
   await page.getByRole('button', { name: '暂停' }).click()
