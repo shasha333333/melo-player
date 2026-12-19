@@ -92,8 +92,8 @@ test('shows an icon-only playback button directly below settings at the same siz
   if (panelBounds === null) {
     throw new Error('settings panel is not visible')
   }
-  const scrollbarRadius = await panel.evaluate((element) =>
-    getComputedStyle(element, '::-webkit-scrollbar-thumb').borderRadius,
+  const scrollbarRadius = await panel.evaluate(
+    (element) => getComputedStyle(element, '::-webkit-scrollbar-thumb').borderRadius,
   )
   expect(panelBounds.y).toBe(settingsBounds.y)
   expect(panelBounds.x + panelBounds.width).toBe(settingsBounds.x - 10)
