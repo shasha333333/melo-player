@@ -5,6 +5,8 @@ import type {
   CoverAnalysis,
   CoverAnalyzer,
   CoverArtwork,
+  CoverFileReadResult,
+  CoverFileReader,
   InspectedAudio,
   LyricsFileReadResult,
   LyricsFileReader,
@@ -97,6 +99,7 @@ export interface MeloPlayerSessionState {
   readonly lyrics: LyricsState
   readonly lyricDisplay: LyricDisplay
   readonly lyricsError: string | null
+  readonly coverError: string | null
 }
 
 export interface PresetDraft {
@@ -115,6 +118,7 @@ export interface MeloPlayerSessionPorts {
   readonly mediaInspector: MediaInspector
   readonly audioEngine: AudioEngine
   readonly coverAnalyzer: CoverAnalyzer
+  readonly coverFileReader?: CoverFileReader
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
   readonly appearanceStorage?: AppearanceStorage
@@ -269,6 +273,7 @@ const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   reducedMotion: false,
   lyrics: MISSING_LYRICS,
   lyricsError: null,
+  coverError: null,
 }
 
 function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessionState {
@@ -394,6 +399,7 @@ export class MeloPlayerSession {
   private latestSelection = 0
   private playbackEpoch = 0
   private lyricsEpoch = 0
+  private coverEpoch = 0
   private sourceFile: File | null = null
   private currentCoverTone: CoverAnalysis | null = null
 
@@ -435,6 +441,7 @@ export class MeloPlayerSession {
     const selection = ++this.latestSelection
     ++this.playbackEpoch
     ++this.lyricsEpoch
+    ++this.coverEpoch
     this.sourceFile = null
     this.currentCoverTone = null
     this.setState({
@@ -450,6 +457,7 @@ export class MeloPlayerSession {
       reducedMotion: this.state.reducedMotion,
       lyrics: MISSING_LYRICS,
       lyricsError: null,
+      coverError: null,
     })
     this.ports.audioEngine.unload()
 
@@ -532,6 +540,84 @@ export class MeloPlayerSession {
         cover,
         coverColorUnavailable,
       },
+    })
+  }
+
+  async replaceCover(file: File): Promise<void> {
+    if (!this.canEditLyrics()) {
+      return
+    }
+
+    const selection = this.latestSelection
+    const operation = ++this.coverEpoch
+    this.setState({ ...this.state, coverError: null })
+
+    const reader = this.ports.coverFileReader
+    if (reader === undefined) {
+      this.showCoverError('当前无法读取封面图片，原封面未更改。')
+      return
+    }
+
+    let result: CoverFileReadResult
+    try {
+      result = await reader.read(file)
+    } catch {
+      if (selection === this.latestSelection && operation === this.coverEpoch) {
+        this.showCoverError(`无法读取图片文件「${file.name}」，当前封面未更改。请重新选择图片。`)
+      }
+      return
+    }
+
+    if (selection !== this.latestSelection || operation !== this.coverEpoch) {
+      return
+    }
+    if (!result.ok) {
+      const message =
+        result.reason === 'empty'
+          ? `图片文件「${file.name}」为空，当前封面未更改。请选择有效的 PNG、JPEG 或 WebP 图片。`
+          : `图片文件「${file.name}」格式不受支持，当前封面未更改。请选择 PNG、JPEG 或 WebP 图片。`
+      this.showCoverError(message)
+      return
+    }
+
+    let analysis: CoverAnalysis
+    try {
+      analysis = await this.ports.coverAnalyzer.analyze(result.cover)
+    } catch {
+      if (selection === this.latestSelection && operation === this.coverEpoch) {
+        this.showCoverError(
+          `图片文件「${file.name}」无法解码或取色，当前封面未更改。请选择有效的 PNG、JPEG 或 WebP 图片。`,
+        )
+      }
+      return
+    }
+
+    if (
+      selection !== this.latestSelection ||
+      operation !== this.coverEpoch ||
+      !this.canEditLyrics()
+    ) {
+      return
+    }
+
+    const song = this.state.song
+    if (song === null) {
+      return
+    }
+
+    this.currentCoverTone = analysis
+    this.setState({
+      ...this.state,
+      song: {
+        ...song,
+        cover: result.cover,
+        coverColorUnavailable: false,
+      },
+      theme:
+        this.state.theme.strategy === 'follow-cover'
+          ? resolveTheme('follow-cover', analysis)
+          : this.state.theme,
+      coverError: null,
     })
   }
 
@@ -1212,6 +1298,10 @@ export class MeloPlayerSession {
 
   private showLyricsError(message: string): void {
     this.setState({ ...this.state, lyricsError: message })
+  }
+
+  private showCoverError(message: string): void {
+    this.setState({ ...this.state, coverError: message })
   }
 
   private setMotionLevel(key: MotionSliderKey, value: number): void {

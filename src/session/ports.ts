@@ -18,6 +18,14 @@ export interface CoverAnalyzer {
   analyze(cover: CoverArtwork): Promise<CoverAnalysis>
 }
 
+export type CoverFileReadResult =
+  | { readonly ok: true; readonly cover: CoverArtwork }
+  | { readonly ok: false; readonly reason: 'empty' | 'unsupported' }
+
+export interface CoverFileReader {
+  read(file: File): Promise<CoverFileReadResult>
+}
+
 export interface ReducedMotionPreference {
   prefersReducedMotion(): boolean
   subscribe(listener: () => void): () => void

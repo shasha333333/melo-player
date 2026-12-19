@@ -3,6 +3,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import './App.css'
 import { ReducedMotionMediaQuery } from './environment/ReducedMotionMediaQuery'
 import { CanvasCoverAnalyzer } from './media/CanvasCoverAnalyzer'
+import { ImageCoverFileReader } from './media/ImageCoverFileReader'
 import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
 import { TextLyricsFileReader } from './media/TextLyricsFileReader'
@@ -15,6 +16,7 @@ const session = new MeloPlayerSession({
   mediaInspector: new MusicMetadataInspector(),
   audioEngine: new HtmlAudioEngine(),
   coverAnalyzer: new CanvasCoverAnalyzer(),
+  coverFileReader: new ImageCoverFileReader(),
   reducedMotion: new ReducedMotionMediaQuery(),
   lyricsFileReader: new TextLyricsFileReader(),
   appearanceStorage: new BrowserAppearanceStorage(),
@@ -62,6 +64,7 @@ export function App() {
         lyricDisplay={snapshot.lyricDisplay}
         lyrics={snapshot.lyrics}
         lyricsError={snapshot.lyricsError}
+        coverError={snapshot.coverError}
         errorMessage={snapshot.errorMessage}
         presets={snapshot.presets}
         associatedPresetId={snapshot.associatedPresetId}
@@ -99,6 +102,9 @@ export function App() {
         }}
         onClearLyricsError={() => {
           session.clearLyricsError()
+        }}
+        onReplaceCover={(file) => {
+          void session.replaceCover(file)
         }}
         onApplyPreset={(presetId) => {
           session.applyPreset(presetId)
