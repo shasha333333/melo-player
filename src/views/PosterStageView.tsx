@@ -278,11 +278,7 @@ export function PosterStageView({
       }
 
       const target = event.target
-      if (
-        isReplay &&
-        target instanceof Element &&
-        target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null
-      ) {
+      if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null) {
         return
       }
 

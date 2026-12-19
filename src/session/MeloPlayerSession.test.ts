@@ -1176,27 +1176,27 @@ describe('MeloPlayerSession cover replacement', () => {
 })
 
 const DEFAULT_MOTION_SETTINGS_LITERAL = {
-  windowShadow: { enabled: true, opacity: 0.07, cycleSeconds: 28 },
-  coverShadowBreath: { enabled: true, amplitude: 1.38, cycleSeconds: 6.8 },
-  paperGrain: { enabled: true, fps: 10, opacity: 0.03 },
-  embossedSheen: { enabled: false, periodSeconds: 9.5, durationSeconds: 2.8, opacity: 0.85 },
+  windowShadow: { enabled: true, opacity: 0.09, cycleSeconds: 28 },
+  coverShadowBreath: { enabled: true, amplitude: 1.0, cycleSeconds: 6.8 },
+  paperGrain: { enabled: true, fps: 10, opacity: 0.05 },
+  embossedSheen: { enabled: true, periodSeconds: 9.5, durationSeconds: 2.8, opacity: 0.85 },
 }
 
 const INITIAL_MOTION_FRAME_LITERAL = {
   timeSeconds: 0,
   energy: 0,
   windowShadow: {
-    opacity: 0.05460000000000001,
+    opacity: 0.0702,
     translateXPercent: 0,
     translateYPercent: 2.2,
     scale: 1,
   },
   coverShadowBreath: {
-    lift: 0.5175,
-    boxShadow: '0 31.3px 68.6px rgba(66, 58, 46, 0.167), 0 8.6px 22.2px rgba(66, 58, 46, 0.081)',
+    lift: 0.375,
+    boxShadow: '0 28.8px 63.5px rgba(66, 58, 46, 0.154), 0 7.9px 20.5px rgba(66, 58, 46, 0.075)',
   },
-  paperGrain: { opacity: 0.03, tick: 0 },
-  embossedSheen: { opacity: 0, translateXPercent: null },
+  paperGrain: { opacity: 0.05, tick: 0 },
+  embossedSheen: { opacity: 0, translateXPercent: -115 },
 }
 
 describe('MeloPlayerSession motion layers and controls', () => {
@@ -1232,16 +1232,17 @@ describe('MeloPlayerSession motion layers and controls', () => {
 
     expect(first.timeSeconds).toBe(1.7)
     expect(first.energy).toBeCloseTo(0.8)
-    expect(first.windowShadow.opacity).toBeCloseTo(0.060874265838327)
+    expect(first.windowShadow.opacity).toBeCloseTo(0.07826691322070609)
     expect(first.windowShadow.translateXPercent).toBeCloseTo(1.4147159019273916)
     expect(first.windowShadow.translateYPercent).toBeCloseTo(2.0853527952945883)
     expect(first.windowShadow.scale).toBeCloseTo(1.009075765779835)
-    expect(first.coverShadowBreath.lift).toBeCloseTo(2.0286)
+    expect(first.coverShadowBreath.lift).toBeCloseTo(1.47)
     expect(first.coverShadowBreath.boxShadow).toBe(
-      '0 58.5px 123.0px rgba(66, 58, 46, 0.303), 0 16.1px 40.3px rgba(66, 58, 46, 0.141)',
+      '0 48.5px 102.9px rgba(66, 58, 46, 0.252), 0 13.4px 33.6px rgba(66, 58, 46, 0.119)',
     )
-    expect(first.paperGrain).toEqual({ opacity: 0.03, tick: 17 })
-    expect(first.embossedSheen).toEqual({ opacity: 0, translateXPercent: null })
+    expect(first.paperGrain).toEqual({ opacity: 0.05, tick: 17 })
+    expect(first.embossedSheen.opacity).toBeGreaterThan(0)
+    expect(first.embossedSheen.translateXPercent).not.toBeNull()
 
     audio.setEnergy(0)
     audio.setCurrentTime(7)
@@ -1252,8 +1253,8 @@ describe('MeloPlayerSession motion layers and controls', () => {
     expect(second.windowShadow.translateXPercent).toBeCloseTo(3.8)
     expect(second.windowShadow.translateYPercent).toBeCloseTo(0.5135798004829921)
     expect(second.windowShadow.scale).toBeCloseTo(1.0323606797749978)
-    expect(second.windowShadow.opacity).toBeCloseTo(0.069810400445165)
-    expect(second.coverShadowBreath.lift).toBeCloseTo(0.6125903754700751)
+    expect(second.windowShadow.opacity).toBeCloseTo(0.08975622914378373)
+    expect(second.coverShadowBreath.lift).toBeCloseTo(0.4439060691812139)
     expect(second.paperGrain.tick).toBe(70)
     expect(second.embossedSheen).toEqual({ opacity: 0, translateXPercent: null })
   })
@@ -1296,7 +1297,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     audio.setEnergy(0.9)
     expect(session.getSnapshot().energy).toBe(0)
     expect(audio.audioEngine.getEnergy).not.toHaveBeenCalled()
-    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(0.5175)
+    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(0.375)
 
     await session.play()
     expect(session.getSnapshot().energy).toBe(0)
@@ -1304,7 +1305,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     session.samplePlaybackClock()
     expect(session.getSnapshot().energy).toBeCloseTo(0.9)
     expect(audio.audioEngine.getEnergy).toHaveBeenCalledTimes(1)
-    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(2.1528)
+    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(1.56)
 
     session.pause()
     const pausedFrame = session.getSnapshot().motionFrame
@@ -1401,16 +1402,16 @@ describe('MeloPlayerSession motion layers and controls', () => {
     audio.setEnergy(0)
     session.samplePlaybackClock()
     const quiet = session.getSnapshot().motionFrame
-    expect(quiet.coverShadowBreath.lift).toBeCloseTo(1.035)
+    expect(quiet.coverShadowBreath.lift).toBeCloseTo(0.75)
 
     audio.setEnergy(0.8)
     session.samplePlaybackClock()
     const loud = session.getSnapshot().motionFrame
     expect(loud.timeSeconds).toBe(1.7)
     expect(loud.energy).toBeCloseTo(0.8)
-    expect(loud.coverShadowBreath.lift).toBeCloseTo(2.0286)
+    expect(loud.coverShadowBreath.lift).toBeCloseTo(1.47)
     expect(loud.coverShadowBreath.boxShadow).toBe(
-      '0 58.5px 123.0px rgba(66, 58, 46, 0.303), 0 16.1px 40.3px rgba(66, 58, 46, 0.141)',
+      '0 48.5px 102.9px rgba(66, 58, 46, 0.252), 0 13.4px 33.6px rgba(66, 58, 46, 0.119)',
     )
     expect(loud.windowShadow).toEqual(quiet.windowShadow)
     expect(loud.paperGrain).toEqual(quiet.paperGrain)
@@ -1419,7 +1420,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     session.setThemeStrategy('dark-gallery')
     const dark = session.getSnapshot().motionFrame
     expect(dark.coverShadowBreath.boxShadow).toBe(
-      '0 58.5px 123.0px rgba(0, 0, 0, 0.945), 0 16.1px 40.3px rgba(0, 0, 0, 0.320)',
+      '0 48.5px 102.9px rgba(0, 0, 0, 0.845), 0 13.4px 33.6px rgba(0, 0, 0, 0.320)',
     )
     expect(dark.windowShadow).toEqual(loud.windowShadow)
 
@@ -1428,7 +1429,7 @@ describe('MeloPlayerSession motion layers and controls', () => {
     expect(session.getSnapshot().motionFrame.windowShadow).toEqual(loud.windowShadow)
     expect(session.getSnapshot().motionFrame.paperGrain).toEqual(loud.paperGrain)
     expect(session.getSnapshot().motionFrame.embossedSheen).toEqual(loud.embossedSheen)
-    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(1.035)
+    expect(session.getSnapshot().motionFrame.coverShadowBreath.lift).toBeCloseTo(0.75)
   })
 
   it('derives grain ticks from time and fps rather than refresh counts', async () => {
