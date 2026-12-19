@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import './App.css'
 import { ReducedMotionMediaQuery } from './environment/ReducedMotionMediaQuery'
 import { CanvasCoverAnalyzer } from './media/CanvasCoverAnalyzer'
+import { BrowserAudioDirectory, type AudioDirectoryState } from './media/BrowserAudioDirectory'
 import { ImageCoverFileReader } from './media/ImageCoverFileReader'
 import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
@@ -12,18 +13,28 @@ import { MeloPlayerSession } from './session/MeloPlayerSession'
 import { PosterStageView } from './views/PosterStageView'
 import { StartView } from './views/StartView'
 
+const lyricsFileReader = new TextLyricsFileReader()
+const audioDirectory = new BrowserAudioDirectory(lyricsFileReader)
 const session = new MeloPlayerSession({
   mediaInspector: new MusicMetadataInspector(),
   audioEngine: new HtmlAudioEngine(),
   coverAnalyzer: new CanvasCoverAnalyzer(),
   coverFileReader: new ImageCoverFileReader(),
   reducedMotion: new ReducedMotionMediaQuery(),
-  lyricsFileReader: new TextLyricsFileReader(),
+  lyricsFileReader,
+  lyricsSidecar: audioDirectory,
   appearanceStorage: new BrowserAppearanceStorage(),
 })
 
 export function App() {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
+  const [directoryState, setDirectoryState] = useState<AudioDirectoryState>(() =>
+    audioDirectory.isSupported() ? { kind: 'none' } : { kind: 'unsupported' },
+  )
+  const [directoryLoadingFileName, setDirectoryLoadingFileName] = useState<string | null>(null)
+  const [directoryFileError, setDirectoryFileError] = useState<string | null>(null)
+  const directoryOperation = useRef(0)
+  const directoryFileSelection = useRef(0)
   const playbackStatus =
     snapshot.screen === 'poster' && snapshot.song !== null ? snapshot.song.playback.status : null
   const handlePlay = useCallback(() => {
@@ -34,6 +45,79 @@ export function App() {
   }, [])
   const handleReplay = useCallback(() => {
     void session.replay()
+  }, [])
+
+  useEffect(() => {
+    const operation = ++directoryOperation.current
+    void audioDirectory.restore().then((restoredState) => {
+      if (operation === directoryOperation.current) {
+        setDirectoryState(restoredState)
+      }
+    })
+
+    return () => {
+      directoryOperation.current += 1
+    }
+  }, [])
+
+  const handleChooseDirectory = useCallback(async () => {
+    const operation = ++directoryOperation.current
+    const result = await audioDirectory.chooseDirectory()
+    if (operation !== directoryOperation.current || result.kind === 'cancelled') {
+      return
+    }
+    setDirectoryState(result)
+    setDirectoryFileError(null)
+  }, [])
+
+  const handleRequestDirectoryAccess = useCallback(async () => {
+    const operation = ++directoryOperation.current
+    const result = await audioDirectory.requestAccess()
+    if (operation === directoryOperation.current) {
+      setDirectoryState(result)
+      setDirectoryFileError(null)
+    }
+  }, [])
+
+  const handleDirectoryAudioPicker = useCallback(async (): Promise<boolean> => {
+    const selection = ++directoryFileSelection.current
+    setDirectoryFileError(null)
+    let result: Awaited<ReturnType<BrowserAudioDirectory['pickAudioFile']>>
+    try {
+      result = await audioDirectory.pickAudioFile()
+    } catch {
+      setDirectoryFileError('无法打开歌曲选择器，请检查浏览器目录授权后重试。')
+      return true
+    }
+
+    if (result.kind === 'unsupported') {
+      return false
+    }
+    if (result.kind === 'cancelled') {
+      return true
+    }
+    if (result.kind === 'permission-required') {
+      setDirectoryState(result)
+      return true
+    }
+    if (result.kind === 'error') {
+      setDirectoryFileError(result.message)
+      return true
+    }
+
+    if (selection !== directoryFileSelection.current) {
+      return true
+    }
+
+    setDirectoryLoadingFileName(result.file.name)
+    try {
+      await session.selectAudioFile(result.file, result.source)
+    } finally {
+      if (selection === directoryFileSelection.current) {
+        setDirectoryLoadingFileName(null)
+      }
+    }
+    return true
   }, [])
 
   useEffect(() => {
@@ -131,10 +215,22 @@ export function App() {
   return (
     <StartView
       loadingFileName={snapshot.loadingFileName}
+      directoryLoadingFileName={directoryLoadingFileName}
       errorMessage={snapshot.errorMessage}
+      directoryFileError={directoryFileError}
+      directoryState={directoryState}
       onFileSelected={(file) => {
+        directoryFileSelection.current += 1
+        setDirectoryLoadingFileName(null)
         void session.selectAudioFile(file)
       }}
+      onChooseDirectory={() => {
+        void handleChooseDirectory()
+      }}
+      onRequestDirectoryAccess={() => {
+        void handleRequestDirectoryAccess()
+      }}
+      onDirectoryAudioPicker={handleDirectoryAudioPicker}
     />
   )
 }

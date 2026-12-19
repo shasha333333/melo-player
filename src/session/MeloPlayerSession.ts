@@ -7,9 +7,11 @@ import type {
   CoverArtwork,
   CoverFileReadResult,
   CoverFileReader,
+  AudioFileSource,
   InspectedAudio,
   LyricsFileReadResult,
   LyricsFileReader,
+  LyricsSidecarStorage,
   MediaInspector,
   ReducedMotionPreference,
   AppearanceStorage,
@@ -121,6 +123,7 @@ export interface MeloPlayerSessionPorts {
   readonly coverFileReader?: CoverFileReader
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
+  readonly lyricsSidecar?: LyricsSidecarStorage
   readonly appearanceStorage?: AppearanceStorage
 }
 
@@ -400,6 +403,8 @@ export class MeloPlayerSession {
   private playbackEpoch = 0
   private lyricsEpoch = 0
   private coverEpoch = 0
+  private lyricsSidecarWriteQueue: Promise<void> = Promise.resolve()
+  private audioFileSource: AudioFileSource = 'file-picker'
   private sourceFile: File | null = null
   private currentCoverTone: CoverAnalysis | null = null
 
@@ -437,8 +442,9 @@ export class MeloPlayerSession {
     }
   }
 
-  async selectAudioFile(file: File): Promise<void> {
+  async selectAudioFile(file: File, source: AudioFileSource = 'file-picker'): Promise<void> {
     const selection = ++this.latestSelection
+    this.audioFileSource = source
     ++this.playbackEpoch
     ++this.lyricsEpoch
     ++this.coverEpoch
@@ -516,10 +522,30 @@ export class MeloPlayerSession {
       return
     }
 
+    let lyrics = parseLyrics(inspected.lyrics?.rawText)
+    if (source === 'directory' && this.ports.lyricsSidecar !== undefined) {
+      let sidecarResult: Awaited<ReturnType<LyricsSidecarStorage['read']>>
+      try {
+        sidecarResult = await this.ports.lyricsSidecar.read(file.name)
+      } catch {
+        sidecarResult = { ok: false, reason: 'unreadable' }
+      }
+
+      if (selection !== this.latestSelection) {
+        return
+      }
+
+      if (sidecarResult.ok && sidecarResult.text !== null) {
+        const sidecarLyrics = parseLyrics(sidecarResult.text)
+        if (sidecarLyrics.kind === 'timed') {
+          lyrics = sidecarLyrics
+        }
+      }
+    }
+
     this.sourceFile = file
     this.currentCoverTone = coverAnalysis
     const trackInfo = createTrackInfo(file.name, inspected.tags)
-    const lyrics = parseLyrics(inspected.lyrics?.rawText)
     this.setState({
       ...this.state,
       screen: 'poster',
@@ -719,7 +745,12 @@ export class MeloPlayerSession {
       return
     }
 
-    this.commitLyrics(parseLyrics(rawText))
+    const lyrics = parseLyrics(rawText)
+    this.commitLyrics(lyrics)
+    const song = this.state.song
+    if (lyrics.kind === 'timed' && this.audioFileSource === 'directory' && song !== null) {
+      this.queueLyricsSidecarWrite(song.fileName, lyrics.rawText)
+    }
   }
 
   /**
@@ -1293,6 +1324,46 @@ export class MeloPlayerSession {
       ...this.state,
       lyrics,
       lyricsError: null,
+    })
+  }
+
+  private queueLyricsSidecarWrite(audioFileName: string, rawText: string): void {
+    const storage = this.ports.lyricsSidecar
+    if (storage === undefined) {
+      return
+    }
+
+    const selection = this.latestSelection
+    const epoch = this.lyricsEpoch
+    this.lyricsSidecarWriteQueue = this.lyricsSidecarWriteQueue.then(async () => {
+      let result: Awaited<ReturnType<LyricsSidecarStorage['write']>>
+      try {
+        result = await storage.write(audioFileName, rawText)
+      } catch {
+        result = { ok: false, reason: 'unwritable' }
+      }
+
+      if (
+        selection !== this.latestSelection ||
+        !this.canEditLyrics() ||
+        this.audioFileSource !== 'directory'
+      ) {
+        return
+      }
+
+      if (!result.ok) {
+        if (epoch !== this.lyricsEpoch && this.state.lyrics.kind === 'timed') {
+          return
+        }
+
+        const saveContext =
+          epoch === this.lyricsEpoch ? '歌词已应用，但' : '此前应用的有效时间戳歌词未能保存：'
+        this.showLyricsError(
+          result.reason === 'permission'
+            ? `${saveContext}音乐目录授权已失效，未保存同目录 LRC。请刷新页面并在启动页重新授权后再次应用。`
+            : `${saveContext}同目录 LRC 保存失败。请检查目录权限和存储空间后重试。`,
+        )
+      }
     })
   }
 
