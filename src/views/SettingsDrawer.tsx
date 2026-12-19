@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
 import type { LyricsState } from '../lyrics/lyrics'
@@ -14,12 +14,14 @@ import { LyricsEditor } from './LyricsEditor'
 import { TrackInfoEditor } from './TrackInfoEditor'
 
 interface SettingsDrawerProps {
+  readonly playbackControl: ReactNode
   readonly trackInfo: TrackInfo
   readonly themeStrategy: ThemeStrategy
   readonly motion: PosterMotionSettings
   readonly layout: PosterLayoutSettings
   readonly coverMissing: boolean
   readonly coverColorUnavailable: boolean
+  readonly coverError: string | null
   readonly reducedMotion: boolean
   readonly lyrics: LyricsState
   readonly lyricsError: string | null
@@ -39,6 +41,7 @@ interface SettingsDrawerProps {
   readonly onApplyLyricsText: (rawText: string) => void
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
+  readonly onReplaceCover: (file: File) => void
   readonly onToggleFullscreen: () => void
   readonly onHideUi: () => void
   readonly onApplyPreset: (presetId: string) => void
@@ -123,12 +126,14 @@ function MotionSlider({
 }
 
 export function SettingsDrawer({
+  playbackControl,
   trackInfo,
   themeStrategy,
   motion,
   layout,
   coverMissing,
   coverColorUnavailable,
+  coverError,
   reducedMotion,
   lyrics,
   lyricsError,
@@ -148,6 +153,7 @@ export function SettingsDrawer({
   onApplyLyricsText,
   onReplaceLyricsFile,
   onClearLyricsError,
+  onReplaceCover,
   onToggleFullscreen,
   onHideUi,
   onApplyPreset,
@@ -161,10 +167,18 @@ export function SettingsDrawer({
   const [presetName, setPresetName] = useState('')
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
+  const coverInputRef = useRef<HTMLInputElement>(null)
   const panelId = useId()
   const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
   const breathAmplitudePercent = motionPercent(motion.coverShadowBreath.amplitude)
   const grainOpacityPercent = motionPercent(motion.paperGrain.opacity)
+  const handleCoverFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (file !== undefined) {
+      onReplaceCover(file)
+    }
+  }
 
   return (
     <div className="ui-control-anchor">
@@ -194,6 +208,7 @@ export function SettingsDrawer({
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       </button>
+      {playbackControl}
 
       <aside id={panelId} className="control-panel" aria-label="设置面板" hidden={!isOpen}>
         <TrackInfoEditor trackInfo={trackInfo} onSetField={onSetTrackInfoField} />
@@ -445,26 +460,48 @@ export function SettingsDrawer({
           )}
         </section>
 
-        {coverMissing && (
-          <section className="panel-section" aria-labelledby={`${panelId}-cover-heading`}>
-            <h2 id={`${panelId}-cover-heading`} className="panel-label">
-              封面素材
-            </h2>
-            <p className="panel-hint">未检测到内嵌封面，当前显示中性占位封面。</p>
+        <section className="panel-section" aria-labelledby={`${panelId}-cover-heading`}>
+          <h2 id={`${panelId}-cover-heading`} className="panel-label">
+            封面素材
+          </h2>
+          {coverMissing && <p className="panel-hint">未检测到内嵌封面，当前显示中性占位封面。</p>}
+          {coverMissing && (
             <p className="panel-hint panel-hint--muted">
               补上封面后，「跟随封面」会按新封面重新取色。
             </p>
-          </section>
-        )}
-
-        {!coverMissing && coverColorUnavailable && (
-          <section className="panel-section" aria-labelledby={`${panelId}-cover-heading`}>
-            <h2 id={`${panelId}-cover-heading`} className="panel-label">
-              封面素材
-            </h2>
+          )}
+          {!coverMissing && coverColorUnavailable && (
             <p className="panel-hint">内嵌封面无法读取或取色，已使用内置配色。</p>
-          </section>
-        )}
+          )}
+          <div className="cover-actions">
+            <button
+              className="panel-btn"
+              type="button"
+              onClick={() => {
+                coverInputRef.current?.click()
+              }}
+            >
+              选择封面图片
+            </button>
+            <input
+              ref={coverInputRef}
+              className="visually-hidden"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={handleCoverFileChange}
+            />
+          </div>
+          <p className="panel-hint panel-hint--muted">
+            支持 PNG、JPEG 或 WebP；替换封面不会改变歌曲文字、歌词或播放状态。
+          </p>
+          {coverError !== null && (
+            <p className="panel-hint" role="alert">
+              {coverError}
+            </p>
+          )}
+        </section>
 
         <LyricsEditor
           lyrics={lyrics}

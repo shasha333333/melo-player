@@ -65,6 +65,41 @@ async function readReducedStyles(page: Page) {
   })
 }
 
+test('shows an icon-only playback button directly below settings at the same size', async ({
+  page,
+}) => {
+  await openSong(page, 'light-cover-song.mp3')
+
+  const settingsButton = page.getByRole('button', { name: '设置' })
+  const playbackButton = page.getByRole('button', { name: '播放' })
+  await expect(playbackButton.locator('svg')).toHaveCount(1)
+  await expect(playbackButton.locator('span')).toHaveCount(0)
+
+  const settingsBounds = await settingsButton.boundingBox()
+  const playbackBounds = await playbackButton.boundingBox()
+  if (settingsBounds === null || playbackBounds === null) {
+    throw new Error('playback controls are not visible')
+  }
+  expect(playbackBounds.width).toBe(settingsBounds.width)
+  expect(playbackBounds.height).toBe(settingsBounds.height)
+  expect(playbackBounds.x).toBe(settingsBounds.x)
+  expect(playbackBounds.y).toBe(settingsBounds.y + settingsBounds.height * 1.5)
+
+  await settingsButton.click()
+  const panel = page.getByRole('complementary', { name: '设置面板' })
+  await expect(panel).toBeVisible()
+  const panelBounds = await panel.boundingBox()
+  if (panelBounds === null) {
+    throw new Error('settings panel is not visible')
+  }
+  const scrollbarRadius = await panel.evaluate((element) =>
+    getComputedStyle(element, '::-webkit-scrollbar-thumb').borderRadius,
+  )
+  expect(panelBounds.y).toBe(settingsBounds.y)
+  expect(panelBounds.x + panelBounds.width).toBe(settingsBounds.x - 10)
+  expect(scrollbarRadius).toBe('0px')
+})
+
 test('toggles top meta, subtitle and lyrics from the drawer without shifting the stage', async ({
   page,
 }) => {

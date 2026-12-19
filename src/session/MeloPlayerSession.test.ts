@@ -14,6 +14,8 @@ import type {
   CoverAnalysis,
   CoverAnalyzer,
   CoverArtwork,
+  CoverFileReadResult,
+  CoverFileReader,
   EmbeddedLyrics,
   InspectedAudio,
   LyricsFileReadResult,
@@ -245,6 +247,7 @@ describe('MeloPlayerSession', () => {
       lyrics: { kind: 'missing' },
       lyricDisplay: { activeIndex: -1, activeText: null, previousText: null },
       lyricsError: null,
+      coverError: null,
     })
   })
 
@@ -983,6 +986,191 @@ describe('MeloPlayerSession theme and cover', () => {
     expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
     expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
     expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')
+  })
+})
+
+describe('MeloPlayerSession cover replacement', () => {
+  it('updates a missing cover, preserves song state while playing, and remembers new cover colours under a manual theme', async () => {
+    const firstUpload: CoverArtwork = {
+      data: new Uint8Array([1, 2, 3]),
+      mimeType: 'image/png',
+    }
+    const secondUpload: CoverArtwork = {
+      data: new Uint8Array([4, 5, 6]),
+      mimeType: 'image/jpeg',
+    }
+    const reader: CoverFileReader = {
+      read: vi
+        .fn<CoverFileReader['read']>()
+        .mockResolvedValueOnce({ ok: true, cover: firstUpload })
+        .mockResolvedValueOnce({ ok: true, cover: secondUpload }),
+    }
+    const analyzer = vi
+      .fn<CoverAnalyzer['analyze']>()
+      .mockResolvedValueOnce(DARK_TONE)
+      .mockResolvedValueOnce(LIGHT_TONE)
+    const audio = createFakeAudioEngine()
+    const session = createSession({
+      mediaInspector: createInspectorReturning(
+        Promise.resolve(
+          createInspectedAudio({}, undefined, {
+            rawText: '[00:00.00]First line\n[00:01.00]Second line',
+            synchronized: true,
+          }),
+        ),
+      ),
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: { analyze: analyzer },
+      coverFileReader: reader,
+    })
+
+    await session.selectAudioFile(createAudioFile())
+    session.setTrackInfoField('title', 'Manual title')
+    await session.play()
+    audio.setCurrentTime(1.2)
+    session.samplePlaybackClock()
+    const before = session.getSnapshot()
+
+    await session.replaceCover(new File(['first'], 'first.png', { type: 'image/png' }))
+    const afterFirst = session.getSnapshot()
+
+    expect(afterFirst.song?.cover).toBe(firstUpload)
+    expect(afterFirst.song?.coverColorUnavailable).toBe(false)
+    expect(afterFirst.theme.polarity).toBe('dark-gallery')
+    expect(afterFirst.song?.trackInfo).toEqual(before.song?.trackInfo)
+    expect(afterFirst.song?.playback).toEqual(before.song?.playback)
+    expect(afterFirst.lyrics).toEqual(before.lyrics)
+    expect(afterFirst.lyricDisplay).toEqual(before.lyricDisplay)
+    expect(audio.audioEngine.pause).not.toHaveBeenCalled()
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(1)
+
+    session.setThemeStrategy('light-paper')
+    await session.replaceCover(new File(['second'], 'second.jpg', { type: 'image/jpeg' }))
+    expect(session.getSnapshot().theme.strategy).toBe('light-paper')
+    expect(session.getSnapshot().theme.polarity).toBe('light-paper')
+
+    session.setThemeStrategy('follow-cover')
+    expect(session.getSnapshot().theme.polarity).toBe('light-paper')
+    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(214, 194, 172)')
+    expect(session.getSnapshot().song?.cover).toBe(secondUpload)
+  })
+
+  it('rejects unsupported and undecodable covers without changing the existing song', async () => {
+    const reader: CoverFileReader = {
+      read: vi
+        .fn<CoverFileReader['read']>()
+        .mockResolvedValueOnce({ ok: false, reason: 'unsupported' })
+        .mockResolvedValueOnce({ ok: true, cover: SECOND_EMBEDDED_COVER })
+        .mockResolvedValueOnce({ ok: true, cover: SECOND_EMBEDDED_COVER }),
+    }
+    const analyzer = vi
+      .fn<CoverAnalyzer['analyze']>()
+      .mockResolvedValueOnce(LIGHT_TONE)
+      .mockRejectedValueOnce(new Error('decode failed'))
+      .mockResolvedValueOnce(DARK_TONE)
+    const session = createSession({
+      mediaInspector: createInspectorReturning(
+        Promise.resolve(createInspectedAudio({}, EMBEDDED_COVER)),
+      ),
+      coverAnalyzer: { analyze: analyzer },
+      coverFileReader: reader,
+    })
+    await session.selectAudioFile(createAudioFile())
+    const original = session.getSnapshot()
+
+    await session.replaceCover(new File(['bad'], 'invalid.gif', { type: 'image/gif' }))
+    expect(session.getSnapshot().song).toBe(original.song)
+    expect(session.getSnapshot().theme).toBe(original.theme)
+    expect(session.getSnapshot().coverError).toContain('格式不受支持')
+
+    await session.replaceCover(new File(['bad'], 'broken.png', { type: 'image/png' }))
+    expect(session.getSnapshot().song).toBe(original.song)
+    expect(session.getSnapshot().theme).toBe(original.theme)
+    expect(session.getSnapshot().coverError).toContain('无法解码或取色')
+
+    await session.replaceCover(new File(['good'], 'valid.png', { type: 'image/png' }))
+    expect(session.getSnapshot().song?.cover).toBe(SECOND_EMBEDDED_COVER)
+    expect(session.getSnapshot().coverError).toBeNull()
+  })
+
+  it('ignores stale cover reads after a newer cover choice or a new song selection', async () => {
+    let resolveFirstRead!: (value: CoverFileReadResult) => void
+    let resolveSecondRead!: (value: CoverFileReadResult) => void
+    let resolveThirdRead!: (value: CoverFileReadResult) => void
+    let resolveThirdAnalysis!: (value: CoverAnalysis) => void
+    const firstCover: CoverArtwork = { data: new Uint8Array([1]), mimeType: 'image/png' }
+    const secondCover: CoverArtwork = { data: new Uint8Array([2]), mimeType: 'image/png' }
+    const thirdCover: CoverArtwork = { data: new Uint8Array([3]), mimeType: 'image/png' }
+    const reader: CoverFileReader = {
+      read: vi
+        .fn<CoverFileReader['read']>()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveFirstRead = resolve
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveSecondRead = resolve
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveThirdRead = resolve
+            }),
+        ),
+    }
+    const analyzer = vi
+      .fn<CoverAnalyzer['analyze']>()
+      .mockResolvedValueOnce(LIGHT_TONE)
+      .mockResolvedValueOnce(DARK_TONE)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveThirdAnalysis = resolve
+          }),
+      )
+    const inspector = vi
+      .fn<MediaInspector['inspect']>()
+      .mockResolvedValueOnce(createInspectedAudio({}, EMBEDDED_COVER))
+      .mockResolvedValueOnce(createInspectedAudio())
+    const session = createSession({
+      mediaInspector: { inspect: inspector },
+      coverAnalyzer: { analyze: analyzer },
+      coverFileReader: reader,
+    })
+    await session.selectAudioFile(createAudioFile('first-song.mp3'))
+
+    const firstReplacement = session.replaceCover(
+      new File(['first'], 'first.png', { type: 'image/png' }),
+    )
+    const secondReplacement = session.replaceCover(
+      new File(['second'], 'second.png', { type: 'image/png' }),
+    )
+    resolveSecondRead({ ok: true, cover: secondCover })
+    await secondReplacement
+    resolveFirstRead({ ok: true, cover: firstCover })
+    await firstReplacement
+    expect(session.getSnapshot().song?.cover).toBe(secondCover)
+
+    const thirdReplacement = session.replaceCover(
+      new File(['third'], 'third.png', { type: 'image/png' }),
+    )
+    resolveThirdRead({ ok: true, cover: thirdCover })
+    await vi.waitFor(() => {
+      expect(analyzer).toHaveBeenCalledTimes(3)
+    })
+    await session.selectAudioFile(createAudioFile('new-song.mp3'))
+    resolveThirdAnalysis(DARK_TONE)
+    await thirdReplacement
+
+    expect(session.getSnapshot().song?.fileName).toBe('new-song.mp3')
+    expect(session.getSnapshot().song?.cover).toBeNull()
+    expect(session.getSnapshot().theme.polarity).toBe('light-paper')
+    expect(session.getSnapshot().coverError).toBeNull()
   })
 })
 

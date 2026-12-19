@@ -30,6 +30,7 @@ interface PosterStageViewProps {
   readonly lyricDisplay: LyricDisplay
   readonly lyrics: LyricsState
   readonly lyricsError: string | null
+  readonly coverError: string | null
   readonly errorMessage: string | null
   readonly presets: readonly Preset[]
   readonly associatedPresetId: string | null
@@ -48,6 +49,7 @@ interface PosterStageViewProps {
   readonly onApplyLyricsText: (rawText: string) => void
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
+  readonly onReplaceCover: (file: File) => void
   readonly onApplyPreset: (presetId: string) => void
   readonly onSavePreset: () => void
   readonly onSavePresetAs: (name: string) => void
@@ -183,6 +185,7 @@ export function PosterStageView({
   lyricDisplay,
   lyrics,
   lyricsError,
+  coverError,
   errorMessage,
   presets,
   associatedPresetId,
@@ -201,6 +204,7 @@ export function PosterStageView({
   onApplyLyricsText,
   onReplaceLyricsFile,
   onClearLyricsError,
+  onReplaceCover,
   onApplyPreset,
   onSavePreset,
   onSavePresetAs,
@@ -375,36 +379,35 @@ export function PosterStageView({
             >
               <canvas ref={ghostLineCanvasRef} className="ghost-line-canvas" aria-hidden="true" />
             </div>
-            <div
-              className={`poster-transport${isPureMode ? ' hidden-el' : ''}`}
-              aria-hidden={isPureMode ? true : undefined}
-            >
-              {errorMessage !== null && (
-                <p className="poster-error" role="alert">
-                  {errorMessage}
-                </p>
-              )}
-              <button
-                className="poster-play"
-                type="button"
-                onClick={playback.status === 'playing' ? onPause : onPlay}
-              >
-                <PlaybackIcon status={playback.status} />
-                <span>{actionLabel}</span>
-              </button>
-            </div>
+            {errorMessage !== null && !isPureMode && (
+              <p className="poster-error" role="alert">
+                {errorMessage}
+              </p>
+            )}
           </footer>
         </div>
       </main>
 
       {!isPureMode && (
         <SettingsDrawer
+          playbackControl={
+            <button
+              className="poster-play"
+              type="button"
+              aria-label={actionLabel}
+              title={actionLabel}
+              onClick={playback.status === 'playing' ? onPause : onPlay}
+            >
+              <PlaybackIcon status={playback.status} />
+            </button>
+          }
           trackInfo={song.trackInfo}
           themeStrategy={theme.strategy}
           motion={motion}
           layout={layout}
           coverMissing={cover === null}
           coverColorUnavailable={coverColorUnavailable}
+          coverError={coverError}
           reducedMotion={reducedMotion}
           lyrics={lyrics}
           lyricsError={lyricsError}
@@ -424,6 +427,7 @@ export function PosterStageView({
           onApplyLyricsText={onApplyLyricsText}
           onReplaceLyricsFile={onReplaceLyricsFile}
           onClearLyricsError={onClearLyricsError}
+          onReplaceCover={onReplaceCover}
           onToggleFullscreen={() => {
             void toggleFullscreen()
           }}
