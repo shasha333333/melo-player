@@ -47,6 +47,10 @@ function timestampsInLine(line: string): number[] {
   while ((match = pattern.exec(line)) !== null) {
     const minutes = Number.parseInt(match[1], 10)
     const seconds = Number.parseInt(match[2], 10)
+    if (seconds >= 60) {
+      continue
+    }
+
     const fraction = match[3] === undefined ? 0 : Number.parseInt(match[3].padEnd(3, '0'), 10)
     timestamps.push(minutes * 60_000 + seconds * 1000 + fraction)
   }

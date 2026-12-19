@@ -20,6 +20,7 @@ import type {
   InspectedAudio,
   LyricsFileReadResult,
   LyricsFileReader,
+  LyricsSidecarStorage,
   MediaInspector,
   ReducedMotionPreference,
 } from './ports'
@@ -2813,5 +2814,167 @@ describe('MeloPlayerSession editable track info', () => {
     session.setTrackInfoField('artist', 'Ghost')
 
     expect(session.getSnapshot()).toBe(before)
+  })
+})
+
+describe('MeloPlayerSession timed lyric sidecars', () => {
+  const embeddedLyrics = '[00:00.00]Embedded line'
+  const sidecarLyrics = '[00:00.00]Saved sidecar line'
+
+  function createSidecarSession(lyricsSidecar: LyricsSidecarStorage) {
+    const audio = createFakeAudioEngine({ durationSeconds: 10 })
+    const session = new MeloPlayerSession({
+      mediaInspector: createInspectorReturning(
+        Promise.resolve(
+          createInspectedAudio({}, undefined, {
+            rawText: embeddedLyrics,
+            synchronized: true,
+          }),
+        ),
+      ),
+      audioEngine: audio.audioEngine,
+      coverAnalyzer: createDefaultCoverAnalyzer(),
+      reducedMotion: createDefaultReducedMotionPreference(),
+      lyricsFileReader: createInertLyricsFileReader(),
+      lyricsSidecar,
+    })
+    return session
+  }
+
+  it('prefers only a timed sidecar when selecting a directory song', async () => {
+    const sidecar = {
+      read: vi.fn<LyricsSidecarStorage['read']>().mockResolvedValue({
+        ok: true,
+        text: sidecarLyrics,
+      }),
+      write: vi.fn<LyricsSidecarStorage['write']>().mockResolvedValue({ ok: true }),
+    } satisfies LyricsSidecarStorage
+    const session = createSidecarSession(sidecar)
+
+    await session.selectAudioFile(createAudioFile('same-name.mp3'), 'directory')
+
+    expect(sidecar.read).toHaveBeenCalledWith('same-name.mp3')
+    expect(session.getSnapshot().lyrics).toEqual({
+      kind: 'timed',
+      rawText: sidecarLyrics,
+      lines: [{ timeMs: 0, text: 'Saved sidecar line' }],
+    })
+  })
+
+  it.each(['Plain text only', '[99:99.0000]Invalid timestamp', '[00:60.00]Seconds out of range'])(
+    'falls back to embedded lyrics for a non-timed sidecar: %s',
+    async (rawText) => {
+      const sidecar = {
+        read: vi.fn<LyricsSidecarStorage['read']>().mockResolvedValue({ ok: true, text: rawText }),
+        write: vi.fn<LyricsSidecarStorage['write']>().mockResolvedValue({ ok: true }),
+      } satisfies LyricsSidecarStorage
+      const session = createSidecarSession(sidecar)
+
+      await session.selectAudioFile(createAudioFile('same-name.mp3'), 'directory')
+
+      expect(session.getSnapshot().lyrics).toEqual({
+        kind: 'timed',
+        rawText: embeddedLyrics,
+        lines: [{ timeMs: 0, text: 'Embedded line' }],
+      })
+    },
+  )
+
+  it('writes and overwrites only successfully parsed timed text for directory songs', async () => {
+    const sidecar = {
+      read: vi.fn<LyricsSidecarStorage['read']>().mockResolvedValue({ ok: true, text: null }),
+      write: vi.fn<LyricsSidecarStorage['write']>().mockResolvedValue({ ok: true }),
+    } satisfies LyricsSidecarStorage
+    const session = createSidecarSession(sidecar)
+    await session.selectAudioFile(createAudioFile('same-name.mp3'), 'directory')
+
+    session.applyLyricsText('[00:01.00]First saved line')
+    await vi.waitFor(() => expect(sidecar.write).toHaveBeenCalledTimes(1))
+    expect(sidecar.write).toHaveBeenLastCalledWith('same-name.mp3', '[00:01.00]First saved line')
+
+    session.applyLyricsText('Plain text is valid but unsynchronized')
+    session.applyLyricsText('[00:01.0000]Invalid timestamp with readable text')
+    await Promise.resolve()
+    expect(sidecar.write).toHaveBeenCalledTimes(1)
+
+    session.applyLyricsText('[00:02.00]Replacement line')
+    await vi.waitFor(() => expect(sidecar.write).toHaveBeenCalledTimes(2))
+    expect(sidecar.write).toHaveBeenLastCalledWith('same-name.mp3', '[00:02.00]Replacement line')
+  })
+
+  it('serializes overlapping saves so the newest valid lyric is written last', async () => {
+    let releaseFirstWrite!: () => void
+    const firstWrite = new Promise<void>((resolve) => {
+      releaseFirstWrite = resolve
+    })
+    const writtenTexts: string[] = []
+    const sidecar = {
+      read: vi.fn<LyricsSidecarStorage['read']>().mockResolvedValue({ ok: true, text: null }),
+      write: vi.fn<LyricsSidecarStorage['write']>(async (_fileName, rawText) => {
+        writtenTexts.push(rawText)
+        if (writtenTexts.length === 1) {
+          await firstWrite
+        }
+        return { ok: true }
+      }),
+    } satisfies LyricsSidecarStorage
+    const session = createSidecarSession(sidecar)
+    await session.selectAudioFile(createAudioFile('same-name.mp3'), 'directory')
+
+    session.applyLyricsText('[00:01.00]Earlier line')
+    await vi.waitFor(() => expect(sidecar.write).toHaveBeenCalledTimes(1))
+    session.applyLyricsText('[00:02.00]Latest line')
+    releaseFirstWrite()
+
+    await vi.waitFor(() => expect(sidecar.write).toHaveBeenCalledTimes(2))
+    expect(writtenTexts).toEqual(['[00:01.00]Earlier line', '[00:02.00]Latest line'])
+  })
+
+  it('does not cancel an already-applied timed save when a later plain-text edit is applied', async () => {
+    const sidecar = {
+      read: vi.fn<LyricsSidecarStorage['read']>().mockResolvedValue({ ok: true, text: null }),
+      write: vi.fn<LyricsSidecarStorage['write']>().mockResolvedValue({ ok: true }),
+    } satisfies LyricsSidecarStorage
+    const session = createSidecarSession(sidecar)
+    await session.selectAudioFile(createAudioFile('same-name.mp3'), 'directory')
+
+    session.applyLyricsText('[00:01.00]Applied timed line')
+    session.applyLyricsText('A later plain-text edit')
+
+    await vi.waitFor(() => expect(sidecar.write).toHaveBeenCalledTimes(1))
+    expect(sidecar.write).toHaveBeenCalledWith('same-name.mp3', '[00:01.00]Applied timed line')
+  })
+
+  it('does not access sidecars for a regular single-file selection', async () => {
+    const sidecar = {
+      read: vi.fn<LyricsSidecarStorage['read']>().mockResolvedValue({ ok: true, text: null }),
+      write: vi.fn<LyricsSidecarStorage['write']>().mockResolvedValue({ ok: true }),
+    } satisfies LyricsSidecarStorage
+    const session = createSidecarSession(sidecar)
+    await session.selectAudioFile(createAudioFile('same-name.mp3'))
+
+    session.applyLyricsText('[00:01.00]Valid line')
+
+    expect(sidecar.read).not.toHaveBeenCalled()
+    expect(sidecar.write).not.toHaveBeenCalled()
+  })
+
+  it('reports sidecar write failures after applying the valid lyrics', async () => {
+    const sidecar = {
+      read: vi.fn<LyricsSidecarStorage['read']>().mockResolvedValue({ ok: true, text: null }),
+      write: vi.fn<LyricsSidecarStorage['write']>().mockResolvedValue({
+        ok: false,
+        reason: 'unwritable',
+      }),
+    } satisfies LyricsSidecarStorage
+    const session = createSidecarSession(sidecar)
+    await session.selectAudioFile(createAudioFile('same-name.mp3'), 'directory')
+
+    session.applyLyricsText('[00:01.00]Valid line')
+
+    await vi.waitFor(() =>
+      expect(session.getSnapshot().lyricsError).toContain('同目录 LRC 保存失败'),
+    )
+    expect(session.getSnapshot().lyrics.kind).toBe('timed')
   })
 })

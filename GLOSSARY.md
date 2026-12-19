@@ -16,6 +16,14 @@ _Avoid_: 视频, 幻灯片, 模板
 The single local audio file the user selects, together with the track information, cover art and timed lyrics embedded in it or supplied by the user. A Song is content, never part of a Preset.
 _Avoid_: 曲目, 素材包, 项目
 
+**歌词侧车 (Lyric Sidecar)**:
+A same-basename `.lrc` file next to a Song's audio file. It is read only when the user selects that Song from an authorized music directory, and only valid timed lyrics are applied or written.
+_Avoid_: 歌词备份, 歌词缓存
+
+**授权音乐目录 (Authorized Music Directory)**:
+A local folder the user explicitly grants the browser read/write access to, allowing the app to list its audio files and manage same-directory lyric sidecars. The browser may require permission again later.
+_Avoid_: 音乐库, 云端目录
+
 **预设 (Preset)**:
 A reusable appearance configuration for a Lyric Poster, covering its theme, layout and motion. Applying a Preset copies its current values into the poster; later edits to either side stay independent.
 _Avoid_: 模板, 皮肤, 主题

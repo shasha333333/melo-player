@@ -56,6 +56,20 @@ export interface LyricsFileReader {
   read(file: File): Promise<LyricsFileReadResult>
 }
 
+export type AudioFileSource = 'file-picker' | 'directory'
+
+export type LyricsSidecarReadResult =
+  | { readonly ok: true; readonly text: string | null }
+  | { readonly ok: false; readonly reason: 'permission' | 'unreadable' }
+
+export type LyricsSidecarWriteResult =
+  { readonly ok: true } | { readonly ok: false; readonly reason: 'permission' | 'unwritable' }
+
+export interface LyricsSidecarStorage {
+  read(audioFileName: string): Promise<LyricsSidecarReadResult>
+  write(audioFileName: string, rawText: string): Promise<LyricsSidecarWriteResult>
+}
+
 export interface AudioLoadResult {
   readonly durationSeconds: number
 }
