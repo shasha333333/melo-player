@@ -15,6 +15,7 @@ import type {
 import type { CoverArtwork } from '../session/ports'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
+import { LyricLineTransition } from './LyricLineTransition'
 import { SettingsDrawer } from './SettingsDrawer'
 import { useFullscreenToggle } from './useFullscreenToggle'
 import { usePosterMotionRenderer } from './usePosterMotionRenderer'
@@ -366,12 +367,18 @@ export function PosterStageView({
               className={`lyric-slot${layout.showLyrics ? '' : ' hidden-el'}`}
               aria-hidden={layout.showLyrics ? undefined : true}
             >
-              <div key={`prev-${lyricDisplay.activeIndex}`} className="lyric-prev">
-                {lyricDisplay.previousText ?? ''}
-              </div>
-              <div key={`active-${lyricDisplay.activeIndex}`} className="lyric-active">
-                {lyricDisplay.activeText ?? ''}
-              </div>
+              <LyricLineTransition
+                index={lyricDisplay.activeIndex - 1}
+                kind="previous"
+                reducedMotion={reducedMotion}
+                text={lyricDisplay.previousText}
+              />
+              <LyricLineTransition
+                index={lyricDisplay.activeIndex}
+                kind="active"
+                reducedMotion={reducedMotion}
+                text={lyricDisplay.activeText}
+              />
             </div>
             <div
               className={`ghost-line-wrap${layout.showGhostLine ? '' : ' hidden-el'}`}

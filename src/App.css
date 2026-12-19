@@ -466,6 +466,14 @@
   width: 82%;
   text-align: center;
   transition: opacity 0.35s ease;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
 }
 
 .lyric-prev {
@@ -475,8 +483,6 @@
   font-size: clamp(12px, 1.06vw, 19px);
   font-style: italic;
   letter-spacing: 0.05em;
-  transition: color 0.6s ease;
-  animation: lyric-prev-settle 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .lyric-active {
@@ -486,34 +492,67 @@
   font-weight: 500;
   letter-spacing: 0.07em;
   line-height: 1.4;
-  opacity: 1;
-  transform: translateY(0);
-  transition: color 0.6s ease;
-  animation: lyric-active-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lyric-line {
+  position: relative;
+  width: 100%;
+}
+
+.lyric-prev__line,
+.lyric-active__line {
+  display: block;
+}
+
+.lyric-line__outgoing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: lyric-line-exit 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lyric-prev__line--incoming {
+  animation: lyric-prev-settle 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lyric-active__line--incoming {
+  animation: lyric-active-enter 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lyric-line-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
 }
 
 @keyframes lyric-active-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    filter: blur(1px);
+    transform: translateY(6px);
   }
 
   to {
     opacity: 1;
+    filter: blur(0);
     transform: translateY(0);
   }
 }
 
 @keyframes lyric-prev-settle {
   from {
-    opacity: 0.9;
-    color: var(--ink-lyric);
-    transform: translateY(-6px);
+    opacity: 0.64;
+    transform: translateY(5px);
   }
 
   to {
     opacity: 1;
-    color: var(--ink-lyric-prev);
     transform: translateY(0);
   }
 }
@@ -972,8 +1011,6 @@
   .track-title,
   .track-subtitle,
   .lyric-slot,
-  .lyric-prev,
-  .lyric-active,
   .ghost-line-wrap,
   .poster-play,
   .floating-toggle-btn,
@@ -989,8 +1026,9 @@
     transform: none;
   }
 
-  .lyric-active,
-  .lyric-prev {
+  .lyric-line__outgoing,
+  .lyric-prev__line--incoming,
+  .lyric-active__line--incoming {
     animation: none;
   }
 
