@@ -41,5 +41,5 @@ The default colour strategy: the current cover determines whether the poster use
 _Avoid_: 自动主题, 智能配色
 
 **屏幕录制 (Screen Recording)**:
-A local MP4 video of the current Lyric Poster produced by capturing the live shared stage in real time with `getDisplayMedia`, WebCodecs H.264 + AAC encoding and fragmented MP4 chunks streamed to an OPFS file, combined with the Song's own playback audio. It is a recording of the real-time poster, not a deterministic render or frame export.
+A local MP4 video of the current Lyric Poster. In the current UI the recording button delegates capture and encoding to a locally configured OBS instance over obs-websocket, driven through the same fullscreen, pure-mode, replay-from-zero and locking flow as the built-in recorder; OBS writes the file and reports its path. The Song's own playback audio must be captured by the OBS scene.
 _Avoid_: 离线导出, 逐帧渲染, 自动生成视频

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { coverToBlob } from '../media/coverBlob'
-import type { RecordingAudioTap } from '../media/HtmlAudioEngine'
 import type { GhostLineFrame } from '../motion/ghostLine'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
@@ -21,7 +20,7 @@ import { LyricLineTransition } from './LyricLineTransition'
 import { SettingsDrawer } from './SettingsDrawer'
 import { useFullscreenToggle } from './useFullscreenToggle'
 import { usePosterMotionRenderer } from './usePosterMotionRenderer'
-import { useScreenRecordingFlow } from './useScreenRecordingFlow'
+import { useObsRecordingFlow } from './useObsRecordingFlow'
 
 interface PosterStageViewProps {
   readonly song: LoadedSong
@@ -43,7 +42,6 @@ interface PosterStageViewProps {
   readonly onPlay: () => void
   readonly onPause: () => void
   readonly recordingPlayback: RecordingPlayback
-  readonly recordingAudio: RecordingAudioTap
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
@@ -199,7 +197,6 @@ export function PosterStageView({
   onPlay,
   onPause,
   recordingPlayback,
-  recordingAudio,
   onSelectTheme,
   onSetTrackInfoField,
   onSetMotionEnabled,
@@ -232,10 +229,8 @@ export function PosterStageView({
     setIsPureMode(pure)
     setPureModeMessage(pure ? '正在录制歌词海报。按 Esc 可取消录制。' : '已退出纯净模式。')
   }, [])
-  const recording = useScreenRecordingFlow({
+  const recording = useObsRecordingFlow({
     playback: recordingPlayback,
-    audioTap: recordingAudio,
-    title: poster.title,
     setPureMode: setRecordingPureMode,
   })
   const recordingLocked = recording.locked
@@ -286,14 +281,15 @@ export function PosterStageView({
     const handlePlaybackKeyDown = (event: KeyboardEvent) => {
       const isSpace = event.code === 'Space'
       const isReplay = event.key.toLowerCase() === 'r'
+      const isRecord = event.key.toLowerCase() === 'v'
       if (recordingLocked) {
-        if (isSpace || isReplay) {
+        if (isSpace || isReplay || isRecord) {
           event.preventDefault()
         }
         return
       }
       if (
-        (!isSpace && !isReplay) ||
+        (!isSpace && !isReplay && !isRecord) ||
         event.repeat ||
         event.defaultPrevented ||
         event.isComposing ||
@@ -311,7 +307,9 @@ export function PosterStageView({
       }
 
       event.preventDefault()
-      if (isReplay) {
+      if (isRecord) {
+        recording.start()
+      } else if (isReplay) {
         void recordingPlayback.replay()
       } else if (playback.status === 'playing') {
         onPause()
@@ -324,7 +322,7 @@ export function PosterStageView({
     return () => {
       window.removeEventListener('keydown', handlePlaybackKeyDown)
     }
-  }, [onPause, onPlay, playback.status, recordingLocked, recordingPlayback])
+  }, [onPause, onPlay, playback.status, recording, recordingLocked, recordingPlayback])
 
   return (
     <div
@@ -458,7 +456,8 @@ export function PosterStageView({
               className="poster-record"
               type="button"
               aria-label="录制视频"
-              title="一键录制歌词海报视频"
+              aria-keyshortcuts="V"
+              title="使用 OBS 一键录制歌词海报视频（快捷键 V）"
               aria-busy={
                 recording.snapshot.phase === 'requesting-screen' ||
                 recording.snapshot.phase === 'preparing'

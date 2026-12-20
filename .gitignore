@@ -28,3 +28,7 @@ npm-debug.log*
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local OBS connection config (contains credentials)
+src/recording/obsConfig.ts
+

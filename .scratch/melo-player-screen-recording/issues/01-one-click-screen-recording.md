@@ -24,3 +24,4 @@
 - 稳定性：4K 录制用例在默认并行下曾抢占 CPU，使既有的歌词时钟断言偶发错过切换点；`playwright.config.ts` 固定 `workers: 1` 后，全量 45 个 Playwright 用例串行 1.2 分钟全部通过。
 
 - 2026-12-20 合并分片实现：原型验证后被产品合并进正式「录制视频」按钮，`MediaRecorderScreenPipeline` 删除，正式链路使用 `ChunkedMp4RecordingPipeline`。原型期间的真实 4 秒海报录制（Chrome 自动选当前标签页）产出 3840×2160、4.02s、2.63MiB MP4，写盘 43 次，164 帧约 38fps，无报错且音轨可解码。`?recording-prototype` 原型入口与临时文件已移除。
+- 2026-12-20 再次调整录制入口：舞台「录制视频」按钮现优先使用本机 OBS（`ObsBackend` + `ObsRecordingFlow` + `useObsRecordingFlow`），持久化配置 `src/recording/obsConfig.ts`（地址/密码/场景名，UI 无输入框）。流程与内置录制一致：预检→全屏+纯净+锁定→OBS StartRecord→从头播放→自然结束 StopRecord（等待 outputActive 变 false）→恢复 UI 并提示 OBS 输出路径；Esc/退出全屏停止 OBS 并提示残留文件路径。内置 WebCodecs 分片录制代码保留但未接入 UI；旧的内置录制 E2E 已移除，OBS 流程由 `obsRecordingFlow.test.ts` 的 fake backend 单测覆盖。
