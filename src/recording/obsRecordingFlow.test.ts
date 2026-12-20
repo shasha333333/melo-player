@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { PlaybackStatus } from '../session/MeloPlayerSession'
 import type { RecordingBackend } from './ObsBackend'
-import { ObsRecordingFlow, type ObsRecordingFlowDeps } from './obsRecordingFlow'
+import {
+  ObsRecordingFlow,
+  type ObsRecordingFlowDeps,
+  type ObsRecordingMarkerTarget,
+} from './obsRecordingFlow'
 import type { RecordingPlayback } from './recordingFlow'
 
 class FakePlayback implements RecordingPlayback {
@@ -36,7 +40,13 @@ class FakePlayback implements RecordingPlayback {
   }
 }
 
-function createHarness(overrides: Partial<RecordingBackend> = {}) {
+function createHarness(
+  overrides: Partial<RecordingBackend> = {},
+  markerOptions: {
+    readonly target?: ObsRecordingMarkerTarget | null
+    readonly capture?: () => ObsRecordingMarkerTarget | null
+  } = {},
+) {
   const events: string[] = []
   const playback = new FakePlayback()
   const backend = {
@@ -59,9 +69,22 @@ function createHarness(overrides: Partial<RecordingBackend> = {}) {
     }),
     ...overrides,
   }
+  const writeMarker = vi.fn(
+    async (
+      _outputPath: string,
+    ): Promise<{ readonly ok: boolean; readonly reason?: 'permission' | 'unwritable' }> => {
+      void _outputPath
+      return { ok: true }
+    },
+  )
+  const markerTarget: ObsRecordingMarkerTarget = { fileName: 'Fashion.flac', write: writeMarker }
+  const captureRecordingMarker =
+    markerOptions.capture ??
+    vi.fn(() => (markerOptions.target !== undefined ? markerOptions.target : markerTarget))
   const deps: ObsRecordingFlowDeps = {
     createBackend: () => backend,
     playback,
+    captureRecordingMarker,
     enterStageMode: vi.fn(async () => {
       events.push('enter-stage')
     }),
@@ -74,7 +97,7 @@ function createHarness(overrides: Partial<RecordingBackend> = {}) {
   flow.subscribe(() => {
     phases.push(flow.getSnapshot().phase)
   })
-  return { flow, deps, backend, playback, events, phases }
+  return { flow, deps, backend, playback, events, phases, writeMarker, markerTarget }
 }
 
 describe('OBS recording flow', () => {
@@ -93,6 +116,7 @@ describe('OBS recording flow', () => {
     })
 
     expect(harness.backend.stop).toHaveBeenCalledTimes(1)
+    expect(harness.writeMarker).toHaveBeenCalledWith('D:/Recordings/full.mp4')
     expect(harness.backend.cancel).not.toHaveBeenCalled()
     expect(harness.backend.dispose).toHaveBeenCalledTimes(1)
     expect(harness.deps.leaveStageMode).toHaveBeenCalledTimes(1)
@@ -155,6 +179,7 @@ describe('OBS recording flow', () => {
     })
     expect(harness.backend.cancel).toHaveBeenCalledTimes(1)
     expect(harness.backend.stop).not.toHaveBeenCalled()
+    expect(harness.writeMarker).not.toHaveBeenCalled()
     expect(harness.deps.leaveStageMode).toHaveBeenCalledTimes(1)
     expect(harness.backend.dispose).toHaveBeenCalledTimes(1)
     expect(harness.flow.getSnapshot().notice?.message).toContain('OBS 录制失败：歌曲播放中断')
@@ -172,6 +197,7 @@ describe('OBS recording flow', () => {
     })
     expect(harness.backend.cancel).toHaveBeenCalledTimes(1)
     expect(harness.backend.stop).not.toHaveBeenCalled()
+    expect(harness.writeMarker).not.toHaveBeenCalled()
     expect(harness.backend.dispose).toHaveBeenCalledTimes(1)
     expect(harness.deps.leaveStageMode).toHaveBeenCalledTimes(1)
     expect(harness.flow.getSnapshot().notice).toEqual({
@@ -204,6 +230,7 @@ describe('OBS recording flow', () => {
     })
     expect(harness.backend.cancel).toHaveBeenCalledTimes(1)
     expect(harness.backend.stop).not.toHaveBeenCalled()
+    expect(harness.writeMarker).not.toHaveBeenCalled()
     expect(harness.deps.leaveStageMode).toHaveBeenCalledTimes(1)
     expect(harness.backend.dispose).toHaveBeenCalledTimes(1)
     expect(harness.flow.getSnapshot().notice?.message).toContain(
@@ -226,6 +253,7 @@ describe('OBS recording flow', () => {
       kind: 'error',
       message: 'OBS 停止录制失败：OBS 停止录制超时。请在 OBS 中手动确认是否已停止。',
     })
+    expect(harness.writeMarker).not.toHaveBeenCalled()
     expect(harness.deps.leaveStageMode).toHaveBeenCalledTimes(1)
     expect(harness.backend.dispose).toHaveBeenCalledTimes(1)
   })
@@ -238,5 +266,94 @@ describe('OBS recording flow', () => {
     expect(harness.deps.leaveStageMode).toHaveBeenCalledTimes(1)
     expect(harness.flow.getSnapshot().phase).toBe('idle')
     expect(harness.flow.getSnapshot().notice?.message).toContain('歌曲未能从头开始播放')
+  })
+  it('writes the .rec marker with the captured song target and OBS output path', async () => {
+    const harness = createHarness()
+    await harness.flow.start()
+    expect(harness.deps.captureRecordingMarker).toHaveBeenCalledTimes(1)
+    harness.playback.setStatus('ended')
+    await vi.waitFor(() => {
+      expect(harness.flow.getSnapshot().phase).toBe('idle')
+    })
+    expect(harness.writeMarker).toHaveBeenCalledTimes(1)
+    expect(harness.writeMarker).toHaveBeenCalledWith('D:/Recordings/full.mp4')
+    expect(harness.flow.getSnapshot().notice).toEqual({
+      kind: 'success',
+      message: 'OBS 录制完成：D:/Recordings/full.mp4',
+    })
+  })
+
+  it('uses the marker target captured at start even if the current song changes later', async () => {
+    const capture = vi.fn<() => ObsRecordingMarkerTarget | null>()
+    const firstWrite = vi.fn(async () => ({ ok: true }))
+    const secondWrite = vi.fn(async () => ({ ok: true }))
+    capture.mockReturnValueOnce({ fileName: 'Fashion.flac', write: firstWrite })
+    capture.mockReturnValue({ fileName: 'Other.flac', write: secondWrite })
+    const harness = createHarness({}, { capture })
+    await harness.flow.start()
+    harness.playback.setStatus('ended')
+    await vi.waitFor(() => {
+      expect(harness.flow.getSnapshot().phase).toBe('idle')
+    })
+    expect(firstWrite).toHaveBeenCalledWith('D:/Recordings/full.mp4')
+    expect(secondWrite).not.toHaveBeenCalled()
+  })
+
+  it('does not write a marker when OBS returns no outputPath and clearly says so', async () => {
+    const harness = createHarness({
+      stop: vi.fn(async () => ({})),
+    })
+    await harness.flow.start()
+    harness.playback.setStatus('ended')
+    await vi.waitFor(() => {
+      expect(harness.flow.getSnapshot().phase).toBe('idle')
+    })
+    expect(harness.writeMarker).not.toHaveBeenCalled()
+    expect(harness.flow.getSnapshot().notice).toEqual({
+      kind: 'success',
+      message: 'OBS 录制完成（OBS 未返回文件路径）。',
+      warning: '未生成 .rec：OBS 未返回视频文件路径。',
+    })
+  })
+
+  it('keeps the recording success status when writing the marker fails', async () => {
+    const harness = createHarness()
+    harness.writeMarker.mockResolvedValueOnce({ ok: false, reason: 'permission' })
+    await harness.flow.start()
+    harness.playback.setStatus('ended')
+    await vi.waitFor(() => {
+      expect(harness.flow.getSnapshot().phase).toBe('idle')
+    })
+    const notice = harness.flow.getSnapshot().notice
+    expect(notice?.kind).toBe('success')
+    expect(notice?.message).toBe('OBS 录制完成：D:/Recordings/full.mp4')
+    expect(notice?.warning).toContain('.rec')
+    expect(notice?.warning).toContain('写入失败')
+  })
+
+  it('keeps the recording success status when the marker writer throws', async () => {
+    const harness = createHarness()
+    harness.writeMarker.mockRejectedValueOnce(new Error('disk full'))
+    await harness.flow.start()
+    harness.playback.setStatus('ended')
+    await vi.waitFor(() => {
+      expect(harness.flow.getSnapshot().phase).toBe('idle')
+    })
+    expect(harness.flow.getSnapshot().notice?.kind).toBe('success')
+    expect(harness.flow.getSnapshot().notice?.warning).toContain('.rec')
+  })
+
+  it('warns but still succeeds when the song was selected as a normal file without directory write access', async () => {
+    const harness = createHarness({}, { target: { fileName: 'Fashion.flac', write: null } })
+    await harness.flow.start()
+    harness.playback.setStatus('ended')
+    await vi.waitFor(() => {
+      expect(harness.flow.getSnapshot().phase).toBe('idle')
+    })
+    expect(harness.writeMarker).not.toHaveBeenCalled()
+    const notice = harness.flow.getSnapshot().notice
+    expect(notice?.kind).toBe('success')
+    expect(notice?.message).toBe('OBS 录制完成：D:/Recordings/full.mp4')
+    expect(notice?.warning).toContain('无法自动生成')
   })
 })
