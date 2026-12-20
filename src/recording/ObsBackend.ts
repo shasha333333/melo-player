@@ -1,0 +1,76 @@
+import OBSWebSocket from 'obs-websocket-js'
+
+export interface RecordingBackend {
+  preflight(): Promise<void> // 失败直接 throw,message 给用户看
+  start(): Promise<void> // OBS 真正开始录制后才 resolve
+  stop(): Promise<{ outputPath?: string }>
+  cancel(): Promise<{ outputPath?: string }> // OBS 无法丢弃,返回残留文件路径
+  dispose(): void
+}
+
+export class ObsBackend implements RecordingBackend {
+  private obs = new OBSWebSocket()
+  constructor(private cfg: { url: string; password: string; sceneName: string }) {}
+
+  async preflight() {
+    await this.obs.connect(this.cfg.url, this.cfg.password)
+    const st = await this.obs.call('GetRecordStatus')
+    if (st.outputActive) throw new Error('OBS 正在录制,请先停止')
+    const { scenes } = await this.obs.call('GetSceneList')
+    if (!scenes.some((s) => s.sceneName === this.cfg.sceneName))
+      throw new Error(`OBS 里没有场景「${this.cfg.sceneName}」`)
+  }
+
+  async start() {
+    await this.obs.call('SetCurrentProgramScene', { sceneName: this.cfg.sceneName })
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        off()
+        reject(new Error('OBS 启动录制超时'))
+      }, 5000)
+      const on = (e: { outputState: string }) => {
+        if (e.outputState === 'OBS_WEBSOCKET_OUTPUT_STARTED') {
+          off()
+          resolve()
+        }
+      }
+      const off = () => {
+        clearTimeout(timer)
+        this.obs.off('RecordStateChanged', on)
+      }
+      this.obs.on('RecordStateChanged', on) // 先监听,再 StartRecord
+      this.obs.call('StartRecord').catch((err) => {
+        off()
+        reject(err)
+      })
+    })
+  }
+
+  async stop() {
+    const { outputPath } = await this.obs.call('StopRecord')
+    // StopRecord 的响应会早于 OBS 真正结束输出/释放 outputActive；
+    // 等 GetRecordStatus 确认停止，避免紧接着再点录制时误报「OBS 正在录制」。
+    await this.waitUntilStopped()
+    return { outputPath }
+  }
+
+  private async waitUntilStopped(): Promise<void> {
+    const deadline = Date.now() + 10_000
+    while (Date.now() < deadline) {
+      const status = await this.obs.call('GetRecordStatus')
+      if (!status.outputActive) {
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    throw new Error('OBS 停止录制超时，请检查 OBS 是否仍在录制')
+  }
+
+  cancel() {
+    return this.stop()
+  } // UI 提示:「已停止,残留文件:{outputPath},需手动删除」
+
+  dispose() {
+    void this.obs.disconnect().catch(() => {})
+  }
+}

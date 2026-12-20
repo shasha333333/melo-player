@@ -171,7 +171,6 @@ export function App() {
         onPlay={handlePlay}
         onPause={handlePause}
         recordingPlayback={recordingPlayback}
-        recordingAudio={audioEngine}
         onSelectTheme={(strategy) => {
           session.setThemeStrategy(strategy)
         }}
