@@ -39,3 +39,7 @@ _Avoid_: 默认海报, 示例模板
 **跟随封面 (Follow cover)**:
 The default colour strategy: the current cover determines whether the poster uses the light-paper or dark-gallery polarity and tints the stage background.
 _Avoid_: 自动主题, 智能配色
+
+**屏幕录制 (Screen Recording)**:
+A local MP4 video of the current Lyric Poster produced by capturing the live shared stage in real time with `getDisplayMedia`, WebCodecs H.264 + AAC encoding and fragmented MP4 chunks streamed to an OPFS file, combined with the Song's own playback audio. It is a recording of the real-time poster, not a deterministic render or frame export.
+_Avoid_: 离线导出, 逐帧渲染, 自动生成视频

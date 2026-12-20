@@ -8,16 +8,18 @@ import { ImageCoverFileReader } from './media/ImageCoverFileReader'
 import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
 import { TextLyricsFileReader } from './media/TextLyricsFileReader'
+import type { RecordingPlayback } from './recording/recordingFlow'
 import { BrowserAppearanceStorage } from './storage/BrowserAppearanceStorage'
-import { MeloPlayerSession } from './session/MeloPlayerSession'
+import { MeloPlayerSession, type PlaybackStatus } from './session/MeloPlayerSession'
 import { PosterStageView } from './views/PosterStageView'
 import { StartView } from './views/StartView'
 
 const lyricsFileReader = new TextLyricsFileReader()
 const audioDirectory = new BrowserAudioDirectory(lyricsFileReader)
+const audioEngine = new HtmlAudioEngine()
 const session = new MeloPlayerSession({
   mediaInspector: new MusicMetadataInspector(),
-  audioEngine: new HtmlAudioEngine(),
+  audioEngine,
   coverAnalyzer: new CanvasCoverAnalyzer(),
   coverFileReader: new ImageCoverFileReader(),
   reducedMotion: new ReducedMotionMediaQuery(),
@@ -25,6 +27,22 @@ const session = new MeloPlayerSession({
   lyricsSidecar: audioDirectory,
   appearanceStorage: new BrowserAppearanceStorage(),
 })
+
+const getCurrentPlaybackStatus = (): PlaybackStatus | null => {
+  const snapshot = session.getSnapshot()
+  return snapshot.screen === 'poster' && snapshot.song !== null
+    ? snapshot.song.playback.status
+    : null
+}
+
+const recordingPlayback: RecordingPlayback = {
+  replay: async () => {
+    await session.replay()
+    return getCurrentPlaybackStatus()
+  },
+  getStatus: getCurrentPlaybackStatus,
+  subscribe: (listener) => session.subscribe(listener),
+}
 
 export function App() {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
@@ -43,10 +61,6 @@ export function App() {
   const handlePause = useCallback(() => {
     session.pause()
   }, [])
-  const handleReplay = useCallback(() => {
-    void session.replay()
-  }, [])
-
   useEffect(() => {
     const operation = ++directoryOperation.current
     void audioDirectory.restore().then((restoredState) => {
@@ -156,7 +170,8 @@ export function App() {
         presetError={snapshot.presetError}
         onPlay={handlePlay}
         onPause={handlePause}
-        onReplay={handleReplay}
+        recordingPlayback={recordingPlayback}
+        recordingAudio={audioEngine}
         onSelectTheme={(strategy) => {
           session.setThemeStrategy(strategy)
         }}

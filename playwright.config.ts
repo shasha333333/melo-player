@@ -7,6 +7,10 @@ export default defineConfig({
     timeout: 3_000,
   },
   fullyParallel: true,
+  // The real-time 4K recording smoke is CPU-heavy. Running browser workers
+  // serially keeps audio-clock timing tests from being starved by concurrent
+  // video encoding (which previously made an existing lyrics test flaky).
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: 'list',

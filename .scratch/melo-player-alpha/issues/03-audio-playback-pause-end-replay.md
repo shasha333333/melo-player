@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** accepted
 
 - [x] 进入舞台时显示播放按钮、当前位置 0 与格式为 `mm:ss` 的已播/总时长
 - [x] 点击播放按钮真实音频开始播放，已播时间按音频位置推进，按钮呈现暂停语义

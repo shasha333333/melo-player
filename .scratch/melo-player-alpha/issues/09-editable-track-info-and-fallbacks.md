@@ -4,7 +4,7 @@
 
 **Blocked by:** 02、04
 
-**Status:** ready-for-agent
+**Status:** accepted
 
 - [x] 抽屉可编辑 `title`、`artist`、`album`、`year`、`subtitle`、`serial` 六个字段，字段有可读中文标签；非标签文案（副标题、编号）不会显示为自动解析结果
 - [x] 任一字段修改后舞台立即反映；清空可选字段时，艺术家/年份/编号按规则省略隐藏，副标题为空时若有专辑则回退显示专辑名否则隐藏
