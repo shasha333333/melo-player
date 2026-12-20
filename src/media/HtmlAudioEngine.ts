@@ -1,6 +1,15 @@
 import type { AudioEngine, AudioEngineEvent, AudioLoadResult } from '../session/ports'
 
-export class HtmlAudioEngine implements AudioEngine {
+/**
+ * A tap into the player's own audio graph for recording. Opening it never
+ * replaces the speaker path; the same signal keeps being monitored locally.
+ */
+export interface RecordingAudioTap {
+  openRecordingAudioStream(): MediaStream | null
+  closeRecordingAudioStream(): void
+}
+
+export class HtmlAudioEngine implements AudioEngine, RecordingAudioTap {
   private readonly audio: HTMLAudioElement
   private readonly listeners = new Set<(event: AudioEngineEvent) => void>()
   private objectUrl: string | null = null
@@ -9,6 +18,8 @@ export class HtmlAudioEngine implements AudioEngine {
   private analyser: AnalyserNode | null = null
   private frequencyData: Uint8Array<ArrayBuffer> | null = null
   private audioOutputReady = true
+  private audioGraphSource: AudioNode | null = null
+  private recordingAudioDestination: MediaStreamAudioDestinationNode | null = null
 
   constructor(audio: HTMLAudioElement = new Audio()) {
     this.audio = audio
@@ -77,6 +88,7 @@ export class HtmlAudioEngine implements AudioEngine {
   }
 
   unload(): void {
+    this.closeRecordingAudioStream()
     const abort = this.abortPendingLoad
     this.abortPendingLoad = null
     abort?.()
@@ -146,6 +158,47 @@ export class HtmlAudioEngine implements AudioEngine {
     return sum / bins / 255
   }
 
+  openRecordingAudioStream(): MediaStream | null {
+    const context = this.ensureAudioGraph()
+    if (context === null || this.audioGraphSource === null) {
+      return null
+    }
+    if (this.recordingAudioDestination !== null) {
+      return this.recordingAudioDestination.stream
+    }
+
+    try {
+      const destination = context.createMediaStreamDestination()
+      this.audioGraphSource.connect(destination)
+      this.recordingAudioDestination = destination
+      return destination.stream
+    } catch {
+      return null
+    }
+  }
+
+  closeRecordingAudioStream(): void {
+    const destination = this.recordingAudioDestination
+    if (destination === null) {
+      return
+    }
+    this.recordingAudioDestination = null
+    if (this.audioGraphSource !== null) {
+      try {
+        this.audioGraphSource.disconnect(destination)
+      } catch {
+        // The destination may already be detached; dropping the reference is enough.
+      }
+    }
+    for (const track of destination.stream.getTracks()) {
+      try {
+        track.stop()
+      } catch {
+        // Already-ended tracks are fine to ignore here.
+      }
+    }
+  }
+
   subscribe(listener: (event: AudioEngineEvent) => void): () => void {
     this.listeners.add(listener)
     return () => {
@@ -199,6 +252,7 @@ export class HtmlAudioEngine implements AudioEngine {
       source.connect(analyser)
       analyser.connect(context.destination)
       this.analyser = analyser
+      this.audioGraphSource = analyser
       this.frequencyData = new Uint8Array(analyser.frequencyBinCount)
       this.audioOutputReady = true
     } catch {
@@ -206,6 +260,7 @@ export class HtmlAudioEngine implements AudioEngine {
       this.frequencyData = null
       try {
         source.connect(context.destination)
+        this.audioGraphSource = source
         this.audioOutputReady = true
       } catch {
         this.audioOutputReady = false

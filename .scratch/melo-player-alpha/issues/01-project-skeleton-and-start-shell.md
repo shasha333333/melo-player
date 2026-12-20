@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** accepted
 
 - [x] npm install 后可用一条命令启动桌面浏览器开发页，页面显示 Melo Player 的可识别空壳；生产构建成功
 - [x] TypeScript 严格模式生效，ESLint 与 Prettier 已配置且有对应脚本

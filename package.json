@@ -18,6 +18,7 @@
     "inspect:layout": "node scripts/inspect-layout.mjs"
   },
   "dependencies": {
+    "mp4-muxer": "^5.2.2",
     "music-metadata": "^13.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

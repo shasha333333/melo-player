@@ -4,7 +4,7 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-human
+**Status:** accepted
 
 - [x] 抽屉的封面素材区在无封面与已有封面时都提供中文、可读标签的「选择封面图片」入口；无封面时仍显示非阻断缺失提示与补充说明
 - [x] 选择合法可解码的图片（如 PNG/JPEG/WebP）后，舞台立即显示新封面，缺失封面占位与缺失提示消失，`coverColorUnavailable` 提示清除

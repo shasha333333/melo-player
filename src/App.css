@@ -639,7 +639,8 @@
   height: 100%;
 }
 
-.poster-play {
+.poster-play,
+.poster-record {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -659,22 +660,96 @@
     transform 180ms ease;
 }
 
-.poster-play:hover {
+.poster-play:hover,
+.poster-record:hover {
   border-color: var(--ink-secondary);
   transform: translateY(-1px);
 }
 
-.poster-play:active {
+.poster-play:active,
+.poster-record:active {
   transform: translateY(0);
 }
 
-.poster-play:focus-visible {
+.poster-play:focus-visible,
+.poster-record:focus-visible {
   outline: 2px solid #b08a4a;
   outline-offset: 3px;
 }
 
-.poster-play svg {
+.poster-play svg,
+.poster-record svg {
   flex: none;
+}
+
+.poster-play:disabled,
+.poster-record:disabled,
+.floating-toggle-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+  transform: none;
+}
+
+/* The cursor is suppressed for the whole experience while capturing; the
+   capture constraints also request cursor: 'never'. */
+.poster-experience.is-recording,
+.poster-experience.is-recording * {
+  cursor: none !important;
+}
+
+.recording-notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: max-content;
+  max-width: min(46rem, calc(100vw - 48px));
+  padding: 12px 14px 12px 18px;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  color: var(--panel-ink);
+  background: var(--panel-bg);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 22%);
+  backdrop-filter: blur(18px);
+  font-size: 0.86rem;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+  transform: translateX(-50%);
+}
+
+.recording-notice--error {
+  border-color: rgb(170 68 46 / 55%);
+}
+
+.recording-notice--success {
+  border-color: rgb(92 128 86 / 55%);
+}
+
+.recording-notice__dismiss {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.recording-notice__dismiss:hover {
+  background: rgb(127 127 127 / 16%);
+}
+
+.recording-notice__dismiss:focus-visible {
+  outline: 2px solid #b08a4a;
+  outline-offset: 2px;
 }
 
 .poster-error {
@@ -1082,6 +1157,7 @@
   .lyric-slot,
   .ghost-line-wrap,
   .poster-play,
+  .poster-record,
   .floating-toggle-btn,
   .mode-btn,
   .panel-btn,
@@ -1091,6 +1167,8 @@
 
   .poster-play:hover,
   .poster-play:active,
+  .poster-record:hover,
+  .poster-record:active,
   .floating-toggle-btn:hover {
     transform: none;
   }

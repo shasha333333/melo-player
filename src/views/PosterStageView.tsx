@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { coverToBlob } from '../media/coverBlob'
+import type { RecordingAudioTap } from '../media/HtmlAudioEngine'
 import type { GhostLineFrame } from '../motion/ghostLine'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
@@ -13,12 +14,14 @@ import type {
   TrackInfoField,
 } from '../session/MeloPlayerSession'
 import type { CoverArtwork } from '../session/ports'
+import type { RecordingPlayback } from '../recording/recordingFlow'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
 import { SettingsDrawer } from './SettingsDrawer'
 import { useFullscreenToggle } from './useFullscreenToggle'
 import { usePosterMotionRenderer } from './usePosterMotionRenderer'
+import { useScreenRecordingFlow } from './useScreenRecordingFlow'
 
 interface PosterStageViewProps {
   readonly song: LoadedSong
@@ -39,7 +42,8 @@ interface PosterStageViewProps {
   readonly presetError: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
-  readonly onReplay: () => void
+  readonly recordingPlayback: RecordingPlayback
+  readonly recordingAudio: RecordingAudioTap
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
@@ -194,7 +198,8 @@ export function PosterStageView({
   presetError,
   onPlay,
   onPause,
-  onReplay,
+  recordingPlayback,
+  recordingAudio,
   onSelectTheme,
   onSetTrackInfoField,
   onSetMotionEnabled,
@@ -223,9 +228,26 @@ export function PosterStageView({
   const { isFullscreen, fullscreenError, toggleFullscreen } = useFullscreenToggle()
   const { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef, ghostLineCanvasRef } =
     usePosterMotionRenderer(motionFrame, ghostLineFrame, theme.tokens['--spectrum-color'])
+  const setRecordingPureMode = useCallback((pure: boolean) => {
+    setIsPureMode(pure)
+    setPureModeMessage(pure ? '正在录制歌词海报。按 Esc 可取消录制。' : '已退出纯净模式。')
+  }, [])
+  const recording = useScreenRecordingFlow({
+    playback: recordingPlayback,
+    audioTap: recordingAudio,
+    title: poster.title,
+    setPureMode: setRecordingPureMode,
+  })
+  const recordingLocked = recording.locked
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (recordingLocked) {
+        if (event.key.toLowerCase() === 'h') {
+          event.preventDefault()
+        }
+        return
+      }
       if (
         event.repeat ||
         event.defaultPrevented ||
@@ -258,12 +280,18 @@ export function PosterStageView({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isPureMode])
+  }, [isPureMode, recordingLocked])
 
   useEffect(() => {
     const handlePlaybackKeyDown = (event: KeyboardEvent) => {
       const isSpace = event.code === 'Space'
       const isReplay = event.key.toLowerCase() === 'r'
+      if (recordingLocked) {
+        if (isSpace || isReplay) {
+          event.preventDefault()
+        }
+        return
+      }
       if (
         (!isSpace && !isReplay) ||
         event.repeat ||
@@ -284,7 +312,7 @@ export function PosterStageView({
 
       event.preventDefault()
       if (isReplay) {
-        onReplay()
+        void recordingPlayback.replay()
       } else if (playback.status === 'playing') {
         onPause()
       } else {
@@ -296,10 +324,13 @@ export function PosterStageView({
     return () => {
       window.removeEventListener('keydown', handlePlaybackKeyDown)
     }
-  }, [onPause, onPlay, onReplay, playback.status])
+  }, [onPause, onPlay, playback.status, recordingLocked, recordingPlayback])
 
   return (
-    <div className="poster-experience" style={themeStyle}>
+    <div
+      className={`poster-experience${recording.cursorHidden ? ' is-recording' : ''}`}
+      style={themeStyle}
+    >
       <main
         className={`poster-stage ${theme.polarity}`}
         data-screen="poster"
@@ -391,6 +422,23 @@ export function PosterStageView({
         </div>
       </main>
 
+      {!isPureMode && recording.snapshot.notice !== null && (
+        <div
+          className={`recording-notice recording-notice--${recording.snapshot.notice.kind}`}
+          role={recording.snapshot.notice.kind === 'error' ? 'alert' : 'status'}
+        >
+          <span>{recording.snapshot.notice.message}</span>
+          <button
+            className="recording-notice__dismiss"
+            type="button"
+            aria-label="关闭录制提示"
+            onClick={recording.dismissNotice}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {!isPureMode && (
         <SettingsDrawer
           playbackControl={
@@ -399,11 +447,43 @@ export function PosterStageView({
               type="button"
               aria-label={actionLabel}
               title={actionLabel}
+              disabled={recordingLocked}
               onClick={playback.status === 'playing' ? onPause : onPlay}
             >
               <PlaybackIcon status={playback.status} />
             </button>
           }
+          recordingControl={
+            <button
+              className="poster-record"
+              type="button"
+              aria-label="录制视频"
+              title="一键录制歌词海报视频"
+              aria-busy={
+                recording.snapshot.phase === 'requesting-screen' ||
+                recording.snapshot.phase === 'preparing'
+              }
+              disabled={recordingLocked}
+              onClick={recording.start}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="6.5" width="12" height="11" rx="2.5" />
+                <path d="m15 10.5 6-3.5v10l-6-3.5" />
+                <circle cx="9" cy="12" r="2.2" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+          }
+          controlsLocked={recordingLocked}
           trackInfo={song.trackInfo}
           themeStrategy={theme.strategy}
           motion={motion}

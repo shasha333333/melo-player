@@ -15,6 +15,8 @@ import { TrackInfoEditor } from './TrackInfoEditor'
 
 interface SettingsDrawerProps {
   readonly playbackControl: ReactNode
+  readonly recordingControl: ReactNode
+  readonly controlsLocked: boolean
   readonly trackInfo: TrackInfo
   readonly themeStrategy: ThemeStrategy
   readonly motion: PosterMotionSettings
@@ -127,6 +129,8 @@ function MotionSlider({
 
 export function SettingsDrawer({
   playbackControl,
+  recordingControl,
+  controlsLocked,
   trackInfo,
   themeStrategy,
   motion,
@@ -188,6 +192,7 @@ export function SettingsDrawer({
         aria-label="设置"
         aria-expanded={isOpen}
         aria-controls={panelId}
+        disabled={controlsLocked}
         title="展开/收起设置"
         onClick={() => {
           setIsOpen((open) => !open)
@@ -209,8 +214,15 @@ export function SettingsDrawer({
         </svg>
       </button>
       {playbackControl}
+      {recordingControl}
 
-      <aside id={panelId} className="control-panel" aria-label="设置面板" hidden={!isOpen}>
+      <aside
+        id={panelId}
+        className="control-panel"
+        aria-label="设置面板"
+        hidden={!isOpen}
+        inert={controlsLocked}
+      >
         <TrackInfoEditor trackInfo={trackInfo} onSetField={onSetTrackInfoField} />
 
         <section className="panel-section" aria-labelledby={`${panelId}-theme-heading`}>

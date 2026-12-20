@@ -1,7 +1,7 @@
 # Melo Player Alpha — 本地优先的歌词海报播放器
 
 Status: accepted
-验收范围备注：已验收范围不包含 Ticket 10 剩余的音频替换、Ticket 13 的 Preset JSON 导入导出及 Ticket 14 的内置 Showcase；08 的歌词替换与 10a 的换封面仍在验收范围内。
+验收范围备注：已验收范围不包含 Ticket 10 剩余的音频替换、Ticket 13 的 Preset JSON 导入导出及 Ticket 14 的内置 Showcase；08 的歌词替换与 10a 的换封面仍在验收范围内。后续新增的一键实时屏幕录制视频由 [屏幕录制 spec](../melo-player-screen-recording/spec.md) 单独约定，是对本 alpha 的范围补充，不属于下面的离线/确定性导出排除项。
 
 ## Problem Statement
 
@@ -262,7 +262,7 @@ type LyricsState =
 
 ## Out of Scope
 
-- Remotion、无头浏览器、确定性逐帧渲染、MP4/帧序列或任何离线视频导出；原型的外部时钟接口 `window.__POSTER_ENGINE__` 不是产品需求。
+- Remotion、无头浏览器、确定性逐帧渲染、MP4/帧序列或任何离线视频导出；原型的外部时钟接口 `window.__POSTER_ENGINE__` 不是产品需求。（后续的实时屏幕录制视频不在此项：它捕获实时页面并经 WebCodecs 编码输出 MP4，见 [屏幕录制 spec](../melo-player-screen-recording/spec.md)。）
 - 在抽屉中更换音频、重新解析整首新歌并替换旧歌素材（Ticket 10 剩余范围已移出本 alpha）。
 - Preset JSON 导出与导入、版本化分享文档及相关重名/校验流程（Ticket 13）。
 - 启动页内置 Showcase/演示入口及独立演示时钟（Ticket 14）。
@@ -280,7 +280,7 @@ type LyricsState =
 
 ## Further Notes
 
-- 领域词汇以 [GLOSSARY.md](../../GLOSSARY.md) 为准；架构约束见 [ADR-0001 本地优先纯浏览器架构](../../docs/adr/0001-local-first-browser-architecture.md) 与 [ADR-0002 只做实时歌词海报](../../docs/adr/0002-realtime-poster-not-video-renderer.md)。
+- 领域词汇以 [GLOSSARY.md](../../GLOSSARY.md) 为准；架构约束见 [ADR-0001 本地优先纯浏览器架构](../../docs/adr/0001-local-first-browser-architecture.md)：alpha 收官时的“不做视频输出”决定后来被 [ADR-0004 分片 WebCodecs 录制](../../docs/adr/0004-chunked-webcodecs-recording.md) 取代（仍不做确定性逐帧/离线渲染器）。
 - 原 [the_beatles_white_album.html](../../the_beatles_white_album.html) 保留为视觉与交互参考，应用不得在运行时依赖它；实现可移植其 CSS/Canvas 公式但需按本 spec 修正双时钟、暗场变量作用域、重置与错误反馈。
 - 产品仍是本地优先个人长期工具；公开产品化、桌面壳与离线导出都留待未来根据真实使用另行决策，不在本轮偷偷加入。
 - 此 spec 已按本地 issue tracker 约定发布在 `.scratch/melo-player-alpha/spec.md`，状态为 `accepted`。验证与验收时应对照已验收范围内的 User Stories 与 Testing Decisions，而非只对照某一种实现结构。
