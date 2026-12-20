@@ -14,6 +14,7 @@ import type {
 } from '../session/MeloPlayerSession'
 import type { CoverArtwork } from '../session/ports'
 import type { RecordingPlayback } from '../recording/recordingFlow'
+import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
@@ -42,6 +43,7 @@ interface PosterStageViewProps {
   readonly onPlay: () => void
   readonly onPause: () => void
   readonly recordingPlayback: RecordingPlayback
+  readonly getObsRecordingMarkerTarget: () => ObsRecordingMarkerTarget | null
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
   readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
@@ -197,6 +199,7 @@ export function PosterStageView({
   onPlay,
   onPause,
   recordingPlayback,
+  getObsRecordingMarkerTarget,
   onSelectTheme,
   onSetTrackInfoField,
   onSetMotionEnabled,
@@ -232,6 +235,7 @@ export function PosterStageView({
   const recording = useObsRecordingFlow({
     playback: recordingPlayback,
     setPureMode: setRecordingPureMode,
+    captureRecordingMarker: getObsRecordingMarkerTarget,
   })
   const recordingLocked = recording.locked
 
@@ -425,7 +429,14 @@ export function PosterStageView({
           className={`recording-notice recording-notice--${recording.snapshot.notice.kind}`}
           role={recording.snapshot.notice.kind === 'error' ? 'alert' : 'status'}
         >
-          <span>{recording.snapshot.notice.message}</span>
+          <span>
+            {recording.snapshot.notice.message}
+            {recording.snapshot.notice.warning !== undefined && (
+              <span className="recording-notice__warning">
+                警告：{recording.snapshot.notice.warning}
+              </span>
+            )}
+          </span>
           <button
             className="recording-notice__dismiss"
             type="button"

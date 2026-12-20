@@ -3,11 +3,12 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { RecordingFlowSnapshot, RecordingPlayback } from '../recording/recordingFlow'
 import { ObsBackend } from '../recording/ObsBackend'
 import { OBS_RECORDING_CONFIG } from '../recording/obsConfig'
-import { ObsRecordingFlow } from '../recording/obsRecordingFlow'
+import { ObsRecordingFlow, type ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 
 export interface UseObsRecordingFlowOptions {
   readonly playback: RecordingPlayback
   readonly setPureMode: (pure: boolean) => void
+  readonly captureRecordingMarker?: () => ObsRecordingMarkerTarget | null
 }
 
 export interface UseObsRecordingFlowResult {
@@ -36,11 +37,13 @@ const waitForNextPaint = (): Promise<void> =>
 export function useObsRecordingFlow({
   playback,
   setPureMode,
+  captureRecordingMarker,
 }: UseObsRecordingFlowOptions): UseObsRecordingFlowResult {
   const flow = useMemo(
     () =>
       new ObsRecordingFlow({
         createBackend: () => new ObsBackend({ ...OBS_RECORDING_CONFIG }),
+        captureRecordingMarker,
         playback: {
           replay: () => playback.replay(),
           getStatus: () => playback.getStatus(),
@@ -64,7 +67,7 @@ export function useObsRecordingFlow({
           }
         },
       }),
-    [playback, setPureMode],
+    [captureRecordingMarker, playback, setPureMode],
   )
   const snapshot = useSyncExternalStore(flow.subscribe, flow.getSnapshot)
 

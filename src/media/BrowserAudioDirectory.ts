@@ -22,6 +22,9 @@ export type AudioDirectoryState =
 
 export type AudioDirectoryActionResult = AudioDirectoryState | { readonly kind: 'cancelled' }
 
+export type RecordingMarkerWriteResult =
+  { readonly ok: true } | { readonly ok: false; readonly reason: 'permission' | 'unwritable' }
+
 export type AudioDirectoryFileSelectionResult =
   | {
       readonly kind: 'selected'
@@ -37,6 +40,12 @@ function sidecarName(audioFileName: string): string {
   const extensionIndex = audioFileName.lastIndexOf('.')
   const baseName = extensionIndex > 0 ? audioFileName.slice(0, extensionIndex) : audioFileName
   return `${baseName}.lrc`
+}
+
+function recordingMarkerName(audioFileName: string): string {
+  const extensionIndex = audioFileName.lastIndexOf('.')
+  const baseName = extensionIndex > 0 ? audioFileName.slice(0, extensionIndex) : audioFileName
+  return `${baseName}.rec`
 }
 
 function errorName(error: unknown): string | null {
@@ -232,6 +241,43 @@ export class BrowserAudioDirectory implements LyricsSidecarStorage {
       })
       writable = await fileHandle.createWritable()
       await writable.write(rawText)
+      await writable.close()
+      return { ok: true }
+    } catch (error) {
+      if (writable !== null) {
+        try {
+          await writable.abort()
+        } catch {
+          // The original write error is the useful result to report.
+        }
+      }
+      return {
+        ok: false,
+        reason: errorName(error) === 'NotAllowedError' ? 'permission' : 'unwritable',
+      }
+    }
+  }
+
+  async writeRecordingMarker(
+    audioFileName: string,
+    outputPath: string,
+  ): Promise<RecordingMarkerWriteResult> {
+    const handle = this.directoryHandle
+    if (handle === null) {
+      return { ok: false, reason: 'permission' }
+    }
+
+    let writable: FileSystemWritableFileStream | null = null
+    try {
+      if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+        return { ok: false, reason: 'permission' }
+      }
+
+      const fileHandle = await handle.getFileHandle(recordingMarkerName(audioFileName), {
+        create: true,
+      })
+      writable = await fileHandle.createWritable()
+      await writable.write(outputPath)
       await writable.close()
       return { ok: true }
     } catch (error) {

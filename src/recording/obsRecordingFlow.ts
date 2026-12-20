@@ -6,10 +6,22 @@ export interface ObsRecordingFlowDeps {
   readonly playback: RecordingPlayback
   readonly enterStageMode: () => Promise<void>
   readonly leaveStageMode: () => Promise<void>
+  readonly captureRecordingMarker?: () => ObsRecordingMarkerTarget | null
+}
+
+export interface ObsRecordingMarkerTarget {
+  readonly fileName: string
+  readonly write:
+    | ((outputPath: string) => Promise<{
+        readonly ok: boolean
+        readonly reason?: 'permission' | 'unwritable'
+      }>)
+    | null
 }
 
 interface ActiveObsRun {
   readonly backend: RecordingBackend
+  marker: ObsRecordingMarkerTarget | null
   stageEntered: boolean
   startRequested: boolean
   starting: boolean
@@ -60,8 +72,10 @@ export class ObsRecordingFlow {
       return
     }
     const backend = this.deps.createBackend()
+    const marker = this.deps.captureRecordingMarker?.() ?? null
     const run: ActiveObsRun = {
       backend,
+      marker,
       stageEntered: false,
       startRequested: false,
       starting: false,
@@ -206,6 +220,28 @@ export class ObsRecordingFlow {
       })
       return
     }
+    let warning: string | undefined
+    if (outputPath === undefined || outputPath === '') {
+      if (run.marker !== null) {
+        warning = '未生成 .rec：OBS 未返回视频文件路径。'
+      }
+    } else if (run.marker !== null) {
+      if (run.marker.write === null) {
+        warning = '未生成 .rec：当前歌曲不是从已授权目录直接选择，无法自动生成录制标记。'
+      } else {
+        try {
+          const markerResult = await run.marker.write(outputPath)
+          if (!markerResult.ok) {
+            warning =
+              markerResult.reason === 'permission'
+                ? '视频已保存，但 .rec 写入失败：授权目录没有写入权限。'
+                : '视频已保存，但 .rec 写入失败：无法写入授权目录。'
+          }
+        } catch {
+          warning = '视频已保存，但 .rec 写入失败：无法写入授权目录。'
+        }
+      }
+    }
     await this.endRun(run)
     this.setSnapshot({
       phase: 'idle',
@@ -215,6 +251,7 @@ export class ObsRecordingFlow {
           outputPath !== undefined && outputPath !== ''
             ? `OBS 录制完成：${outputPath}`
             : 'OBS 录制完成（OBS 未返回文件路径）。',
+        ...(warning !== undefined ? { warning } : {}),
       },
     })
   }

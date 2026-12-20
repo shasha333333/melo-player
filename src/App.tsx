@@ -11,12 +11,15 @@ import { TextLyricsFileReader } from './media/TextLyricsFileReader'
 import type { RecordingPlayback } from './recording/recordingFlow'
 import { BrowserAppearanceStorage } from './storage/BrowserAppearanceStorage'
 import { MeloPlayerSession, type PlaybackStatus } from './session/MeloPlayerSession'
+import type { AudioFileSource } from './session/ports'
+import type { ObsRecordingMarkerTarget } from './recording/obsRecordingFlow'
 import { PosterStageView } from './views/PosterStageView'
 import { StartView } from './views/StartView'
 
 const lyricsFileReader = new TextLyricsFileReader()
 const audioDirectory = new BrowserAudioDirectory(lyricsFileReader)
 const audioEngine = new HtmlAudioEngine()
+let currentAudioFileSource: AudioFileSource = 'file-picker'
 const session = new MeloPlayerSession({
   mediaInspector: new MusicMetadataInspector(),
   audioEngine,
@@ -42,6 +45,21 @@ const recordingPlayback: RecordingPlayback = {
   },
   getStatus: getCurrentPlaybackStatus,
   subscribe: (listener) => session.subscribe(listener),
+}
+
+const getObsRecordingMarkerTarget = (): ObsRecordingMarkerTarget | null => {
+  const snapshot = session.getSnapshot()
+  if (snapshot.screen !== 'poster' || snapshot.song === null) {
+    return null
+  }
+  const fileName = snapshot.song.fileName
+  if (currentAudioFileSource !== 'directory') {
+    return { fileName, write: null }
+  }
+  return {
+    fileName,
+    write: (outputPath) => audioDirectory.writeRecordingMarker(fileName, outputPath),
+  }
 }
 
 export function App() {
@@ -124,6 +142,7 @@ export function App() {
     }
 
     setDirectoryLoadingFileName(result.file.name)
+    currentAudioFileSource = result.source
     try {
       await session.selectAudioFile(result.file, result.source)
     } finally {
@@ -171,6 +190,7 @@ export function App() {
         onPlay={handlePlay}
         onPause={handlePause}
         recordingPlayback={recordingPlayback}
+        getObsRecordingMarkerTarget={getObsRecordingMarkerTarget}
         onSelectTheme={(strategy) => {
           session.setThemeStrategy(strategy)
         }}
@@ -236,6 +256,7 @@ export function App() {
       onFileSelected={(file) => {
         directoryFileSelection.current += 1
         setDirectoryLoadingFileName(null)
+        currentAudioFileSource = 'file-picker'
         void session.selectAudioFile(file)
       }}
       onChooseDirectory={() => {

@@ -7,6 +7,8 @@ export type RecordingPhase = 'idle' | 'requesting-screen' | 'preparing' | 'recor
 export interface RecordingNotice {
   readonly kind: 'info' | 'success' | 'error'
   readonly message: string
+  /** Non-blocking warning that does not change the outcome described by `message`. */
+  readonly warning?: string
 }
 
 export interface RecordingFlowSnapshot {

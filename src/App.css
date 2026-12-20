@@ -743,6 +743,13 @@
   cursor: pointer;
 }
 
+.recording-notice__warning {
+  display: block;
+  margin-top: 4px;
+  color: #d7a24a;
+  font-weight: 600;
+}
+
 .recording-notice__dismiss:hover {
   background: rgb(127 127 127 / 16%);
 }
