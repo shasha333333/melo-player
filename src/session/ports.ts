@@ -58,6 +58,13 @@ export interface LyricsFileReader {
 
 export type AudioFileSource = 'file-picker' | 'directory'
 
+export type AudioDirectoryListing =
+  { readonly ok: true; readonly files: readonly File[] } | { readonly ok: false }
+
+export interface AudioDirectoryLister {
+  listAudioFiles(): Promise<AudioDirectoryListing>
+}
+
 export type LyricsSidecarReadResult =
   | { readonly ok: true; readonly text: string | null }
   | { readonly ok: false; readonly reason: 'permission' | 'unreadable' }
@@ -82,6 +89,7 @@ export interface AudioEngine {
   play(): Promise<void>
   pause(): void
   restart(): void
+  seek(seconds: number): void
   getCurrentTime(): number
   isEnded(): boolean
   /** Real-time audio energy in 0..1 while playing; 0 when the engine cannot supply it. */

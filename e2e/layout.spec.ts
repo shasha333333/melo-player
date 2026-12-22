@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const fixture = (name: string): string =>
   fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -19,6 +19,13 @@ async function openSettings(page: Page) {
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
   return panel
+}
+
+async function readRect(locator: Locator) {
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  })
 }
 
 async function readGhostCanvas(page: Page) {
@@ -98,6 +105,171 @@ test('shows an icon-only playback button directly below settings at the same siz
   expect(panelBounds.y).toBe(settingsBounds.y)
   expect(panelBounds.x + panelBounds.width).toBe(settingsBounds.x - 10)
   expect(scrollbarRadius).toBe('0px')
+})
+
+test('draws a read-only vertical progress rail below the recording control and advances it with playback', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator('.vertical-progress-wrap')).toHaveCount(0)
+
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '选择本地歌曲' }).click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles(fixture('long-tone.mp3'))
+  await expect(page.getByRole('main', { name: '歌词海报舞台' })).toBeVisible()
+
+  const viewport = page.viewportSize()
+  if (viewport === null) {
+    throw new Error('viewport size unavailable')
+  }
+
+  const playbackButton = page.getByRole('button', { name: '播放' })
+  const recordingButton = page.getByRole('button', { name: '录制视频' })
+  const wrap = page.locator('.vertical-progress-wrap')
+  const track = page.locator('.vertical-track')
+  const thumb = page.locator('.vertical-thumb')
+  const fill = page.locator('.vertical-fill')
+
+  const playbackBox = await readRect(playbackButton)
+  const recordingBox = await readRect(recordingButton)
+  const wrapBox = await readRect(wrap)
+  const trackBox = await readRect(track)
+  const thumbBox = await readRect(thumb)
+  const axis = playbackBox.x + playbackBox.width / 2
+
+  expect(wrapBox.width).toBe(28)
+  expect(wrapBox.x + wrapBox.width / 2).toBeCloseTo(axis)
+  expect(wrapBox.y).toBeCloseTo(recordingBox.y + recordingBox.height + 20 + 32)
+  expect(wrapBox.y + wrapBox.height).toBeCloseTo(viewport.height - 18)
+  expect(trackBox.width).toBe(1)
+  expect(trackBox.x + trackBox.width / 2).toBeCloseTo(axis)
+  expect(trackBox.y).toBeCloseTo(wrapBox.y)
+  expect(trackBox.height).toBeCloseTo(wrapBox.height * 0.75)
+  expect(thumbBox.width).toBe(7)
+  expect(thumbBox.height).toBe(7)
+  expect(thumbBox.x + thumbBox.width / 2).toBeCloseTo(axis)
+  expect(thumbBox.y + thumbBox.height / 2).toBeCloseTo(trackBox.y)
+  expect((await readRect(fill)).height).toBe(0)
+
+  await playbackButton.click()
+  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
+  await expect.poll(async () => (await readRect(thumb)).y).toBeGreaterThan(thumbBox.y + 4)
+  const playingFill = await readRect(fill)
+  expect(playingFill.height).toBeGreaterThan(0)
+  expect(playingFill.height).toBeLessThan(trackBox.height)
+
+  await expect(page.getByRole('button', { name: '重播' })).toBeVisible({ timeout: 5000 })
+  const endedThumb = await readRect(thumb)
+  expect(endedThumb.y + endedThumb.height / 2).toBeCloseTo(trackBox.y + trackBox.height)
+  expect((await readRect(fill)).height).toBeCloseTo(trackBox.height)
+})
+
+test('previews a drag target with mm:ss and commits the seek on release', async ({ page }) => {
+  await openSong(page, 'long-tone.mp3')
+  const wrap = page.locator('.vertical-progress-wrap')
+  const track = page.locator('.vertical-track')
+  const thumb = page.locator('.vertical-thumb')
+  const label = page.locator('.vertical-progress-label')
+
+  await expect(page.getByText('00:00 / 00:03', { exact: true })).toBeVisible()
+  await expect(label).toHaveCount(0)
+
+  const wrapBox = await readRect(wrap)
+  const trackBox = await readRect(track)
+  const x = wrapBox.x + wrapBox.width / 2
+  const midpointY = trackBox.y + trackBox.height / 2
+  const targetY = trackBox.y + trackBox.height * 0.75
+  const thumbDistanceFrom = async (y: number) => {
+    const box = await readRect(thumb)
+    return Math.abs(box.y + box.height / 2 - y)
+  }
+
+  await page.mouse.move(x, midpointY)
+  await page.mouse.down()
+  await expect(label).toHaveText('00:01')
+  await expect.poll(async () => thumbDistanceFrom(midpointY)).toBeLessThan(1)
+  await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
+  await expect(page.getByText('00:00 / 00:03', { exact: true })).toBeVisible()
+
+  await page.mouse.move(x - 120, targetY)
+  await expect(label).toHaveText('00:02')
+  await expect.poll(async () => thumbDistanceFrom(targetY)).toBeLessThan(1)
+  await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
+
+  await page.mouse.up()
+  await expect(label).toHaveCount(0)
+  await expect(page.getByText('00:02 / 00:03', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+
+  await page.getByRole('button', { name: '继续播放' }).click()
+  await expect(page.getByRole('button', { name: '重播' })).toBeVisible({ timeout: 2500 })
+})
+
+test('toggles the single-song queue drawer with L/Q, Esc, arrows and the settings drawer', async ({
+  page,
+}) => {
+  await openSong(page, 'long-tone.mp3')
+  const queue = page.locator('.queue-drawer')
+  const settingsButton = page.getByRole('button', { name: '设置' })
+  const settingsPanel = page.getByRole('complementary', { name: '设置面板' })
+
+  await expect(queue).toBeHidden()
+  await page.keyboard.press('q')
+  await expect(queue).toBeVisible()
+  await expect(queue.getByRole('heading', { name: 'QUEUE' })).toBeVisible()
+  await expect(queue.locator('.queue-count')).toHaveText('1')
+  await expect(queue.locator('.queue-item')).toHaveCount(1)
+  await expect(queue.locator('.queue-item')).toHaveAttribute('aria-current', 'true')
+  await expect(queue.locator('.queue-item')).toHaveText('long-tone')
+  await expect(queue.getByText('授权音乐文件夹后可显示整个目录。')).toBeVisible()
+  await expect(queue.getByText('↑ ↓ 切歌 · Esc 收起')).toBeVisible()
+
+  await page.keyboard.press('l')
+  await expect(queue).toBeHidden()
+  await page.keyboard.press('l')
+  await expect(queue).toBeVisible()
+  await page.keyboard.press('q')
+  await expect(queue).toBeHidden()
+
+  await page.keyboard.press('q')
+  await expect(queue).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowDown')
+  await expect(queue).toBeVisible()
+  await expect(queue.locator('.queue-item')).toHaveText('long-tone')
+  await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
+  await expect(page.getByText('00:00 / 00:03', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(queue).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(queue).toBeHidden()
+
+  await page.keyboard.press('q')
+  await expect(queue).toBeVisible()
+  await settingsButton.click()
+  await expect(settingsPanel).toBeVisible()
+  await expect(queue).toBeHidden()
+  await expect(settingsButton).toHaveAttribute('aria-expanded', 'true')
+
+  await page.keyboard.press('q')
+  await expect(queue).toBeVisible()
+  await expect(settingsPanel).toBeHidden()
+  await expect(settingsButton).toHaveAttribute('aria-expanded', 'false')
+  await expect(settingsButton).toBeFocused()
+
+  await page.keyboard.press('h')
+  await expect(page.getByRole('main', { name: '歌词海报舞台' })).toHaveAttribute(
+    'data-pure-mode',
+    'true',
+  )
+  await expect(queue).toHaveCount(0)
+  await page.keyboard.press('h')
+  await expect(page.getByRole('main', { name: '歌词海报舞台' })).toHaveAttribute(
+    'data-pure-mode',
+    'false',
+  )
+  await expect(queue).toBeHidden()
 })
 
 test('toggles top meta, subtitle and lyrics from the drawer without shifting the stage', async ({
@@ -204,6 +376,7 @@ test('pure mode hides UI controls, closes the drawer, and ignores H inside input
   await expect(page.getByRole('button', { name: '设置' })).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: '设置面板' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '播放' })).toHaveCount(0)
+  await expect(page.locator('.vertical-progress-wrap')).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Mosaic Morning' })).toBeVisible()
   await expect(page.getByText('00:00 / 00:01', { exact: true })).toBeVisible()
 
@@ -217,6 +390,7 @@ test('pure mode hides UI controls, closes the drawer, and ignores H inside input
   await expect(settingsButton).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByRole('complementary', { name: '设置面板' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
+  await expect(page.locator('.vertical-progress-wrap')).toBeVisible()
   await expect(page.getByText('已退出纯净模式。')).toBeAttached()
 })
 

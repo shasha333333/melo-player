@@ -130,6 +130,10 @@ export class HtmlAudioEngine implements AudioEngine, RecordingAudioTap {
     this.audio.currentTime = 0
   }
 
+  seek(seconds: number): void {
+    this.audio.currentTime = seconds
+  }
+
   getCurrentTime(): number {
     return this.audio.currentTime
   }

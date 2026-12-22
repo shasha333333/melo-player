@@ -6,6 +6,7 @@ import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
 import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
+import type { SongQueueState } from '../queue/songQueue'
 import type {
   LoadedSong,
   PlaybackStatus,
@@ -18,13 +19,16 @@ import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
+import { QueueDrawer } from './QueueDrawer'
 import { SettingsDrawer } from './SettingsDrawer'
 import { useFullscreenToggle } from './useFullscreenToggle'
 import { usePosterMotionRenderer } from './usePosterMotionRenderer'
 import { useObsRecordingFlow } from './useObsRecordingFlow'
+import { VerticalProgressBar } from './VerticalProgressBar'
 
 interface PosterStageViewProps {
   readonly song: LoadedSong
+  readonly queue: SongQueueState
   readonly theme: ResolvedTheme
   readonly motion: PosterMotionSettings
   readonly motionFrame: PosterMotionFrame
@@ -42,6 +46,9 @@ interface PosterStageViewProps {
   readonly presetError: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
+  readonly onSeek: (seconds: number) => void
+  readonly onSelectQueueEntry: (index: number) => void
+  readonly onRecordingActiveChange: (active: boolean) => void
   readonly recordingPlayback: RecordingPlayback
   readonly getObsRecordingMarkerTarget: () => ObsRecordingMarkerTarget | null
   readonly onSelectTheme: (strategy: ThemeStrategy) => void
@@ -112,7 +119,7 @@ function PlaybackIcon({ status }: { readonly status: PlaybackStatus }) {
 
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
-      <path d="M8 5.5v13l11-6.5z" />
+      <path className="play-tri" d="M8 5.5v13l11-6.5z" />
     </svg>
   )
 }
@@ -181,6 +188,7 @@ function CoverPlaceholder() {
 
 export function PosterStageView({
   song,
+  queue,
   theme,
   motion,
   motionFrame,
@@ -198,6 +206,9 @@ export function PosterStageView({
   presetError,
   onPlay,
   onPause,
+  onSeek,
+  onSelectQueueEntry,
+  onRecordingActiveChange,
   recordingPlayback,
   getObsRecordingMarkerTarget,
   onSelectTheme,
@@ -224,14 +235,22 @@ export function PosterStageView({
   const actionLabel = playbackActionLabel(playback.status)
   const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
   const [isPureMode, setIsPureMode] = useState(false)
+  const [openDrawer, setOpenDrawer] = useState<'settings' | 'queue' | null>(null)
   const [pureModeMessage, setPureModeMessage] = useState('')
   const { isFullscreen, fullscreenError, toggleFullscreen } = useFullscreenToggle()
   const { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef, ghostLineCanvasRef } =
     usePosterMotionRenderer(motionFrame, ghostLineFrame, theme.tokens['--spectrum-color'])
-  const setRecordingPureMode = useCallback((pure: boolean) => {
-    setIsPureMode(pure)
-    setPureModeMessage(pure ? '正在录制歌词海报。按 Esc 可取消录制。' : '已退出纯净模式。')
-  }, [])
+  const setRecordingPureMode = useCallback(
+    (pure: boolean) => {
+      if (pure) {
+        setOpenDrawer(null)
+      }
+      setIsPureMode(pure)
+      onRecordingActiveChange(pure)
+      setPureModeMessage(pure ? '正在录制歌词海报。按 Esc 可取消录制。' : '已退出纯净模式。')
+    },
+    [onRecordingActiveChange],
+  )
   const recording = useObsRecordingFlow({
     playback: recordingPlayback,
     setPureMode: setRecordingPureMode,
@@ -271,6 +290,9 @@ export function PosterStageView({
       }
 
       const nextPure = !isPureMode
+      if (nextPure) {
+        setOpenDrawer(null)
+      }
       setIsPureMode(nextPure)
       setPureModeMessage(nextPure ? '已进入纯净模式，按 H 键恢复控制界面。' : '已退出纯净模式。')
     }
@@ -312,6 +334,7 @@ export function PosterStageView({
 
       event.preventDefault()
       if (isRecord) {
+        setOpenDrawer(null)
         recording.start()
       } else if (isReplay) {
         void recordingPlayback.replay()
@@ -327,6 +350,56 @@ export function PosterStageView({
       window.removeEventListener('keydown', handlePlaybackKeyDown)
     }
   }, [onPause, onPlay, playback.status, recording, recordingLocked, recordingPlayback])
+
+  useEffect(() => {
+    const handleQueueKeyDown = (event: KeyboardEvent) => {
+      if (recordingLocked || isPureMode) {
+        return
+      }
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return
+      }
+      const isQueueToggle = event.key.toLowerCase() === 'l' || event.key.toLowerCase() === 'q'
+      const isQueueNavigation =
+        openDrawer === 'queue' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+      const isQueueClose = openDrawer === 'queue' && event.key === 'Escape'
+      if (!isQueueToggle && !isQueueNavigation && !isQueueClose) {
+        return
+      }
+      if (event.repeat) {
+        return
+      }
+      if (isQueueToggle || isQueueNavigation) {
+        const target = event.target
+        if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null) {
+          return
+        }
+      }
+      event.preventDefault()
+      if (isQueueToggle) {
+        setOpenDrawer((current) => (current === 'queue' ? null : 'queue'))
+      } else if (isQueueClose) {
+        setOpenDrawer(null)
+      } else if (isQueueNavigation) {
+        const anchorIndex = queue.loadingIndex ?? queue.currentIndex
+        const nextIndex = event.key === 'ArrowUp' ? anchorIndex - 1 : anchorIndex + 1
+        if (nextIndex >= 0 && nextIndex < queue.entries.length) {
+          onSelectQueueEntry(nextIndex)
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleQueueKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleQueueKeyDown)
+    }
+  }, [isPureMode, onSelectQueueEntry, openDrawer, queue, recordingLocked])
 
   return (
     <div
@@ -450,6 +523,18 @@ export function PosterStageView({
 
       {!isPureMode && (
         <SettingsDrawer
+          isOpen={openDrawer === 'settings'}
+          onToggleOpen={() => {
+            setOpenDrawer((current) => (current === 'settings' ? null : 'settings'))
+          }}
+          queueDrawer={
+            <QueueDrawer
+              queue={queue}
+              isOpen={openDrawer === 'queue' && !recordingLocked}
+              controlsLocked={recordingLocked}
+              onSelectEntry={onSelectQueueEntry}
+            />
+          }
           playbackControl={
             <button
               className="poster-play"
@@ -474,7 +559,10 @@ export function PosterStageView({
                 recording.snapshot.phase === 'preparing'
               }
               disabled={recordingLocked}
-              onClick={recording.start}
+              onClick={() => {
+                setOpenDrawer(null)
+                recording.start()
+              }}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -492,6 +580,13 @@ export function PosterStageView({
                 <circle cx="9" cy="12" r="2.2" fill="currentColor" stroke="none" />
               </svg>
             </button>
+          }
+          progressControl={
+            <VerticalProgressBar
+              positionSeconds={playback.positionSeconds}
+              durationSeconds={playback.durationSeconds}
+              onSeek={onSeek}
+            />
           }
           controlsLocked={recordingLocked}
           trackInfo={song.trackInfo}
@@ -525,6 +620,7 @@ export function PosterStageView({
             void toggleFullscreen()
           }}
           onHideUi={() => {
+            setOpenDrawer(null)
             setIsPureMode(true)
             setPureModeMessage('已进入纯净模式，按 H 键恢复控制界面。')
           }}

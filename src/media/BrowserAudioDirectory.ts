@@ -1,9 +1,12 @@
 import type {
+  AudioDirectoryLister,
+  AudioDirectoryListing,
   LyricsFileReader,
   LyricsSidecarReadResult,
   LyricsSidecarStorage,
   LyricsSidecarWriteResult,
 } from '../session/ports'
+import { isSupportedAudioFileName, sortAudioFilesNaturally } from '../queue/songQueue'
 
 const DATABASE_NAME = 'melo-player-local-files'
 const OBJECT_STORE_NAME = 'handles'
@@ -36,6 +39,11 @@ export type AudioDirectoryFileSelectionResult =
   | { readonly kind: 'permission-required'; readonly directoryName: string }
   | { readonly kind: 'error'; readonly message: string }
 
+export type AudioDirectoryFileLookupResult =
+  | { readonly kind: 'found'; readonly file: File }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unavailable' }
+
 function sidecarName(audioFileName: string): string {
   const extensionIndex = audioFileName.lastIndexOf('.')
   const baseName = extensionIndex > 0 ? audioFileName.slice(0, extensionIndex) : audioFileName
@@ -63,7 +71,7 @@ function isDirectoryHandle(value: unknown): value is FileSystemDirectoryHandle {
   )
 }
 
-export class BrowserAudioDirectory implements LyricsSidecarStorage {
+export class BrowserAudioDirectory implements LyricsSidecarStorage, AudioDirectoryLister {
   private directoryHandle: FileSystemDirectoryHandle | null = null
   private directoryHandlePersisted = false
 
@@ -200,6 +208,55 @@ export class BrowserAudioDirectory implements LyricsSidecarStorage {
         kind: 'error',
         message: '无法读取所选歌曲，请检查文件或目录授权后重试。',
       }
+    }
+  }
+
+  async listAudioFiles(): Promise<AudioDirectoryListing> {
+    const directoryHandle = this.directoryHandle
+    if (directoryHandle === null) {
+      return { ok: false }
+    }
+
+    try {
+      if ((await directoryHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+        return { ok: false }
+      }
+
+      const files: File[] = []
+      for await (const entry of directoryHandle.values()) {
+        if (entry.kind !== 'file' || !isSupportedAudioFileName(entry.name)) {
+          continue
+        }
+        try {
+          files.push(await entry.getFile())
+        } catch {
+          // Skip a file that disappeared or cannot be read; the rest stay playable.
+        }
+      }
+      return { ok: true, files: sortAudioFilesNaturally(files) }
+    } catch {
+      return { ok: false }
+    }
+  }
+
+  async getAudioFile(fileName: string): Promise<AudioDirectoryFileLookupResult> {
+    const directoryHandle = this.directoryHandle
+    if (directoryHandle === null) {
+      return { kind: 'unavailable' }
+    }
+    if (!isSupportedAudioFileName(fileName)) {
+      return { kind: 'missing' }
+    }
+
+    try {
+      if ((await directoryHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+        return { kind: 'unavailable' }
+      }
+      const fileHandle = await directoryHandle.getFileHandle(fileName)
+      const file = await fileHandle.getFile()
+      return { kind: 'found', file }
+    } catch (error) {
+      return errorName(error) === 'NotFoundError' ? { kind: 'missing' } : { kind: 'unavailable' }
     }
   }
 
