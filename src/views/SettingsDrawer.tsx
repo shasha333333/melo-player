@@ -14,8 +14,12 @@ import { LyricsEditor } from './LyricsEditor'
 import { TrackInfoEditor } from './TrackInfoEditor'
 
 interface SettingsDrawerProps {
+  readonly isOpen: boolean
+  readonly onToggleOpen: () => void
+  readonly queueDrawer: ReactNode
   readonly playbackControl: ReactNode
   readonly recordingControl: ReactNode
+  readonly progressControl: ReactNode
   readonly controlsLocked: boolean
   readonly trackInfo: TrackInfo
   readonly themeStrategy: ThemeStrategy
@@ -128,8 +132,12 @@ function MotionSlider({
 }
 
 export function SettingsDrawer({
+  isOpen,
+  onToggleOpen,
+  queueDrawer,
   playbackControl,
   recordingControl,
+  progressControl,
   controlsLocked,
   trackInfo,
   themeStrategy,
@@ -167,7 +175,6 @@ export function SettingsDrawer({
   onDeletePreset,
   onRestoreDefaultAppearance,
 }: SettingsDrawerProps) {
-  const [isOpen, setIsOpen] = useState(false)
   const [presetName, setPresetName] = useState('')
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
@@ -194,9 +201,7 @@ export function SettingsDrawer({
         aria-controls={panelId}
         disabled={controlsLocked}
         title="展开/收起设置"
-        onClick={() => {
-          setIsOpen((open) => !open)
-        }}
+        onClick={onToggleOpen}
       >
         <svg
           width="18"
@@ -215,6 +220,8 @@ export function SettingsDrawer({
       </button>
       {playbackControl}
       {recordingControl}
+      {progressControl}
+      {queueDrawer}
 
       <aside
         id={panelId}

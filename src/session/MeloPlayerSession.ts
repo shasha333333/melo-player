@@ -8,6 +8,8 @@ import type {
   CoverFileReadResult,
   CoverFileReader,
   AudioFileSource,
+  AudioDirectoryLister,
+  AudioDirectoryListing,
   InspectedAudio,
   LyricsFileReadResult,
   LyricsFileReader,
@@ -42,6 +44,13 @@ import {
   type PosterLayoutSettings,
 } from '../layout/posterLayout'
 import { resolveTheme, type ResolvedTheme, type ThemeStrategy } from '../theme/posterTheme'
+import {
+  createDirectorySongQueue,
+  createSingleSongQueue,
+  EMPTY_SONG_QUEUE,
+  nextQueueIndexAfterEnd,
+  type SongQueueState,
+} from '../queue/songQueue'
 
 export type SessionScreen = 'start' | 'poster'
 export type PlaybackStatus = 'ready' | 'playing' | 'paused' | 'ended' | 'error'
@@ -86,6 +95,7 @@ export interface MeloPlayerSessionState {
   readonly loadingFileName: string | null
   readonly errorMessage: string | null
   readonly song: LoadedSong | null
+  readonly queue: SongQueueState
   readonly theme: ResolvedTheme
   readonly motion: PosterMotionSettings
   readonly layout: PosterLayoutSettings
@@ -124,6 +134,7 @@ export interface MeloPlayerSessionPorts {
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
   readonly lyricsSidecar?: LyricsSidecarStorage
+  readonly audioDirectory?: AudioDirectoryLister
   readonly appearanceStorage?: AppearanceStorage
 }
 
@@ -264,6 +275,7 @@ const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   loadingFileName: null,
   errorMessage: null,
   song: null,
+  queue: EMPTY_SONG_QUEUE,
   theme: INITIAL_THEME,
   motion: DEFAULT_POSTER_MOTION,
   layout: DEFAULT_POSTER_LAYOUT,
@@ -396,6 +408,21 @@ function isValidDuration(seconds: number): boolean {
   return Number.isFinite(seconds) && seconds > 0
 }
 
+interface ResolvedSongFile {
+  readonly trackInfo: TrackInfo
+  readonly cover: CoverArtwork | null
+  readonly coverAnalysis: CoverAnalysis | null
+  readonly coverColorUnavailable: boolean
+  readonly durationSeconds: number
+  readonly lyrics: LyricsState
+}
+
+type ResolveSongFileResult =
+  | { readonly kind: 'resolved'; readonly value: ResolvedSongFile }
+  | { readonly kind: 'stale' }
+  | { readonly kind: 'inspection-failed' }
+  | { readonly kind: 'audio-failed' }
+
 export class MeloPlayerSession {
   private state: MeloPlayerSessionState
   private readonly listeners = new Set<() => void>()
@@ -407,6 +434,9 @@ export class MeloPlayerSession {
   private audioFileSource: AudioFileSource = 'file-picker'
   private sourceFile: File | null = null
   private currentCoverTone: CoverAnalysis | null = null
+  private queueFiles: readonly File[] = []
+  private pendingQueueAutoplay = false
+  private recordingActive = false
 
   constructor(private readonly ports: MeloPlayerSessionPorts) {
     let initialInput: MeloPlayerSessionStateInput = {
@@ -450,12 +480,15 @@ export class MeloPlayerSession {
     ++this.coverEpoch
     this.sourceFile = null
     this.currentCoverTone = null
+    this.queueFiles = []
+    this.pendingQueueAutoplay = false
     this.setState({
       ...this.state,
       screen: 'start',
       loadingFileName: file.name,
       errorMessage: null,
       song: null,
+      queue: EMPTY_SONG_QUEUE,
       theme: resolveTheme(this.state.theme.strategy, null),
       motion: this.state.motion,
       layout: this.state.layout,
@@ -467,20 +500,215 @@ export class MeloPlayerSession {
     })
     this.ports.audioEngine.unload()
 
-    let inspected: InspectedAudio
-    try {
-      inspected = await this.ports.mediaInspector.inspect(file)
-    } catch {
-      if (selection !== this.latestSelection) {
-        return
+    const resolved = await this.resolveSongFile(file, selection, source)
+    if (resolved.kind === 'stale') {
+      return
+    }
+    if (resolved.kind !== 'resolved') {
+      if (resolved.kind === 'audio-failed') {
+        this.ports.audioEngine.unload()
       }
-
       this.showSelectionError(file.name)
       return
     }
 
+    const value = resolved.value
+    let queue = createSingleSongQueue(file.name)
+    let queueFiles: readonly File[] = [file]
+    if (source === 'directory' && this.ports.audioDirectory !== undefined) {
+      let listing: AudioDirectoryListing
+      try {
+        listing = await this.ports.audioDirectory.listAudioFiles()
+      } catch {
+        listing = { ok: false }
+      }
+      if (selection !== this.latestSelection) {
+        return
+      }
+      if (listing.ok) {
+        const currentIndex = listing.files.findIndex((candidate) => candidate.name === file.name)
+        if (currentIndex >= 0) {
+          queue = createDirectorySongQueue(
+            listing.files.map((candidate) => candidate.name),
+            currentIndex,
+          )
+          queueFiles = listing.files
+        } else {
+          queue = createSingleSongQueue(file.name, '音乐文件夹已变化，仅显示当前歌曲。')
+        }
+      } else {
+        queue = createSingleSongQueue(file.name, '无法读取音乐文件夹，仅显示当前歌曲。')
+      }
+    }
     if (selection !== this.latestSelection) {
       return
+    }
+
+    this.queueFiles = queueFiles
+    this.sourceFile = file
+    this.currentCoverTone = value.coverAnalysis
+    this.setState({
+      ...this.state,
+      screen: 'poster',
+      loadingFileName: null,
+      errorMessage: null,
+      theme: resolveTheme(this.state.theme.strategy, value.coverAnalysis),
+      motion: this.state.motion,
+      layout: this.state.layout,
+      energy: 0,
+      reducedMotion: this.state.reducedMotion,
+      lyrics: value.lyrics,
+      lyricsError: null,
+      queue,
+      song: {
+        fileName: file.name,
+        trackInfo: value.trackInfo,
+        poster: createPosterCopy(value.trackInfo),
+        playback: { status: 'ready', positionSeconds: 0, durationSeconds: value.durationSeconds },
+        cover: value.cover,
+        coverColorUnavailable: value.coverColorUnavailable,
+      },
+    })
+  }
+
+  async selectQueueEntry(index: number): Promise<void> {
+    const song = this.state.song
+    if (
+      this.state.screen !== 'poster' ||
+      song === null ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= this.state.queue.entries.length
+    ) {
+      return
+    }
+
+    const queue = this.state.queue
+    if (index === queue.currentIndex) {
+      if (queue.loadingIndex !== null) {
+        ++this.latestSelection
+        ++this.playbackEpoch
+        ++this.lyricsEpoch
+        ++this.coverEpoch
+        this.pendingQueueAutoplay = false
+        this.setState({
+          ...this.state,
+          errorMessage: null,
+          queue: { ...queue, loadingIndex: null },
+        })
+        return
+      }
+      if (song.playback.status !== 'error') {
+        return
+      }
+    }
+
+    const file = this.queueFiles[index]
+    if (file === undefined) {
+      return
+    }
+
+    const shouldAutoplay = this.pendingQueueAutoplay || song.playback.status === 'playing'
+    this.pendingQueueAutoplay = shouldAutoplay
+    let pausedSong = song
+    if (song.playback.status === 'playing') {
+      this.ports.audioEngine.pause()
+      const positionSeconds = clampPosition(
+        this.ports.audioEngine.getCurrentTime(),
+        song.playback.durationSeconds,
+      )
+      pausedSong = {
+        ...song,
+        playback: { ...song.playback, status: 'paused', positionSeconds },
+      }
+    } else if (shouldAutoplay) {
+      this.ports.audioEngine.pause()
+    }
+
+    const selection = ++this.latestSelection
+    ++this.playbackEpoch
+    ++this.lyricsEpoch
+    ++this.coverEpoch
+    this.setState({
+      ...this.state,
+      errorMessage: null,
+      queue: { ...this.state.queue, loadingIndex: index },
+      song: pausedSong,
+    })
+
+    const resolved = await this.resolveSongFile(file, selection, this.audioFileSource)
+    if (resolved.kind === 'stale') {
+      return
+    }
+    if (resolved.kind !== 'resolved') {
+      if (resolved.kind === 'audio-failed') {
+        this.ports.audioEngine.unload()
+      }
+      this.pendingQueueAutoplay = false
+      this.setState({
+        ...this.state,
+        errorMessage: `无法读取「${file.name}」的音频信息，请选择有效的本地音频文件后重试。`,
+        queue: { ...this.state.queue, loadingIndex: null },
+      })
+      return
+    }
+
+    this.sourceFile = file
+    this.currentCoverTone = resolved.value.coverAnalysis
+    this.setState({
+      ...this.state,
+      errorMessage: null,
+      theme: resolveTheme(this.state.theme.strategy, resolved.value.coverAnalysis),
+      motion: this.state.motion,
+      layout: this.state.layout,
+      energy: 0,
+      reducedMotion: this.state.reducedMotion,
+      lyrics: resolved.value.lyrics,
+      lyricsError: null,
+      coverError: null,
+      queue: { ...this.state.queue, currentIndex: index, loadingIndex: null },
+      song: {
+        fileName: file.name,
+        trackInfo: resolved.value.trackInfo,
+        poster: createPosterCopy(resolved.value.trackInfo),
+        playback: {
+          status: 'paused',
+          positionSeconds: 0,
+          durationSeconds: resolved.value.durationSeconds,
+        },
+        cover: resolved.value.cover,
+        coverColorUnavailable: resolved.value.coverColorUnavailable,
+      },
+    })
+
+    if (!shouldAutoplay) {
+      return
+    }
+
+    await this.play()
+    if (selection === this.latestSelection) {
+      this.pendingQueueAutoplay = false
+    }
+  }
+
+  setRecordingActive(active: boolean): void {
+    this.recordingActive = active
+  }
+
+  private async resolveSongFile(
+    file: File,
+    selection: number,
+    source: AudioFileSource,
+  ): Promise<ResolveSongFileResult> {
+    let inspected: InspectedAudio
+    try {
+      inspected = await this.ports.mediaInspector.inspect(file)
+    } catch {
+      return selection === this.latestSelection ? { kind: 'inspection-failed' } : { kind: 'stale' }
+    }
+
+    if (selection !== this.latestSelection) {
+      return { kind: 'stale' }
     }
 
     const cover = inspected.cover ?? null
@@ -495,7 +723,7 @@ export class MeloPlayerSession {
       }
 
       if (selection !== this.latestSelection) {
-        return
+        return { kind: 'stale' }
       }
     }
 
@@ -503,23 +731,15 @@ export class MeloPlayerSession {
     try {
       durationSeconds = (await this.ports.audioEngine.load(file)).durationSeconds
     } catch {
-      if (selection !== this.latestSelection) {
-        return
-      }
-
-      this.ports.audioEngine.unload()
-      this.showSelectionError(file.name)
-      return
+      return selection === this.latestSelection ? { kind: 'audio-failed' } : { kind: 'stale' }
     }
 
     if (selection !== this.latestSelection) {
-      return
+      return { kind: 'stale' }
     }
 
     if (!isValidDuration(durationSeconds)) {
-      this.ports.audioEngine.unload()
-      this.showSelectionError(file.name)
-      return
+      return { kind: 'audio-failed' }
     }
 
     let lyrics = parseLyrics(inspected.lyrics?.rawText)
@@ -532,7 +752,7 @@ export class MeloPlayerSession {
       }
 
       if (selection !== this.latestSelection) {
-        return
+        return { kind: 'stale' }
       }
 
       if (sidecarResult.ok && sidecarResult.text !== null) {
@@ -543,30 +763,17 @@ export class MeloPlayerSession {
       }
     }
 
-    this.sourceFile = file
-    this.currentCoverTone = coverAnalysis
-    const trackInfo = createTrackInfo(file.name, inspected.tags)
-    this.setState({
-      ...this.state,
-      screen: 'poster',
-      loadingFileName: null,
-      errorMessage: null,
-      theme: resolveTheme(this.state.theme.strategy, coverAnalysis),
-      motion: this.state.motion,
-      layout: this.state.layout,
-      energy: 0,
-      reducedMotion: this.state.reducedMotion,
-      lyrics,
-      lyricsError: null,
-      song: {
-        fileName: file.name,
-        trackInfo,
-        poster: createPosterCopy(trackInfo),
-        playback: { status: 'ready', positionSeconds: 0, durationSeconds },
+    return {
+      kind: 'resolved',
+      value: {
+        trackInfo: createTrackInfo(file.name, inspected.tags),
         cover,
+        coverAnalysis,
         coverColorUnavailable,
+        durationSeconds,
+        lyrics,
       },
-    })
+    }
   }
 
   async replaceCover(file: File): Promise<void> {
@@ -1148,17 +1355,7 @@ export class MeloPlayerSession {
     )
 
     if (this.ports.audioEngine.isEnded()) {
-      this.setState({
-        ...this.state,
-        song: {
-          ...song,
-          playback: {
-            ...song.playback,
-            status: 'ended',
-            positionSeconds: song.playback.durationSeconds,
-          },
-        },
-      })
+      this.settleNaturalEnd(song)
       return
     }
 
@@ -1171,6 +1368,37 @@ export class MeloPlayerSession {
     })
   }
 
+  seekTo(seconds: number): void {
+    const song = this.state.song
+    if (this.state.screen !== 'poster' || song === null) {
+      return
+    }
+
+    const { durationSeconds, status } = song.playback
+    const targetSeconds = clampPosition(seconds, durationSeconds)
+    this.ports.audioEngine.seek(targetSeconds)
+
+    let nextStatus: PlaybackStatus
+    if (targetSeconds >= durationSeconds) {
+      nextStatus = 'ended'
+    } else if (status === 'playing') {
+      nextStatus = 'playing'
+    } else if (status === 'ready' && targetSeconds === 0) {
+      nextStatus = 'ready'
+    } else {
+      nextStatus = 'paused'
+    }
+
+    this.setState({
+      ...this.state,
+      errorMessage: status === 'error' ? null : this.state.errorMessage,
+      song: {
+        ...song,
+        playback: { ...song.playback, status: nextStatus, positionSeconds: targetSeconds },
+      },
+    })
+  }
+
   samplePlaybackClock(): void {
     const song = this.state.song
     if (this.state.screen !== 'poster' || song === null || song.playback.status !== 'playing') {
@@ -1179,18 +1407,7 @@ export class MeloPlayerSession {
 
     if (this.ports.audioEngine.isEnded()) {
       ++this.playbackEpoch
-      this.setState({
-        ...this.state,
-        errorMessage: null,
-        song: {
-          ...song,
-          playback: {
-            ...song.playback,
-            status: 'ended',
-            positionSeconds: song.playback.durationSeconds,
-          },
-        },
-      })
+      this.settleNaturalEnd(song)
       return
     }
 
@@ -1226,18 +1443,7 @@ export class MeloPlayerSession {
       }
 
       ++this.playbackEpoch
-      this.setState({
-        ...this.state,
-        errorMessage: null,
-        song: {
-          ...song,
-          playback: {
-            ...song.playback,
-            status: 'ended',
-            positionSeconds: song.playback.durationSeconds,
-          },
-        },
-      })
+      this.settleNaturalEnd(song)
       return
     }
 
@@ -1259,6 +1465,32 @@ export class MeloPlayerSession {
         playback: { ...song.playback, status: 'error', positionSeconds },
       },
     })
+  }
+
+  private settleNaturalEnd(song: LoadedSong): void {
+    const nextIndex = this.recordingActive
+      ? null
+      : nextQueueIndexAfterEnd(
+          this.state.queue.mode,
+          this.state.queue.currentIndex,
+          this.state.queue.entries.length,
+        )
+    this.pendingQueueAutoplay = nextIndex !== null
+    this.setState({
+      ...this.state,
+      errorMessage: null,
+      song: {
+        ...song,
+        playback: {
+          ...song.playback,
+          status: 'ended',
+          positionSeconds: song.playback.durationSeconds,
+        },
+      },
+    })
+    if (nextIndex !== null) {
+      void this.selectQueueEntry(nextIndex)
+    }
   }
 
   private failPlayback(
@@ -1300,6 +1532,7 @@ export class MeloPlayerSession {
       loadingFileName: null,
       errorMessage: `无法读取「${fileName}」的音频信息，请选择有效的本地音频文件后重试。`,
       song: null,
+      queue: EMPTY_SONG_QUEUE,
       theme: this.state.theme,
       motion: this.state.motion,
       layout: this.state.layout,

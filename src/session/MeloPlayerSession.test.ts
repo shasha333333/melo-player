@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { ObsRecordingFlow } from '../recording/obsRecordingFlow'
 import {
   MeloPlayerSession,
   type MeloPlayerSessionPorts,
@@ -8,6 +9,7 @@ import {
 import type {
   AudioEngine,
   AudioEngineEvent,
+  AudioDirectoryLister,
   AudioTagSnapshot,
   AppearanceStorage,
   AppearanceStorageSnapshot,
@@ -125,7 +127,11 @@ function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
   const listeners = new Set<(event: AudioEngineEvent) => void>()
 
   const audioEngine: AudioEngine = {
-    load: vi.fn(async () => ({ durationSeconds })),
+    load: vi.fn(async () => {
+      currentTime = 0
+      ended = false
+      return { durationSeconds }
+    }),
     unload: vi.fn(),
     play: vi.fn(async () => {
       ended = false
@@ -134,6 +140,10 @@ function createFakeAudioEngine(options: { durationSeconds?: number } = {}) {
     restart: vi.fn(() => {
       currentTime = 0
       ended = false
+    }),
+    seek: vi.fn((seconds: number) => {
+      currentTime = seconds
+      ended = seconds >= durationSeconds
     }),
     getCurrentTime: vi.fn(() => currentTime),
     isEnded: vi.fn(() => ended),
@@ -216,6 +226,14 @@ describe('MeloPlayerSession', () => {
       loadingFileName: null,
       errorMessage: null,
       song: null,
+      queue: {
+        entries: [],
+        currentIndex: -1,
+        loadingIndex: null,
+        origin: 'single',
+        notice: null,
+        mode: 'sequential',
+      },
       theme: {
         strategy: 'follow-cover',
         polarity: 'light-paper',
@@ -278,6 +296,14 @@ describe('MeloPlayerSession', () => {
       loadingFileName: 'synthetic-dawn.mp3',
       errorMessage: null,
       song: null,
+      queue: {
+        entries: [],
+        currentIndex: -1,
+        loadingIndex: null,
+        origin: 'single',
+        notice: null,
+        mode: 'sequential',
+      },
     })
 
     resolveInspection(createInspectedAudio())
@@ -290,6 +316,14 @@ describe('MeloPlayerSession', () => {
       loadingFileName: null,
       errorMessage: null,
       theme: { strategy: 'follow-cover', polarity: 'light-paper' },
+    })
+    expect(session.getSnapshot().queue).toEqual({
+      entries: [{ fileName: 'synthetic-dawn.mp3', title: 'synthetic-dawn' }],
+      currentIndex: 0,
+      loadingIndex: null,
+      origin: 'single',
+      notice: null,
+      mode: 'sequential',
     })
     expect(session.getSnapshot().song).toEqual({
       fileName: 'synthetic-dawn.mp3',
@@ -661,6 +695,571 @@ describe('MeloPlayerSession', () => {
     expect(audio.audioEngine.load).toHaveBeenLastCalledWith(file)
     expect(session.getSnapshot().song?.playback.status).toBe('playing')
     expect(session.getSnapshot().errorMessage).toBeNull()
+  })
+
+  it('seeks the loaded audio while playing and keeps playing from the committed position', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+    await session.play()
+    audio.setCurrentTime(1.5)
+    session.samplePlaybackClock()
+
+    session.seekTo(2.25)
+
+    expect(audio.audioEngine.seek).toHaveBeenCalledWith(2.25)
+    expect(session.getSnapshot().song?.playback).toEqual({
+      status: 'playing',
+      positionSeconds: 2.25,
+      durationSeconds: audio.durationSeconds,
+    })
+
+    audio.setCurrentTime(2.5)
+    session.samplePlaybackClock()
+    expect(session.getSnapshot().song?.playback.positionSeconds).toBe(2.5)
+  })
+
+  it('keeps paused playback paused at the clamped seek target and settles at the end', async () => {
+    const audio = createFakeAudioEngine()
+    const session = createSession({ audioEngine: audio.audioEngine })
+    await session.selectAudioFile(createAudioFile())
+    await session.play()
+    audio.setCurrentTime(1)
+    session.pause()
+
+    session.seekTo(2.5)
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'paused',
+      positionSeconds: 2.5,
+    })
+
+    session.seekTo(-4)
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'paused',
+      positionSeconds: 0,
+    })
+
+    session.seekTo(999)
+    expect(audio.audioEngine.seek).toHaveBeenLastCalledWith(audio.durationSeconds)
+    expect(session.getSnapshot().song?.playback).toMatchObject({
+      status: 'ended',
+      positionSeconds: audio.durationSeconds,
+    })
+    expect(audio.audioEngine.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns a seek from ready, ended or error into paused at the target without autoplay', async () => {
+    const readyAudio = createFakeAudioEngine()
+    const readySession = createSession({ audioEngine: readyAudio.audioEngine })
+    await readySession.selectAudioFile(createAudioFile())
+    readySession.seekTo(0)
+    expect(readySession.getSnapshot().song?.playback.status).toBe('ready')
+    readySession.seekTo(1.25)
+    expect(readySession.getSnapshot().song?.playback).toMatchObject({
+      status: 'paused',
+      positionSeconds: 1.25,
+    })
+    expect(readyAudio.audioEngine.play).not.toHaveBeenCalled()
+
+    const endedAudio = createFakeAudioEngine()
+    const endedSession = createSession({ audioEngine: endedAudio.audioEngine })
+    await endedSession.selectAudioFile(createAudioFile())
+    await endedSession.play()
+    endedAudio.setCurrentTime(endedAudio.durationSeconds)
+    endedAudio.emit({ type: 'ended' })
+    endedSession.seekTo(1.5)
+    expect(endedSession.getSnapshot().song?.playback).toMatchObject({
+      status: 'paused',
+      positionSeconds: 1.5,
+    })
+    endedSession.seekTo(endedAudio.durationSeconds)
+    expect(endedSession.getSnapshot().song?.playback).toMatchObject({
+      status: 'ended',
+      positionSeconds: endedAudio.durationSeconds,
+    })
+
+    const errorAudio = createFakeAudioEngine()
+    const errorSession = createSession({ audioEngine: errorAudio.audioEngine })
+    await errorSession.selectAudioFile(createAudioFile())
+    await errorSession.play()
+    errorAudio.setCurrentTime(1)
+    errorAudio.emit({ type: 'error' })
+    expect(errorSession.getSnapshot().song?.playback.status).toBe('error')
+    errorSession.seekTo(1.25)
+    expect(errorSession.getSnapshot().song?.playback).toMatchObject({
+      status: 'paused',
+      positionSeconds: 1.25,
+    })
+    expect(errorSession.getSnapshot().errorMessage).toBeNull()
+    expect(errorAudio.audioEngine.play).toHaveBeenCalledTimes(1)
+  })
+
+  describe('directory queue and switching', () => {
+    function createDeferred<T>() {
+      let resolve!: (value: T) => void
+      const promise = new Promise<T>((res) => {
+        resolve = res
+      })
+      return { promise, resolve }
+    }
+
+    it('builds the directory queue in listing order and marks the selected file as current', async () => {
+      const files = [
+        createAudioFile('Alpha Song.mp3'),
+        createAudioFile('Beta Song.mp3'),
+        createAudioFile('Gamma Song.mp3'),
+      ]
+      const audio = createFakeAudioEngine()
+      const audioDirectory: AudioDirectoryLister = {
+        listAudioFiles: vi.fn(async () => ({ ok: true as const, files })),
+      }
+      const session = createSession({ audioEngine: audio.audioEngine, audioDirectory })
+
+      await session.selectAudioFile(files[1], 'directory')
+
+      expect(audioDirectory.listAudioFiles).toHaveBeenCalledTimes(1)
+      expect(session.getSnapshot().screen).toBe('poster')
+      expect(session.getSnapshot().queue).toEqual({
+        entries: [
+          { fileName: 'Alpha Song.mp3', title: 'Alpha Song' },
+          { fileName: 'Beta Song.mp3', title: 'Beta Song' },
+          { fileName: 'Gamma Song.mp3', title: 'Gamma Song' },
+        ],
+        currentIndex: 1,
+        loadingIndex: null,
+        origin: 'directory',
+        notice: null,
+        mode: 'sequential',
+      })
+
+      const loadCalls = vi.mocked(audio.audioEngine.load).mock.calls.length
+      await session.selectQueueEntry(1)
+      expect(audio.audioEngine.load).toHaveBeenCalledTimes(loadCalls)
+      expect(session.getSnapshot().song?.fileName).toBe(files[1].name)
+    })
+
+    it('falls back to a single-song queue when the directory cannot be listed', async () => {
+      const file = createAudioFile('Alpha Song.mp3')
+      const audio = createFakeAudioEngine()
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: false as const })) },
+      })
+
+      await session.selectAudioFile(file, 'directory')
+
+      expect(session.getSnapshot().screen).toBe('poster')
+      expect(session.getSnapshot().song?.fileName).toBe(file.name)
+      expect(session.getSnapshot().queue).toEqual({
+        entries: [{ fileName: file.name, title: 'Alpha Song' }],
+        currentIndex: 0,
+        loadingIndex: null,
+        origin: 'single',
+        notice: '无法读取音乐文件夹，仅显示当前歌曲。',
+        mode: 'sequential',
+      })
+    })
+
+    it('pauses the playing song while the target loads, then swaps atomically and autoplays from zero', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const beta = createAudioFile('Beta Song.mp3')
+      const files = [alpha, beta]
+      const audio = createFakeAudioEngine()
+      const betaInspection = createDeferred<InspectedAudio>()
+      const mediaInspector: MediaInspector = {
+        inspect: vi.fn((file: File) =>
+          file.name === beta.name
+            ? betaInspection.promise
+            : Promise.resolve(createInspectedAudio({ title: 'Alpha Title' })),
+        ),
+      }
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        mediaInspector,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+      session.setThemeStrategy('dark-gallery')
+      await session.play()
+      audio.setCurrentTime(1.25)
+      session.samplePlaybackClock()
+
+      const switching = session.selectQueueEntry(1)
+
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 0, loadingIndex: 1 })
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: alpha.name,
+        playback: { status: 'paused', positionSeconds: 1.25 },
+      })
+      expect(audio.audioEngine.pause).toHaveBeenCalledTimes(1)
+
+      betaInspection.resolve(createInspectedAudio({ title: 'Beta Title' }))
+      await switching
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: beta.name,
+        poster: { title: 'Beta Title' },
+        playback: { status: 'playing', positionSeconds: 0 },
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 1, loadingIndex: null })
+      expect(session.getSnapshot().theme.strategy).toBe('dark-gallery')
+      expect(audio.audioEngine.load).toHaveBeenLastCalledWith(beta)
+      expect(audio.audioEngine.play).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps the new song paused at zero when the previous song was ready, paused, ended or errored', async () => {
+      for (const previous of ['ready', 'paused', 'ended', 'error'] as const) {
+        const alpha = createAudioFile('Alpha Song.mp3')
+        const beta = createAudioFile('Beta Song.mp3')
+        const files = [alpha, beta]
+        const audio = createFakeAudioEngine()
+        const session = createSession({
+          audioEngine: audio.audioEngine,
+          audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+        })
+        await session.selectAudioFile(alpha, 'directory')
+        if (previous !== 'ready') {
+          await session.play()
+          if (previous === 'paused') {
+            audio.setCurrentTime(0.5)
+            session.pause()
+          } else if (previous === 'ended') {
+            session.setRecordingActive(true)
+            audio.setCurrentTime(audio.durationSeconds)
+            audio.emit({ type: 'ended' })
+            session.setRecordingActive(false)
+          } else {
+            audio.emit({ type: 'error' })
+          }
+        }
+        const playCalls = vi.mocked(audio.audioEngine.play).mock.calls.length
+
+        await session.selectQueueEntry(1)
+
+        expect(session.getSnapshot().song).toMatchObject({
+          fileName: beta.name,
+          playback: { status: 'paused', positionSeconds: 0 },
+        })
+        expect(session.getSnapshot().queue.currentIndex).toBe(1)
+        expect(audio.audioEngine.play).toHaveBeenCalledTimes(playCalls)
+        expect(session.getSnapshot().errorMessage).toBeNull()
+      }
+    })
+
+    it('lets the latest of overlapping switches win and ignores stale loads', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const beta = createAudioFile('Beta Song.mp3')
+      const gamma = createAudioFile('Gamma Song.mp3')
+      const files = [alpha, beta, gamma]
+      const audio = createFakeAudioEngine()
+      const betaInspection = createDeferred<InspectedAudio>()
+      const gammaInspection = createDeferred<InspectedAudio>()
+      const mediaInspector: MediaInspector = {
+        inspect: vi.fn((file: File) => {
+          if (file.name === beta.name) {
+            return betaInspection.promise
+          }
+          if (file.name === gamma.name) {
+            return gammaInspection.promise
+          }
+          return Promise.resolve(createInspectedAudio({ title: 'Alpha' }))
+        }),
+      }
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        mediaInspector,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+
+      const firstSwitch = session.selectQueueEntry(1)
+      const secondSwitch = session.selectQueueEntry(2)
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 0, loadingIndex: 2 })
+
+      gammaInspection.resolve(createInspectedAudio({ title: 'Gamma' }))
+      await secondSwitch
+      expect(session.getSnapshot().song?.fileName).toBe(gamma.name)
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 2, loadingIndex: null })
+
+      betaInspection.resolve(createInspectedAudio({ title: 'Beta' }))
+      await firstSwitch
+      expect(session.getSnapshot().song?.fileName).toBe(gamma.name)
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 2, loadingIndex: null })
+      expect(audio.audioEngine.load).not.toHaveBeenCalledWith(beta)
+    })
+
+    it('keeps the old song stopped on a failed target, then retries that target on the next selection', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const beta = createAudioFile('Beta Song.mp3')
+      const files = [alpha, beta]
+      const audio = createFakeAudioEngine()
+      let betaAttempts = 0
+      const mediaInspector: MediaInspector = {
+        inspect: vi.fn((file: File) => {
+          if (file.name === beta.name) {
+            betaAttempts += 1
+            if (betaAttempts === 1) {
+              return Promise.reject(new Error('unreadable target'))
+            }
+          }
+          return Promise.resolve(
+            createInspectedAudio({ title: file.name === beta.name ? 'Beta' : 'Alpha' }),
+          )
+        }),
+      }
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        mediaInspector,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+      await session.play()
+      audio.setCurrentTime(1.5)
+      session.samplePlaybackClock()
+
+      await session.selectQueueEntry(1)
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: alpha.name,
+        playback: { status: 'paused', positionSeconds: 1.5 },
+      })
+      expect(session.getSnapshot().errorMessage).toContain(beta.name)
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 0, loadingIndex: null })
+
+      await session.selectQueueEntry(1)
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: beta.name,
+        playback: { status: 'paused', positionSeconds: 0 },
+      })
+      expect(session.getSnapshot().errorMessage).toBeNull()
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 1, loadingIndex: null })
+      expect(betaAttempts).toBe(2)
+      expect(audio.audioEngine.play).toHaveBeenCalledTimes(1)
+    })
+
+    it('retries loading the current queue entry when that song is in error', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const audio = createFakeAudioEngine()
+      const inspect = vi.fn(async () => createInspectedAudio({ title: 'Alpha' }))
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        mediaInspector: { inspect },
+        audioDirectory: {
+          listAudioFiles: vi.fn(async () => ({ ok: true as const, files: [alpha] })),
+        },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+      vi.mocked(audio.audioEngine.play).mockRejectedValueOnce(new Error('NotAllowedError'))
+      await session.play()
+      expect(session.getSnapshot().song?.playback.status).toBe('error')
+      const inspectCalls = inspect.mock.calls.length
+
+      await session.selectQueueEntry(0)
+
+      expect(inspect.mock.calls.length).toBe(inspectCalls + 1)
+      expect(session.getSnapshot().song?.playback).toMatchObject({
+        status: 'paused',
+        positionSeconds: 0,
+      })
+      expect(session.getSnapshot().errorMessage).toBeNull()
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 0, loadingIndex: null })
+    })
+  })
+
+  describe('queue auto advance and recording exception', () => {
+    it('auto-advances at natural end and stops at the last entry without looping', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const beta = createAudioFile('Beta Song.mp3')
+      const gamma = createAudioFile('Gamma Song.mp3')
+      const files = [alpha, beta, gamma]
+      const audio = createFakeAudioEngine()
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+      await session.play()
+
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.emit({ type: 'ended' })
+      await vi.waitFor(() => {
+        expect(session.getSnapshot().song?.fileName).toBe(beta.name)
+        expect(session.getSnapshot().song?.playback.status).toBe('playing')
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 1, loadingIndex: null })
+
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.setEnded(true)
+      session.samplePlaybackClock()
+      await vi.waitFor(() => {
+        expect(session.getSnapshot().song?.fileName).toBe(gamma.name)
+        expect(session.getSnapshot().song?.playback.status).toBe('playing')
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 2, loadingIndex: null })
+
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.emit({ type: 'ended' })
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: gamma.name,
+        playback: { status: 'ended', positionSeconds: audio.durationSeconds },
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 2, loadingIndex: null })
+      expect(audio.audioEngine.play).toHaveBeenCalledTimes(3)
+    })
+
+    it('suppresses auto-advance while recording is active, then resumes after replay once recording ends', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const beta = createAudioFile('Beta Song.mp3')
+      const files = [alpha, beta]
+      const audio = createFakeAudioEngine()
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+      session.setRecordingActive(true)
+      await session.replay()
+
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.emit({ type: 'ended' })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: alpha.name,
+        playback: { status: 'ended', positionSeconds: audio.durationSeconds },
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 0, loadingIndex: null })
+      expect(audio.audioEngine.load).toHaveBeenCalledTimes(1)
+
+      session.setRecordingActive(false)
+      await session.replay()
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: alpha.name,
+        playback: { status: 'playing', positionSeconds: 0 },
+      })
+
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.emit({ type: 'ended' })
+      await vi.waitFor(() => {
+        expect(session.getSnapshot().song?.fileName).toBe(beta.name)
+        expect(session.getSnapshot().song?.playback.status).toBe('playing')
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 1, loadingIndex: null })
+    })
+
+    it('stops with an error instead of skipping when the next track fails to load, and allows a manual retry', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const beta = createAudioFile('Beta Song.mp3')
+      const files = [alpha, beta]
+      const audio = createFakeAudioEngine()
+      let betaAttempts = 0
+      const mediaInspector: MediaInspector = {
+        inspect: vi.fn(async (file: File) => {
+          if (file.name === beta.name) {
+            betaAttempts += 1
+            if (betaAttempts === 1) {
+              throw new Error('unreadable next track')
+            }
+          }
+          return createInspectedAudio()
+        }),
+      }
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        mediaInspector,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+      await session.play()
+
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.emit({ type: 'ended' })
+      await vi.waitFor(() => {
+        expect(session.getSnapshot().errorMessage).toContain(beta.name)
+      })
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: alpha.name,
+        playback: { status: 'ended', positionSeconds: audio.durationSeconds },
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 0, loadingIndex: null })
+
+      await session.selectQueueEntry(1)
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: beta.name,
+        playback: { status: 'paused', positionSeconds: 0 },
+      })
+      expect(session.getSnapshot().errorMessage).toBeNull()
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 1, loadingIndex: null })
+      expect(betaAttempts).toBe(2)
+    })
+
+    it('works with the OBS recording flow: suppresses during recording, then auto-advances after replay', async () => {
+      const alpha = createAudioFile('Alpha Song.mp3')
+      const beta = createAudioFile('Beta Song.mp3')
+      const files = [alpha, beta]
+      const audio = createFakeAudioEngine()
+      const session = createSession({
+        audioEngine: audio.audioEngine,
+        audioDirectory: { listAudioFiles: vi.fn(async () => ({ ok: true as const, files })) },
+      })
+      await session.selectAudioFile(alpha, 'directory')
+      const backend = {
+        preflight: vi.fn(async () => {}),
+        start: vi.fn(async () => {}),
+        stop: vi.fn(async () => ({ outputPath: 'D:/Recordings/full.mp4' })),
+        cancel: vi.fn(async () => ({ outputPath: 'D:/Recordings/partial.mp4' })),
+        dispose: vi.fn(),
+      }
+      const flow = new ObsRecordingFlow({
+        createBackend: () => backend,
+        playback: {
+          replay: async () => {
+            await session.replay()
+            return session.getSnapshot().song?.playback.status ?? null
+          },
+          getStatus: () => session.getSnapshot().song?.playback.status ?? null,
+          subscribe: (listener) => session.subscribe(listener),
+        },
+        enterStageMode: async () => {
+          session.setRecordingActive(true)
+        },
+        leaveStageMode: async () => {
+          session.setRecordingActive(false)
+        },
+        captureRecordingMarker: () => null,
+      })
+
+      await flow.start()
+      expect(flow.getSnapshot().phase).toBe('recording')
+      expect(session.getSnapshot().song?.playback.status).toBe('playing')
+
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.emit({ type: 'ended' })
+      await vi.waitFor(() => {
+        expect(flow.getSnapshot().phase).toBe('idle')
+      })
+
+      expect(session.getSnapshot().song).toMatchObject({
+        fileName: alpha.name,
+        playback: { status: 'ended' },
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 0, loadingIndex: null })
+      expect(backend.stop).toHaveBeenCalledTimes(1)
+      expect(audio.audioEngine.load).toHaveBeenCalledTimes(1)
+
+      await session.replay()
+      audio.setCurrentTime(audio.durationSeconds)
+      audio.emit({ type: 'ended' })
+      await vi.waitFor(() => {
+        expect(session.getSnapshot().song?.fileName).toBe(beta.name)
+        expect(session.getSnapshot().song?.playback.status).toBe('playing')
+      })
+      expect(session.getSnapshot().queue).toMatchObject({ currentIndex: 1, loadingIndex: null })
+    })
   })
 })
 

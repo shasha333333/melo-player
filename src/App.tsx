@@ -10,6 +10,7 @@ import { MusicMetadataInspector } from './media/MusicMetadataInspector'
 import { TextLyricsFileReader } from './media/TextLyricsFileReader'
 import type { RecordingPlayback } from './recording/recordingFlow'
 import { BrowserAppearanceStorage } from './storage/BrowserAppearanceStorage'
+import { BrowserLastPlayedStorage } from './storage/BrowserLastPlayedStorage'
 import { MeloPlayerSession, type PlaybackStatus } from './session/MeloPlayerSession'
 import type { AudioFileSource } from './session/ports'
 import type { ObsRecordingMarkerTarget } from './recording/obsRecordingFlow'
@@ -18,6 +19,7 @@ import { StartView } from './views/StartView'
 
 const lyricsFileReader = new TextLyricsFileReader()
 const audioDirectory = new BrowserAudioDirectory(lyricsFileReader)
+const lastPlayedStorage = new BrowserLastPlayedStorage()
 const audioEngine = new HtmlAudioEngine()
 let currentAudioFileSource: AudioFileSource = 'file-picker'
 const session = new MeloPlayerSession({
@@ -28,6 +30,7 @@ const session = new MeloPlayerSession({
   reducedMotion: new ReducedMotionMediaQuery(),
   lyricsFileReader,
   lyricsSidecar: audioDirectory,
+  audioDirectory,
   appearanceStorage: new BrowserAppearanceStorage(),
 })
 
@@ -69,23 +72,83 @@ export function App() {
   )
   const [directoryLoadingFileName, setDirectoryLoadingFileName] = useState<string | null>(null)
   const [directoryFileError, setDirectoryFileError] = useState<string | null>(null)
+  const [isRestoringLastPlayed, setIsRestoringLastPlayed] = useState(
+    () => lastPlayedStorage.load() !== null,
+  )
   const directoryOperation = useRef(0)
   const directoryFileSelection = useRef(0)
   const playbackStatus =
     snapshot.screen === 'poster' && snapshot.song !== null ? snapshot.song.playback.status : null
+  const currentSongFileName = snapshot.song?.fileName ?? null
   const handlePlay = useCallback(() => {
     void session.play()
   }, [])
   const handlePause = useCallback(() => {
     session.pause()
   }, [])
+  const handleSeek = useCallback((seconds: number) => {
+    session.seekTo(seconds)
+  }, [])
+  const handleSelectQueueEntry = useCallback((index: number) => {
+    void session.selectQueueEntry(index)
+  }, [])
+  const handleRecordingActiveChange = useCallback((active: boolean) => {
+    session.setRecordingActive(active)
+  }, [])
   useEffect(() => {
     const operation = ++directoryOperation.current
-    void audioDirectory.restore().then((restoredState) => {
-      if (operation === directoryOperation.current) {
+    void (async () => {
+      try {
+        let restoredState: AudioDirectoryState
+        try {
+          restoredState = await audioDirectory.restore()
+        } catch {
+          restoredState = {
+            kind: 'error',
+            message: '无法恢复上次的音乐目录，请重新选择音乐文件夹。',
+          }
+        }
+        if (operation !== directoryOperation.current) {
+          return
+        }
         setDirectoryState(restoredState)
+
+        if (restoredState.kind !== 'ready') {
+          return
+        }
+        const lastPlayed = lastPlayedStorage.load()
+        if (lastPlayed === null) {
+          return
+        }
+
+        let lookup: Awaited<ReturnType<BrowserAudioDirectory['getAudioFile']>>
+        try {
+          lookup = await audioDirectory.getAudioFile(lastPlayed.fileName)
+        } catch {
+          return
+        }
+        if (operation !== directoryOperation.current || lookup.kind !== 'found') {
+          return
+        }
+
+        const selection = ++directoryFileSelection.current
+        setDirectoryLoadingFileName(lastPlayed.fileName)
+        currentAudioFileSource = 'directory'
+        try {
+          await session.selectAudioFile(lookup.file, 'directory')
+        } catch {
+          // The session reports selection errors on the normal start screen; keep startup usable.
+        } finally {
+          if (selection === directoryFileSelection.current) {
+            setDirectoryLoadingFileName(null)
+          }
+        }
+      } finally {
+        if (operation === directoryOperation.current) {
+          setIsRestoringLastPlayed(false)
+        }
       }
-    })
+    })()
 
     return () => {
       directoryOperation.current += 1
@@ -168,10 +231,22 @@ export function App() {
     }
   }, [playbackStatus])
 
+  useEffect(() => {
+    if (snapshot.screen !== 'poster' || currentSongFileName === null) {
+      return
+    }
+    if (currentAudioFileSource === 'directory') {
+      lastPlayedStorage.save(currentSongFileName)
+    } else {
+      lastPlayedStorage.clear()
+    }
+  }, [currentSongFileName, snapshot.screen])
+
   if (snapshot.screen === 'poster' && snapshot.song !== null) {
     return (
       <PosterStageView
         song={snapshot.song}
+        queue={snapshot.queue}
         theme={snapshot.theme}
         motion={snapshot.motion}
         motionFrame={snapshot.motionFrame}
@@ -189,6 +264,9 @@ export function App() {
         presetError={snapshot.presetError}
         onPlay={handlePlay}
         onPause={handlePause}
+        onSeek={handleSeek}
+        onSelectQueueEntry={handleSelectQueueEntry}
+        onRecordingActiveChange={handleRecordingActiveChange}
         recordingPlayback={recordingPlayback}
         getObsRecordingMarkerTarget={getObsRecordingMarkerTarget}
         onSelectTheme={(strategy) => {
@@ -243,6 +321,16 @@ export function App() {
           session.restoreDefaultAppearance()
         }}
       />
+    )
+  }
+
+  if (isRestoringLastPlayed) {
+    return (
+      <main className="app-shell" data-screen="restoring" aria-busy="true">
+        <p className="visually-hidden" role="status">
+          正在恢复上次播放…
+        </p>
+      </main>
     )
   }
 
