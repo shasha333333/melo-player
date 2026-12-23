@@ -2,11 +2,13 @@ import OBSWebSocket from 'obs-websocket-js'
 
 export interface RecordingBackend {
   preflight(): Promise<void> // 失败直接 throw,message 给用户看
-  start(): Promise<void> // OBS 真正开始录制后才 resolve
+  start(fileName: string): Promise<void> // OBS 真正开始录制后才 resolve
   stop(): Promise<{ outputPath?: string }>
   cancel(): Promise<{ outputPath?: string }> // OBS 无法丢弃,返回残留文件路径
   dispose(): void
 }
+
+const FILENAME_PARAMETER = { parameterCategory: 'Output', parameterName: 'FilenameFormatting' }
 
 export class ObsBackend implements RecordingBackend {
   private obs = new OBSWebSocket()
@@ -21,9 +23,29 @@ export class ObsBackend implements RecordingBackend {
       throw new Error(`OBS 里没有场景「${this.cfg.sceneName}」`)
   }
 
-  async start() {
+  async start(fileName: string) {
     await this.obs.call('SetCurrentProgramScene', { sceneName: this.cfg.sceneName })
-    await new Promise<void>((resolve, reject) => {
+
+    const { parameterValue: previous } = await this.obs.call(
+      'GetProfileParameter',
+      FILENAME_PARAMETER,
+    )
+    await this.obs.call('SetProfileParameter', {
+      ...FILENAME_PARAMETER,
+      parameterValue: fileName,
+    })
+    try {
+      await this.startRecordAndWait()
+    } finally {
+      // 文件名在开录时已确定,立即还原,避免影响 OBS 的其他录制
+      await this.obs
+        .call('SetProfileParameter', { ...FILENAME_PARAMETER, parameterValue: previous })
+        .catch(() => {})
+    }
+  }
+
+  private startRecordAndWait(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         off()
         reject(new Error('OBS 启动录制超时'))

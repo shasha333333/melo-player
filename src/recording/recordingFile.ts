@@ -34,3 +34,20 @@ export function formatRecordingTimestamp(date: Date): string {
 export function buildRecordingFileName(title: string, date: Date): string {
   return `Melo Player - ${sanitizeRecordingTitle(title)} - ${formatRecordingTimestamp(date)}.${RECORDING_EXTENSION}`
 }
+
+/** `专辑或单曲--艺人 - 曲名 (版本)`，不带扩展名（由 OBS 添加）。 */
+export function buildObsFileName(track: {
+  readonly title: string
+  readonly artist?: string | undefined
+  readonly album?: string | undefined
+  readonly version?: string | undefined
+}): string {
+  // `%` 在 OBS 文件名格式里是占位符前缀
+  const clean = (value: string): string => sanitizeRecordingTitle(value.replace(/%/g, '_'))
+
+  const album = track.album?.trim() ? clean(track.album) : '单曲'
+  const artist = track.artist?.trim() ? clean(track.artist) : '未知艺人'
+  const version = track.version?.trim() ? ` (${clean(track.version)})` : ''
+
+  return `${album}--${artist} - ${clean(track.title)}${version}`
+}
