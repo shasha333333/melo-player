@@ -6,6 +6,8 @@ export interface ObsRecordingFlowDeps {
   readonly playback: RecordingPlayback
   readonly enterStageMode: () => Promise<void>
   readonly leaveStageMode: () => Promise<void>
+  /** OBS 输出文件名,不含扩展名 */
+  readonly outputName: () => string
   readonly captureRecordingMarker?: () => ObsRecordingMarkerTarget | null
 }
 
@@ -71,6 +73,8 @@ export class ObsRecordingFlow {
     if (this.deps.playback.getStatus() === null) {
       return
     }
+    // 开录前取一次,避免录制中途歌曲信息变化
+    const outputName = this.deps.outputName()
     const backend = this.deps.createBackend()
     const marker = this.deps.captureRecordingMarker?.() ?? null
     const run: ActiveObsRun = {
@@ -104,7 +108,7 @@ export class ObsRecordingFlow {
       run.starting = true
       run.startRequested = true
       try {
-        await backend.start()
+        await backend.start(outputName)
       } finally {
         run.starting = false
       }

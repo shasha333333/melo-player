@@ -82,6 +82,7 @@ function createHarness(
     markerOptions.capture ??
     vi.fn(() => (markerOptions.target !== undefined ? markerOptions.target : markerTarget))
   const deps: ObsRecordingFlowDeps = {
+    outputName: () => 'test',
     createBackend: () => backend,
     playback,
     captureRecordingMarker,

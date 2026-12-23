@@ -1215,6 +1215,7 @@ describe('MeloPlayerSession', () => {
         dispose: vi.fn(),
       }
       const flow = new ObsRecordingFlow({
+        outputName: () => 'test',
         createBackend: () => backend,
         playback: {
           replay: async () => {

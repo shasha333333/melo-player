@@ -16,6 +16,7 @@ import type {
 import type { CoverArtwork } from '../session/ports'
 import type { RecordingPlayback } from '../recording/recordingFlow'
 import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
+import { buildObsFileName } from '../recording/recordingFile'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
@@ -251,10 +252,20 @@ export function PosterStageView({
     },
     [onRecordingActiveChange],
   )
+  // 用 ref 读取当前歌曲信息,保持回调稳定,避免录制流程被重建
+  const trackInfoRef = useRef(song.trackInfo)
+  useEffect(() => {
+    trackInfoRef.current = song.trackInfo
+  }, [song.trackInfo])
+  const getObsOutputName = useCallback(() => {
+    const { title, artist, album } = trackInfoRef.current
+    return buildObsFileName({ title, artist, album })
+  }, [])
   const recording = useObsRecordingFlow({
     playback: recordingPlayback,
     setPureMode: setRecordingPureMode,
     captureRecordingMarker: getObsRecordingMarkerTarget,
+    outputName: getObsOutputName,
   })
   const recordingLocked = recording.locked
 
