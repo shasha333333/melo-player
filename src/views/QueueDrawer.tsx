@@ -8,6 +8,7 @@ interface QueueDrawerProps {
   readonly isOpen: boolean
   readonly controlsLocked: boolean
   readonly onSelectEntry: (index: number) => void
+  readonly onRandomSelect: () => void
   readonly query: string | null // null = 搜索框隐藏
   readonly onQueryChange: (query: string | null) => void
 }
@@ -17,6 +18,7 @@ export function QueueDrawer({
   isOpen,
   controlsLocked,
   onSelectEntry,
+  onRandomSelect,
   query,
   onQueryChange,
 }: QueueDrawerProps) {
@@ -37,6 +39,7 @@ export function QueueDrawer({
     visible.length - 1,
   )
   const scrollPosition = searching ? active : queue.currentIndex
+  const canRandomSelect = queue.entries.length > 1
 
   useEffect(() => {
     if (isOpen) {
@@ -101,6 +104,7 @@ export function QueueDrawer({
             className="queue-search-toggle"
             aria-label="搜索队列"
             aria-pressed={searching}
+            title="搜索队列"
             onClick={() => {
               onQueryChange(searching ? null : '')
             }}
@@ -117,6 +121,33 @@ export function QueueDrawer({
             >
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-4-4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="queue-random-toggle"
+            aria-label="随机播放"
+            aria-keyshortcuts="R"
+            title="随机播放（R）"
+            disabled={!canRandomSelect}
+            onClick={onRandomSelect}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m16 3 4 4-4 4" />
+              <path d="M4 7h2.5a5 5 0 0 1 4 2l3 4a5 5 0 0 0 4 2H20" />
+              <path d="m16 13 4 4-4 4" />
+              <path d="M4 17h2.5a5 5 0 0 0 3.1-1.1" />
+              <path d="m14.9 8.1.6-.8A5 5 0 0 1 19.5 5H20" />
             </svg>
           </button>
         </div>
@@ -164,7 +195,7 @@ export function QueueDrawer({
         ) : queue.origin === 'single' && queue.entries.length <= 1 ? (
           <p className="queue-hint queue-hint--muted">授权音乐文件夹后可显示整个目录。</p>
         ) : null}
-        <p className="queue-hint">↑ ↓ 切歌 · / 搜索 · Esc 收起</p>
+        <p className="queue-hint">↑ ↓ 切歌 · / 搜索 · R 随机 · Esc 收起</p>
       </section>
     </aside>
   )

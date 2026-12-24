@@ -999,31 +999,41 @@
   display: none;
 }
 
-.queue-drawer .queue-heading button.queue-search-toggle {
+.queue-drawer .queue-heading button:is(.queue-search-toggle, .queue-random-toggle) {
   display: grid;
   flex: none;
   place-items: center;
   width: 24px;
   height: 24px;
   min-height: 0;
-  margin: 0 0 0 auto;
+  margin: 0;
   padding: 0;
   border: 0;
   outline: none;
   color: inherit;
   background: transparent;
   box-shadow: none;
-  opacity: 0.5;
+  opacity: 0.38;
   cursor: pointer;
 }
 
-.queue-drawer .queue-heading button.queue-search-toggle:is(:hover, [aria-pressed='true']) {
-  opacity: 1;
+.queue-drawer .queue-heading button.queue-search-toggle {
+  margin-left: auto;
 }
 
-.queue-drawer .queue-heading button.queue-search-toggle:focus-visible {
-  color: #b08a4a;
-  opacity: 1;
+.queue-drawer .queue-heading button:is(.queue-search-toggle, .queue-random-toggle):not(:disabled):hover,
+.queue-drawer .queue-heading button.queue-search-toggle[aria-pressed='true'] {
+  opacity: 0.68;
+}
+
+.queue-drawer .queue-heading button:is(.queue-search-toggle, .queue-random-toggle):focus-visible {
+  color: inherit;
+  opacity: 0.68;
+}
+
+.queue-drawer .queue-heading button.queue-random-toggle:disabled {
+  opacity: 0.16;
+  cursor: default;
 }
 
 .queue-total {
