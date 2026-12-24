@@ -272,6 +272,19 @@ export function PosterStageView({
     outputName: getObsOutputName,
   })
   const recordingLocked = recording.locked
+  const handleRandomQueueEntry = useCallback(() => {
+    const currentIndex = queue.loadingIndex ?? queue.currentIndex
+    const candidates = queue.entries
+      .map((_, index) => index)
+      .filter((index) => index !== currentIndex)
+
+    if (candidates.length === 0) {
+      return
+    }
+
+    const randomIndex = candidates[Math.floor(Math.random() * candidates.length)]
+    onSelectQueueEntry(randomIndex)
+  }, [onSelectQueueEntry, queue.currentIndex, queue.entries, queue.loadingIndex])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -321,16 +334,15 @@ export function PosterStageView({
   useEffect(() => {
     const handlePlaybackKeyDown = (event: KeyboardEvent) => {
       const isSpace = event.code === 'Space'
-      const isReplay = event.key.toLowerCase() === 'r'
       const isRecord = event.key.toLowerCase() === 'v'
       if (recordingLocked) {
-        if (isSpace || isReplay || isRecord) {
+        if (isSpace || isRecord) {
           event.preventDefault()
         }
         return
       }
       if (
-        (!isSpace && !isReplay && !isRecord) ||
+        (!isSpace && !isRecord) ||
         event.repeat ||
         event.defaultPrevented ||
         event.isComposing ||
@@ -351,8 +363,6 @@ export function PosterStageView({
       if (isRecord) {
         setOpenDrawer(null)
         recording.start()
-      } else if (isReplay) {
-        void recordingPlayback.replay()
       } else if (playback.status === 'playing') {
         onPause()
       } else {
@@ -364,7 +374,7 @@ export function PosterStageView({
     return () => {
       window.removeEventListener('keydown', handlePlaybackKeyDown)
     }
-  }, [onPause, onPlay, playback.status, recording, recordingLocked, recordingPlayback])
+  }, [onPause, onPlay, playback.status, recording, recordingLocked])
 
   useEffect(() => {
     const handleQueueKeyDown = (event: KeyboardEvent) => {
@@ -380,25 +390,28 @@ export function PosterStageView({
       ) {
         return
       }
-       const isSearch = event.key === '/'
+      const isSearch = event.key === '/'
+      const isRandom = event.key.toLowerCase() === 'r'
       const isQueueToggle = event.key.toLowerCase() === 'l' || event.key.toLowerCase() === 'q'
       const isQueueNavigation =
         openDrawer === 'queue' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')
       const isQueueClose = openDrawer === 'queue' && event.key === 'Escape'
-      if (!isSearch && !isQueueToggle && !isQueueNavigation && !isQueueClose) {
+      if (!isSearch && !isRandom && !isQueueToggle && !isQueueNavigation && !isQueueClose) {
         return
       }
       if (event.repeat) {
         return
       }
-      if (isSearch || isQueueToggle || isQueueNavigation) {
+      if (isSearch || isRandom || isQueueToggle || isQueueNavigation) {
         const target = event.target
         if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null) {
           return
         }
       }
       event.preventDefault()
-      if (isSearch) {
+      if (isRandom) {
+        handleRandomQueueEntry()
+      } else if (isSearch) {
         setOpenDrawer('queue')
         setSearchQuery((current) => current ?? '')
         document.querySelector<HTMLInputElement>('.queue-search')?.focus()
@@ -419,7 +432,7 @@ export function PosterStageView({
     return () => {
       window.removeEventListener('keydown', handleQueueKeyDown)
     }
-  }, [isPureMode, onSelectQueueEntry, openDrawer, queue, recordingLocked])
+  }, [handleRandomQueueEntry, isPureMode, onSelectQueueEntry, openDrawer, queue, recordingLocked])
 
   return (
     <div
@@ -553,6 +566,7 @@ export function PosterStageView({
               isOpen={openDrawer === 'queue' && !recordingLocked}
               controlsLocked={recordingLocked}
               onSelectEntry={onSelectQueueEntry}
+              onRandomSelect={handleRandomQueueEntry}
               query={searchQuery}
               onQueryChange={setSearchQuery}
             />
