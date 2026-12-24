@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: 授权音乐目录成为队列 + 手动切歌
 
-**Status:** in-review
+**Status:** accepted
 
 - [x] 搜索框默认隐藏；`/`（抽屉未开则同时打开）或搜索图标展开并聚焦，再点图标清空并隐藏；纯净模式与录制锁定期间 `/` 无效。
 - [x] 搜索框位于标题行内、图标左侧，展开时列表不下移；图标与搜索框无方框边框。
@@ -20,4 +20,4 @@
 ## Comments
 
 - 2026-12-24 实现：新增 `src/queue/queueSearch.ts`（`toTokens` / `matchEntry`，零依赖）；`QueueDrawer` 增加搜索框、图标、过滤与高亮；`PosterStageView` 持有搜索状态并在既有队列键盘监听中增加 `/`；样式在 `App.css`。
-- 验证：尚未补充单测与 Playwright 用例，勾选项待逐条验收。
+- 验证：尚未补充单测与 Playwright 用例，勾选项逐条验收。
