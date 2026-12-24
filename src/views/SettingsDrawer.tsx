@@ -58,6 +58,7 @@ interface SettingsDrawerProps {
   readonly onRestoreDefaultAppearance: () => void
 }
 
+
 const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly label: string }> = [
   { strategy: 'follow-cover', label: '跟随封面' },
   { strategy: 'light-paper', label: '亮纸' },
@@ -178,6 +179,9 @@ export function SettingsDrawer({
   const [presetName, setPresetName] = useState('')
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
+  const [coverUrl, setCoverUrl] = useState('')
+  const [coverUrlLoading, setCoverUrlLoading] = useState(false)
+  const [coverUrlError, setCoverUrlError] = useState<string | null>(null)
   const coverInputRef = useRef<HTMLInputElement>(null)
   const panelId = useId()
   const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
@@ -191,6 +195,82 @@ export function SettingsDrawer({
     }
   }
 
+  const handleCoverUrlImport = async () => {
+    const value = coverUrl.trim()
+
+    if (value.length === 0) {
+      setCoverUrlError('请先粘贴图片直链。')
+      return
+    }
+
+    let url: URL
+    try {
+      url = new URL(value)
+    } catch {
+      setCoverUrlError('图片链接格式无效，请检查后重试。')
+      return
+    }
+
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      setCoverUrlError('仅支持 HTTP 或 HTTPS 图片链接。')
+      return
+    }
+
+    setCoverUrlLoading(true)
+    setCoverUrlError(null)
+
+    try {
+      let response: Response
+      try {
+        response = await fetch(url.href, { mode: 'cors' })
+      } catch {
+        throw new Error('图片获取失败：网络连接失败，或图片服务器未开放跨域访问（CORS）。')
+      }
+
+      if (!response.ok) {
+        throw new Error(`图片获取失败（HTTP ${response.status}）。`)
+      }
+
+      const contentLength = Number(response.headers.get('content-length') ?? 0)
+      const maxImageSize = 10 * 1024 * 1024
+      if (contentLength > maxImageSize) {
+        throw new Error('图片过大，请使用不超过 10 MB 的图片。')
+      }
+
+      const blob = await response.blob()
+      if (blob.size === 0) {
+        throw new Error('获取到的图片为空。')
+      }
+      if (blob.size > maxImageSize) {
+        throw new Error('图片过大，请使用不超过 10 MB 的图片。')
+      }
+
+      const responseType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+      const mimeType = (blob.type || responseType || '').toLowerCase()
+      const extensionByType: Record<string, string> = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+      }
+      const extension = extensionByType[mimeType]
+
+      if (extension === undefined) {
+        throw new Error('链接返回的内容不是受支持的图片，请使用 PNG、JPEG 或 WebP 直链。')
+      }
+
+      const bitmap = await createImageBitmap(blob)
+      bitmap.close()
+
+      const file = new File([blob], `remote-cover.${extension}`, { type: mimeType })
+      onReplaceCover(file)
+      setCoverUrl('')
+    } catch (error) {
+      setCoverUrlError(error instanceof Error ? error.message : '封面导入失败，请检查图片链接。')
+    } finally {
+      setCoverUrlLoading(false)
+    }
+  }
+  
   return (
     <div className="ui-control-anchor">
       <button
@@ -492,15 +572,51 @@ export function SettingsDrawer({
           {!coverMissing && coverColorUnavailable && (
             <p className="panel-hint">内嵌封面无法读取或取色，已使用内置配色。</p>
           )}
+          <div className="preset-save-row">
+            <input
+              type="url"
+              aria-label="封面图片直链"
+              placeholder="粘贴图片直链（https://...）"
+              value={coverUrl}
+              disabled={coverUrlLoading}
+              aria-describedby={coverUrlError !== null ? `${panelId}-cover-url-error` : undefined}
+              onChange={(event) => {
+                setCoverUrl(event.currentTarget.value)
+                setCoverUrlError(null)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void handleCoverUrlImport()
+                }
+              }}
+            />
+            <button
+              className="panel-btn"
+              type="button"
+              disabled={coverUrlLoading || coverUrl.trim().length === 0}
+              onClick={() => {
+                void handleCoverUrlImport()
+              }}
+            >
+              {coverUrlLoading ? '正在导入…' : '导入封面'}
+            </button>
+          </div>
+          {coverUrlError !== null && (
+            <p id={`${panelId}-cover-url-error`} className="panel-hint" role="alert">
+              {coverUrlError}
+            </p>
+          )}
           <div className="cover-actions">
             <button
               className="panel-btn"
               type="button"
+              disabled={coverUrlLoading}
               onClick={() => {
                 coverInputRef.current?.click()
               }}
             >
-              选择封面图片
+              选择本地图片
             </button>
             <input
               ref={coverInputRef}
@@ -509,11 +625,12 @@ export function SettingsDrawer({
               accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
               tabIndex={-1}
               aria-hidden="true"
+              disabled={coverUrlLoading}
               onChange={handleCoverFileChange}
             />
           </div>
           <p className="panel-hint panel-hint--muted">
-            支持 PNG、JPEG 或 WebP；替换封面不会改变歌曲文字、歌词或播放状态。
+            支持 PNG、JPEG 或 WebP，图片直链需允许跨域读取，单张图片不超过 10 MB。替换封面不会改变歌曲文字、歌词或播放状态。
           </p>
           {coverError !== null && (
             <p className="panel-hint" role="alert">
