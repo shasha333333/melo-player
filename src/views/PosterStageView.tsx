@@ -237,6 +237,10 @@ export function PosterStageView({
   const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
   const [isPureMode, setIsPureMode] = useState(false)
   const [openDrawer, setOpenDrawer] = useState<'settings' | 'queue' | null>(null)
+  const [searchQuery, setSearchQuery] = useState<string | null>(null)
+  if (openDrawer !== 'queue' && searchQuery !== null) {
+    setSearchQuery(null)
+  }
   const [pureModeMessage, setPureModeMessage] = useState('')
   const { isFullscreen, fullscreenError, toggleFullscreen } = useFullscreenToggle()
   const { windowShadowRef, coverFrameRef, coverSheenRef, grainCanvasRef, ghostLineCanvasRef } =
@@ -376,24 +380,29 @@ export function PosterStageView({
       ) {
         return
       }
+       const isSearch = event.key === '/'
       const isQueueToggle = event.key.toLowerCase() === 'l' || event.key.toLowerCase() === 'q'
       const isQueueNavigation =
         openDrawer === 'queue' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')
       const isQueueClose = openDrawer === 'queue' && event.key === 'Escape'
-      if (!isQueueToggle && !isQueueNavigation && !isQueueClose) {
+      if (!isSearch && !isQueueToggle && !isQueueNavigation && !isQueueClose) {
         return
       }
       if (event.repeat) {
         return
       }
-      if (isQueueToggle || isQueueNavigation) {
+      if (isSearch || isQueueToggle || isQueueNavigation) {
         const target = event.target
         if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null) {
           return
         }
       }
       event.preventDefault()
-      if (isQueueToggle) {
+      if (isSearch) {
+        setOpenDrawer('queue')
+        setSearchQuery((current) => current ?? '')
+        document.querySelector<HTMLInputElement>('.queue-search')?.focus()
+      } else if (isQueueToggle) {
         setOpenDrawer((current) => (current === 'queue' ? null : 'queue'))
       } else if (isQueueClose) {
         setOpenDrawer(null)
@@ -544,6 +553,8 @@ export function PosterStageView({
               isOpen={openDrawer === 'queue' && !recordingLocked}
               controlsLocked={recordingLocked}
               onSelectEntry={onSelectQueueEntry}
+              query={searchQuery}
+              onQueryChange={setSearchQuery}
             />
           }
           playbackControl={
