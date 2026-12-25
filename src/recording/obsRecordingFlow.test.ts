@@ -358,3 +358,50 @@ describe('OBS recording flow', () => {
     expect(notice?.warning).toContain('无法自动生成')
   })
 })
+
+describe('cover export', () => {
+  it('runs with the output path after a completed recording', async () => {
+    const exportCover = vi.fn(async () => null)
+    const playback = new FakePlayback()
+    const flow = new ObsRecordingFlow({
+      createBackend: () => ({
+        preflight: async () => {},
+        start: async () => {},
+        stop: async () => ({ outputPath: 'D:/Videos/a.mp4' }),
+        cancel: async () => ({}),
+        dispose: () => {},
+      }),
+      playback,
+      enterStageMode: async () => {},
+      leaveStageMode: async () => {},
+      outputName: () => 'a',
+      captureCoverExport: () => exportCover,
+    })
+    await flow.start()
+    playback.setStatus('ended')
+    await vi.waitFor(() => expect(flow.getSnapshot().phase).toBe('idle'))
+    expect(exportCover).toHaveBeenCalledWith('D:/Videos/a.mp4')
+  })
+
+  it('does not run when the recording is cancelled', async () => {
+    const exportCover = vi.fn(async () => null)
+    const flow = new ObsRecordingFlow({
+      createBackend: () => ({
+        preflight: async () => {},
+        start: async () => {},
+        stop: async () => ({}),
+        cancel: async () => ({}),
+        dispose: () => {},
+      }),
+      playback: new FakePlayback(),
+      enterStageMode: async () => {},
+      leaveStageMode: async () => {},
+      outputName: () => 'a',
+      captureCoverExport: () => exportCover,
+    })
+    await flow.start()
+    flow.cancel()
+    await vi.waitFor(() => expect(flow.getSnapshot().phase).toBe('idle'))
+    expect(exportCover).not.toHaveBeenCalled()
+  })
+})

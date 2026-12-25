@@ -3,7 +3,11 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { RecordingFlowSnapshot, RecordingPlayback } from '../recording/recordingFlow'
 import { ObsBackend } from '../recording/ObsBackend'
 import { OBS_RECORDING_CONFIG } from '../recording/obsConfig'
-import { ObsRecordingFlow, type ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
+import {
+  ObsRecordingFlow,
+  type ObsCoverExport,
+  type ObsRecordingMarkerTarget,
+} from '../recording/obsRecordingFlow'
 
 export interface UseObsRecordingFlowOptions {
   readonly playback: RecordingPlayback
@@ -11,6 +15,7 @@ export interface UseObsRecordingFlowOptions {
   /** OBS 输出文件名(不含扩展名);必须用 useCallback 保持稳定 */
   readonly outputName: () => string
   readonly captureRecordingMarker?: () => ObsRecordingMarkerTarget | null
+  readonly captureCoverExport?: () => ObsCoverExport | null
 }
 
 export interface UseObsRecordingFlowResult {
@@ -41,6 +46,7 @@ export function useObsRecordingFlow({
   setPureMode,
   outputName,
   captureRecordingMarker,
+  captureCoverExport,
 }: UseObsRecordingFlowOptions): UseObsRecordingFlowResult {
   const flow = useMemo(
     () =>
@@ -48,6 +54,7 @@ export function useObsRecordingFlow({
         createBackend: () => new ObsBackend({ ...OBS_RECORDING_CONFIG }),
         outputName,
         captureRecordingMarker,
+        captureCoverExport,
         playback: {
           replay: () => playback.replay(),
           getStatus: () => playback.getStatus(),
@@ -71,7 +78,7 @@ export function useObsRecordingFlow({
           }
         },
       }),
-    [captureRecordingMarker, outputName, playback, setPureMode],
+    [captureCoverExport, captureRecordingMarker, outputName, playback, setPureMode],
   )
   const snapshot = useSyncExternalStore(flow.subscribe, flow.getSnapshot)
 
