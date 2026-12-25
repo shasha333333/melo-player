@@ -1,0 +1,730 @@
+diff -ruN a/src/export/coverCard.test.ts b/src/export/coverCard.test.ts
+--- a/src/export/coverCard.test.ts	1970-01-01 07:30:00.000000000 +0730
++++ b/src/export/coverCard.test.ts	2026-12-25 07:17:49.036509347 +0800
+@@ -0,0 +1,36 @@
++import { describe, expect, it } from 'vitest'
++
++import { COVER_CARD, layoutTitle } from './coverCard'
++import { coverFileNameFor } from './coverFileName'
++
++const measure = (text: string, size: number) => text.length * size * 0.8
++
++describe('layoutTitle', () => {
++  it('keeps a short title on one large line', () => {
++    expect(layoutTitle('Garden', measure)).toEqual({ fontSize: 64, lines: ['Garden'] })
++  })
++
++  it('wraps a long title into two lines inside the title area', () => {
++    const { fontSize, lines } = layoutTitle("Sgt. Pepper's Lonely Hearts Club Band", measure)
++    expect(lines).toHaveLength(2)
++    expect(lines.length * fontSize * 1.2).toBeLessThanOrEqual(COVER_CARD.titleMaxHeight)
++  })
++
++  it('truncates a title that cannot fit', () => {
++    const { lines } = layoutTitle('word '.repeat(60), measure)
++    expect(lines).toHaveLength(2)
++    expect(lines[1].endsWith('…')).toBe(true)
++  })
++
++  it('stays above the bottom safe area', () => {
++    const bottom = COVER_CARD.artTop + COVER_CARD.artSize + COVER_CARD.titleGap
++    expect(bottom + COVER_CARD.titleMaxHeight).toBeLessThanOrEqual(COVER_CARD.safeTop)
++  })
++})
++
++describe('coverFileNameFor', () => {
++  it('reuses the video name with a png extension', () => {
++    expect(coverFileNameFor('D:\\Arthur\\Videos\\单曲--A - B.mp4')).toBe('单曲--A - B.png')
++    expect(coverFileNameFor('D:/Videos/v1.2--A - B.mkv')).toBe('v1.2--A - B.png')
++  })
++})
+diff -ruN a/src/export/coverCard.ts b/src/export/coverCard.ts
+--- a/src/export/coverCard.ts	1970-01-01 07:30:00.000000000 +0730
++++ b/src/export/coverCard.ts	2026-12-25 07:17:48.976407945 +0800
+@@ -0,0 +1,267 @@
++import { coverToBlob } from '../media/coverBlob'
++import { drawPaperGrain } from '../motion/paperGrainCanvas'
++import type { CoverArtwork } from '../session/ports'
++import type { ResolvedTheme } from '../theme/posterTheme'
++
++/** 4:3 封面版式。底部 SAFE_TOP 以下只铺背景与纸纹。 */
++export const COVER_CARD = {
++  width: 1440,
++  height: 1080,
++  artSize: 626,
++  artTop: 80,
++  titleGap: 36,
++  titleMaxHeight: 122,
++  titleMaxWidth: 1240,
++  safeTop: 864,
++} as const
++
++const FONT_FAMILY = "'Cinzel', 'Noto Serif SC', serif"
++const MAX_FONT_SIZE = 64
++const MIN_FONT_SIZE = 32
++const LINE_HEIGHT = 1.2
++const LETTER_SPACING_EM = 0.22
++/** 舞台在 1080p 下的封面边长，用于按比例放大投影与圆角 */
++const STAGE_ART_SIZE = 486
++const GRAIN_WIDTH = 480
++const GRAIN_HEIGHT = 360
++
++export interface CoverCardInput {
++  readonly title: string
++  readonly cover: CoverArtwork
++  readonly theme: ResolvedTheme
++  /** 颗粒层关闭时传 0 */
++  readonly grainOpacity: number
++}
++
++export interface TitleLayout {
++  readonly fontSize: number
++  readonly lines: readonly string[]
++}
++
++type Measure = (text: string, fontSize: number) => number
++
++/** 西文按词、中日韩按字切分 */
++function tokenize(title: string): string[] {
++  return title.trim().match(/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]|\s+|[^\s\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]+/g) ?? []
++}
++
++function wrap(title: string, fontSize: number, measure: Measure): string[] {
++  const lines: string[] = []
++  let line = ''
++  for (const token of tokenize(title)) {
++    const next = line + token
++    if (line !== '' && measure(next.trimEnd(), fontSize) > COVER_CARD.titleMaxWidth) {
++      lines.push(line.trimEnd())
++      line = token.trimStart()
++    } else {
++      line = next
++    }
++  }
++  if (line.trim() !== '') {
++    lines.push(line.trimEnd())
++  }
++  return lines
++}
++
++/** 从大到小找第一个放得下的字号；仍放不下则在最小字号截断加省略号。 */
++export function layoutTitle(title: string, measure: Measure): TitleLayout {
++  const maxLines = (size: number): number =>
++    Math.min(2, Math.floor(COVER_CARD.titleMaxHeight / (size * LINE_HEIGHT)))
++  const fits = (lines: readonly string[], size: number): boolean =>
++    lines.length <= maxLines(size) &&
++    lines.every((line) => measure(line, size) <= COVER_CARD.titleMaxWidth)
++
++  for (let size = MAX_FONT_SIZE; size >= MIN_FONT_SIZE; size -= 2) {
++    const lines = wrap(title, size, measure)
++    if (fits(lines, size)) {
++      return { fontSize: size, lines }
++    }
++  }
++
++  const lines = wrap(title, MIN_FONT_SIZE, measure).slice(0, 2)
++  const clipped = lines.map((line, index) => {
++    const isLast = index === lines.length - 1
++    let text = line
++    while (
++      text !== '' &&
++      measure(isLast ? `${text}…` : text, MIN_FONT_SIZE) > COVER_CARD.titleMaxWidth
++    ) {
++      text = text.slice(0, -1)
++    }
++    return isLast ? `${text}…` : text
++  })
++  return { fontSize: MIN_FONT_SIZE, lines: clipped }
++}
++
++function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
++  const context = canvas.getContext('2d')
++  if (context === null) {
++    throw new Error('无法创建画布')
++  }
++  return context
++}
++
++function drawBackground(context: CanvasRenderingContext2D, theme: ResolvedTheme): void {
++  const { width, height } = COVER_CARD
++  const centerX = width / 2
++  const centerY = height * 0.44
++  const background = context.createRadialGradient(
++    centerX,
++    centerY,
++    0,
++    centerX,
++    centerY,
++    Math.hypot(centerX, height - centerY),
++  )
++  background.addColorStop(0, theme.tokens['--bg-center'])
++  background.addColorStop(1, theme.tokens['--bg-edge'])
++  context.fillStyle = background
++  context.fillRect(0, 0, width, height)
++
++  // 暗角：CSS 的 `ellipse at center`（farthest-corner）
++  context.save()
++  context.translate(width / 2, height / 2)
++  context.scale(width / Math.SQRT2, height / Math.SQRT2)
++  const vignette = context.createRadialGradient(0, 0, 0, 0, 0, 1)
++  vignette.addColorStop(0.44, 'rgba(0, 0, 0, 0)')
++  vignette.addColorStop(1, theme.tokens['--vignette-edge'])
++  context.fillStyle = vignette
++  context.fillRect(-1, -1, 2, 2)
++  context.restore()
++}
++
++function drawArtwork(
++  context: CanvasRenderingContext2D,
++  image: ImageBitmap,
++  theme: ResolvedTheme,
++): void {
++  const { width, artSize, artTop } = COVER_CARD
++  const x = (width - artSize) / 2
++  const scale = artSize / STAGE_ART_SIZE
++  const rgb = theme.tokens['--shadow-rgb']
++  const shadows =
++    theme.polarity === 'dark-gallery'
++      ? [
++          [28, 64, 0.62],
++          [6, 18, 0.35],
++        ]
++      : [
++          [26, 56, 0.14],
++          [6, 16, 0.07],
++        ]
++  const outline = (): void => {
++    context.beginPath()
++    context.roundRect(x, artTop, artSize, artSize, 3 * scale)
++  }
++
++  for (const [offsetY, blur, alpha] of shadows) {
++    context.save()
++    context.shadowColor = `rgba(${rgb}, ${alpha})`
++    context.shadowBlur = blur * scale
++    context.shadowOffsetY = offsetY * scale
++    context.fillStyle = theme.tokens['--bg-edge']
++    outline()
++    context.fill()
++    context.restore()
++  }
++
++  // 与舞台的 object-fit: cover 一致，非正方形封面居中裁切
++  const side = Math.min(image.width, image.height)
++  context.save()
++  outline()
++  context.clip()
++  context.imageSmoothingQuality = 'high'
++  context.drawImage(
++    image,
++    (image.width - side) / 2,
++    (image.height - side) / 2,
++    side,
++    side,
++    x,
++    artTop,
++    artSize,
++    artSize,
++  )
++  context.restore()
++
++  context.strokeStyle = theme.tokens['--cover-border']
++  context.lineWidth = scale
++  outline()
++  context.stroke()
++}
++
++async function drawTitle(
++  context: CanvasRenderingContext2D,
++  title: string,
++  theme: ResolvedTheme,
++): Promise<void> {
++  const font = (size: number): string => `500 ${size}px ${FONT_FAMILY}`
++  // 画布不会等待网页字体，先按实际文字加载
++  await document.fonts.load(font(MAX_FONT_SIZE), title)
++  const measure: Measure = (text, size) => {
++    context.font = font(size)
++    context.letterSpacing = `${size * LETTER_SPACING_EM}px`
++    return context.measureText(text).width
++  }
++  const { fontSize, lines } = layoutTitle(title, measure)
++  const spacing = fontSize * LETTER_SPACING_EM
++  context.font = font(fontSize)
++  context.letterSpacing = `${spacing}px`
++  context.fillStyle = theme.tokens['--ink-primary']
++  context.textAlign = 'center'
++  context.textBaseline = 'middle'
++  const top = COVER_CARD.artTop + COVER_CARD.artSize + COVER_CARD.titleGap
++  lines.forEach((line, index) => {
++    // 末字后的字距会让文字偏左，补回一半
++    context.fillText(
++      line,
++      COVER_CARD.width / 2 + spacing / 2,
++      top + fontSize * LINE_HEIGHT * (index + 0.5),
++    )
++  })
++}
++
++function drawGrain(
++  context: CanvasRenderingContext2D,
++  theme: ResolvedTheme,
++  opacity: number,
++): void {
++  if (opacity <= 0) {
++    return
++  }
++  const grain = document.createElement('canvas')
++  grain.width = GRAIN_WIDTH
++  grain.height = GRAIN_HEIGHT
++  drawPaperGrain(grain, 0)
++  context.save()
++  context.globalAlpha = opacity
++  context.globalCompositeOperation = theme.polarity === 'dark-gallery' ? 'overlay' : 'multiply'
++  context.drawImage(grain, 0, 0, COVER_CARD.width, COVER_CARD.height)
++  context.restore()
++}
++
++export async function renderCoverCard(input: CoverCardInput): Promise<Blob> {
++  const canvas = document.createElement('canvas')
++  canvas.width = COVER_CARD.width
++  canvas.height = COVER_CARD.height
++  const context = context2d(canvas)
++  const image = await createImageBitmap(coverToBlob(input.cover))
++  try {
++    drawBackground(context, input.theme)
++    drawArtwork(context, image, input.theme)
++    await drawTitle(context, input.title, input.theme)
++    drawGrain(context, input.theme, input.grainOpacity)
++  } finally {
++    image.close()
++  }
++
++  return new Promise((resolve, reject) => {
++    canvas.toBlob((blob) => {
++      if (blob === null) {
++        reject(new Error('PNG 编码失败'))
++      } else {
++        resolve(blob)
++      }
++    }, 'image/png')
++  })
++}
+diff -ruN a/src/export/coverFileName.ts b/src/export/coverFileName.ts
+--- a/src/export/coverFileName.ts	1970-01-01 07:30:00.000000000 +0730
++++ b/src/export/coverFileName.ts	2026-12-25 07:17:48.981199471 +0800
+@@ -0,0 +1,6 @@
++/** 取 OBS 返回路径的文件名，扩展名换成 .png。 */
++export function coverFileNameFor(outputPath: string): string {
++  const name = outputPath.split(/[\\/]/).pop() ?? ''
++  const base = name.replace(/\.[^.]*$/, '')
++  return `${base === '' ? 'cover' : base}.png`
++}
+diff -ruN a/src/export/coverFolder.ts b/src/export/coverFolder.ts
+--- a/src/export/coverFolder.ts	1970-01-01 07:30:00.000000000 +0730
++++ b/src/export/coverFolder.ts	2026-12-25 07:17:48.982816731 +0800
+@@ -0,0 +1,94 @@
++// 独立数据库，避免改动音乐目录所用数据库的版本
++const DATABASE_NAME = 'melo-player-cover-export'
++const STORE = 'handles'
++const KEY = 'cover-directory'
++
++export type CoverSaveResult =
++  | { readonly kind: 'folder'; readonly directoryName: string }
++  | { readonly kind: 'download' }
++
++function openDatabase(): Promise<IDBDatabase> {
++  return new Promise((resolve, reject) => {
++    const request = indexedDB.open(DATABASE_NAME, 1)
++    request.onupgradeneeded = () => {
++      request.result.createObjectStore(STORE)
++    }
++    request.onsuccess = () => resolve(request.result)
++    request.onerror = () => reject(request.error)
++  })
++}
++
++async function withStore<T>(
++  mode: IDBTransactionMode,
++  run: (store: IDBObjectStore) => IDBRequest<T>,
++): Promise<T> {
++  const database = await openDatabase()
++  try {
++    return await new Promise<T>((resolve, reject) => {
++      const transaction = database.transaction(STORE, mode)
++      const request = run(transaction.objectStore(STORE))
++      transaction.oncomplete = () => resolve(request.result)
++      transaction.onabort = () => reject(transaction.error)
++    })
++  } finally {
++    database.close()
++  }
++}
++
++/** 选择封面保存文件夹；取消返回 null。 */
++export async function chooseCoverFolder(): Promise<string | null> {
++  if (typeof window.showDirectoryPicker !== 'function') {
++    throw new Error('当前浏览器不支持选择文件夹')
++  }
++  let handle: FileSystemDirectoryHandle
++  try {
++    handle = await window.showDirectoryPicker({ mode: 'readwrite' })
++  } catch (error) {
++    if (error instanceof DOMException && error.name === 'AbortError') {
++      return null
++    }
++    throw error
++  }
++  await withStore('readwrite', (store) => store.put(handle, KEY))
++  return handle.name
++}
++
++async function writeToFolder(fileName: string, blob: Blob): Promise<string | null> {
++  try {
++    const handle = await withStore<FileSystemDirectoryHandle | undefined>('readonly', (store) =>
++      store.get(KEY),
++    )
++    if (
++      handle === undefined ||
++      (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted'
++    ) {
++      return null
++    }
++    const file = await handle.getFileHandle(fileName, { create: true })
++    const writable = await file.createWritable()
++    await writable.write(blob)
++    await writable.close()
++    return handle.name
++  } catch {
++    return null
++  }
++}
++
++function download(fileName: string, blob: Blob): void {
++  const url = URL.createObjectURL(blob)
++  const link = document.createElement('a')
++  link.href = url
++  link.download = fileName
++  link.click()
++  setTimeout(() => URL.revokeObjectURL(url), 1000)
++}
++
++/** 优先写入已授权文件夹，不可用时退回浏览器下载。 */
++export async function saveCoverFile(fileName: string, blob: Blob): Promise<CoverSaveResult> {
++  const directoryName = await writeToFolder(fileName, blob)
++  if (directoryName !== null) {
++    return { kind: 'folder', directoryName }
++  }
++  download(fileName, blob)
++  return { kind: 'download' }
++}
+diff -ruN a/src/recording/obsRecordingFlow.test.ts b/src/recording/obsRecordingFlow.test.ts
+--- a/src/recording/obsRecordingFlow.test.ts	2026-12-25 07:16:40.743733977 +0800
++++ b/src/recording/obsRecordingFlow.test.ts	2026-12-25 07:17:49.031916477 +0800
+@@ -358,3 +358,50 @@
+     expect(notice?.warning).toContain('无法自动生成')
+   })
+ })
++
++describe('cover export', () => {
++  it('runs with the output path after a completed recording', async () => {
++    const exportCover = vi.fn(async () => null)
++    const playback = new FakePlayback()
++    const flow = new ObsRecordingFlow({
++      createBackend: () => ({
++        preflight: async () => {},
++        start: async () => {},
++        stop: async () => ({ outputPath: 'D:/Videos/a.mp4' }),
++        cancel: async () => ({}),
++        dispose: () => {},
++      }),
++      playback,
++      enterStageMode: async () => {},
++      leaveStageMode: async () => {},
++      outputName: () => 'a',
++      captureCoverExport: () => exportCover,
++    })
++    await flow.start()
++    playback.setStatus('ended')
++    await vi.waitFor(() => expect(flow.getSnapshot().phase).toBe('idle'))
++    expect(exportCover).toHaveBeenCalledWith('D:/Videos/a.mp4')
++  })
++
++  it('does not run when the recording is cancelled', async () => {
++    const exportCover = vi.fn(async () => null)
++    const flow = new ObsRecordingFlow({
++      createBackend: () => ({
++        preflight: async () => {},
++        start: async () => {},
++        stop: async () => ({}),
++        cancel: async () => ({}),
++        dispose: () => {},
++      }),
++      playback: new FakePlayback(),
++      enterStageMode: async () => {},
++      leaveStageMode: async () => {},
++      outputName: () => 'a',
++      captureCoverExport: () => exportCover,
++    })
++    await flow.start()
++    flow.cancel()
++    await vi.waitFor(() => expect(flow.getSnapshot().phase).toBe('idle'))
++    expect(exportCover).not.toHaveBeenCalled()
++  })
++})
+diff -ruN a/src/recording/obsRecordingFlow.ts b/src/recording/obsRecordingFlow.ts
+--- a/src/recording/obsRecordingFlow.ts	2026-12-25 07:16:40.746354565 +0800
++++ b/src/recording/obsRecordingFlow.ts	2026-12-25 07:17:49.029717501 +0800
+@@ -9,8 +9,12 @@
+   /** OBS 输出文件名,不含扩展名 */
+   readonly outputName: () => string
+   readonly captureRecordingMarker?: () => ObsRecordingMarkerTarget | null
++  /** 开录时取一次歌曲快照；返回的函数在录制成功后执行，结果为警告文字或 null */
++  readonly captureCoverExport?: () => ObsCoverExport | null
+ }
+ 
++export type ObsCoverExport = (outputPath: string) => Promise<string | null>
++
+ export interface ObsRecordingMarkerTarget {
+   readonly fileName: string
+   readonly write:
+@@ -24,6 +28,7 @@
+ interface ActiveObsRun {
+   readonly backend: RecordingBackend
+   marker: ObsRecordingMarkerTarget | null
++  readonly coverExport: ObsCoverExport | null
+   stageEntered: boolean
+   startRequested: boolean
+   starting: boolean
+@@ -80,6 +85,7 @@
+     const run: ActiveObsRun = {
+       backend,
+       marker,
++      coverExport: this.deps.captureCoverExport?.() ?? null,
+       stageEntered: false,
+       startRequested: false,
+       starting: false,
+@@ -246,6 +252,21 @@
+         }
+       }
+     }
++    if (run.coverExport !== null) {
++      let coverWarning: string | null
++      if (outputPath === undefined || outputPath === '') {
++        coverWarning = '未导出封面：OBS 未返回视频文件路径。'
++      } else {
++        try {
++          coverWarning = await run.coverExport(outputPath)
++        } catch {
++          coverWarning = '视频已保存，但封面导出失败。可在设置里手动导出。'
++        }
++      }
++      if (coverWarning !== null) {
++        warning = warning === undefined ? coverWarning : `${warning} ${coverWarning}`
++      }
++    }
+     await this.endRun(run)
+     this.setSnapshot({
+       phase: 'idle',
+diff -ruN a/src/views/PosterStageView.tsx b/src/views/PosterStageView.tsx
+--- a/src/views/PosterStageView.tsx	2026-12-25 07:16:40.752438401 +0800
++++ b/src/views/PosterStageView.tsx	2026-12-25 07:17:49.031144705 +0800
+@@ -1,5 +1,8 @@
+ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+ 
++import { renderCoverCard } from '../export/coverCard'
++import { coverFileNameFor } from '../export/coverFileName'
++import { chooseCoverFolder, saveCoverFile } from '../export/coverFolder'
+ import { coverToBlob } from '../media/coverBlob'
+ import type { GhostLineFrame } from '../motion/ghostLine'
+ import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
+@@ -265,11 +268,74 @@
+     const { title, artist, album } = trackInfoRef.current
+     return buildObsFileName({ title, artist, album })
+   }, [])
++  // 封面导出读取最新的歌名、封面、主题与颗粒设置
++  const coverSourceRef = useRef({ title: poster.title, cover, theme, motion })
++  useEffect(() => {
++    coverSourceRef.current = { title: poster.title, cover, theme, motion }
++  }, [poster.title, cover, theme, motion])
++  const [coverExportMessage, setCoverExportMessage] = useState<string | null>(null)
++  const snapshotCoverExport = useCallback(() => {
++    const source = coverSourceRef.current
++    return async (fileName: string) => {
++      if (source.cover === null) {
++        return null
++      }
++      const blob = await renderCoverCard({
++        title: source.title,
++        cover: source.cover,
++        theme: source.theme,
++        grainOpacity: source.motion.paperGrain.enabled ? source.motion.paperGrain.opacity : 0,
++      })
++      return saveCoverFile(fileName, blob)
++    }
++  }, [])
++  const captureCoverExport = useCallback(() => {
++    const exportCover = snapshotCoverExport()
++    return async (outputPath: string) => {
++      const result = await exportCover(coverFileNameFor(outputPath))
++      if (result === null) {
++        return '当前歌曲没有封面，未导出封面图。'
++      }
++      return result.kind === 'download'
++        ? '封面已走浏览器下载（封面文件夹未选择或未授权）。'
++        : null
++    }
++  }, [snapshotCoverExport])
++  const handleExportCover = () => {
++    setCoverExportMessage('正在导出…')
++    void snapshotCoverExport()(`${getObsOutputName()}.png`).then(
++      (result) => {
++        setCoverExportMessage(
++          result === null
++            ? '当前歌曲没有封面。'
++            : result.kind === 'folder'
++              ? `已保存到「${result.directoryName}」。`
++              : '已通过浏览器下载。',
++        )
++      },
++      () => {
++        setCoverExportMessage('封面导出失败。')
++      },
++    )
++  }
++  const handleChooseCoverFolder = () => {
++    void chooseCoverFolder().then(
++      (name) => {
++        if (name !== null) {
++          setCoverExportMessage(`封面将保存到「${name}」。`)
++        }
++      },
++      () => {
++        setCoverExportMessage('无法选择封面文件夹。')
++      },
++    )
++  }
+   const recording = useObsRecordingFlow({
+     playback: recordingPlayback,
+     setPureMode: setRecordingPureMode,
+     captureRecordingMarker: getObsRecordingMarkerTarget,
+     outputName: getObsOutputName,
++    captureCoverExport,
+   })
+   const recordingLocked = recording.locked
+   const handleRandomQueueEntry = useCallback(() => {
+@@ -652,6 +718,9 @@
+           onReplaceLyricsFile={onReplaceLyricsFile}
+           onClearLyricsError={onClearLyricsError}
+           onReplaceCover={onReplaceCover}
++          coverExportMessage={coverExportMessage}
++          onExportCover={handleExportCover}
++          onChooseCoverFolder={handleChooseCoverFolder}
+           onToggleFullscreen={() => {
+             void toggleFullscreen()
+           }}
+diff -ruN a/src/views/SettingsDrawer.tsx b/src/views/SettingsDrawer.tsx
+--- a/src/views/SettingsDrawer.tsx	2026-12-25 07:16:40.753671280 +0800
++++ b/src/views/SettingsDrawer.tsx	2026-12-25 07:17:49.031713280 +0800
+@@ -48,6 +48,9 @@
+   readonly onReplaceLyricsFile: (file: File) => void
+   readonly onClearLyricsError: () => void
+   readonly onReplaceCover: (file: File) => void
++  readonly coverExportMessage: string | null
++  readonly onExportCover: () => void
++  readonly onChooseCoverFolder: () => void
+   readonly onToggleFullscreen: () => void
+   readonly onHideUi: () => void
+   readonly onApplyPreset: (presetId: string) => void
+@@ -167,6 +170,9 @@
+   onReplaceLyricsFile,
+   onClearLyricsError,
+   onReplaceCover,
++  coverExportMessage,
++  onExportCover,
++  onChooseCoverFolder,
+   onToggleFullscreen,
+   onHideUi,
+   onApplyPreset,
+@@ -638,6 +644,33 @@
+             </p>
+           )}
+         </section>
++
++        <section className="panel-section" aria-labelledby={`${panelId}-export-heading`}>
++          <h2 id={`${panelId}-export-heading`} className="panel-label">
++            封面导出（4:3）
++          </h2>
++          <div className="display-actions">
++            <button
++              className="panel-btn"
++              type="button"
++              disabled={coverMissing}
++              onClick={onExportCover}
++            >
++              导出封面
++            </button>
++            <button className="panel-btn" type="button" onClick={onChooseCoverFolder}>
++              选择保存文件夹
++            </button>
++          </div>
++          <p className="panel-hint panel-hint--muted">
++            录制成功后自动导出。建议选 OBS 录制目录，封面会和视频同名。
++          </p>
++          {coverExportMessage !== null && (
++            <p className="panel-hint" role="status">
++              {coverExportMessage}
++            </p>
++          )}
++        </section>
+ 
+         <LyricsEditor
+           lyrics={lyrics}
+diff -ruN a/src/views/useObsRecordingFlow.ts b/src/views/useObsRecordingFlow.ts
+--- a/src/views/useObsRecordingFlow.ts	2026-12-25 07:16:40.755300101 +0800
++++ b/src/views/useObsRecordingFlow.ts	2026-12-25 07:17:49.030250604 +0800
+@@ -3,7 +3,11 @@
+ import type { RecordingFlowSnapshot, RecordingPlayback } from '../recording/recordingFlow'
+ import { ObsBackend } from '../recording/ObsBackend'
+ import { OBS_RECORDING_CONFIG } from '../recording/obsConfig'
+-import { ObsRecordingFlow, type ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
++import {
++  ObsRecordingFlow,
++  type ObsCoverExport,
++  type ObsRecordingMarkerTarget,
++} from '../recording/obsRecordingFlow'
+ 
+ export interface UseObsRecordingFlowOptions {
+   readonly playback: RecordingPlayback
+@@ -11,6 +15,7 @@
+   /** OBS 输出文件名(不含扩展名);必须用 useCallback 保持稳定 */
+   readonly outputName: () => string
+   readonly captureRecordingMarker?: () => ObsRecordingMarkerTarget | null
++  readonly captureCoverExport?: () => ObsCoverExport | null
+ }
+ 
+ export interface UseObsRecordingFlowResult {
+@@ -41,6 +46,7 @@
+   setPureMode,
+   outputName,
+   captureRecordingMarker,
++  captureCoverExport,
+ }: UseObsRecordingFlowOptions): UseObsRecordingFlowResult {
+   const flow = useMemo(
+     () =>
+@@ -48,6 +54,7 @@
+         createBackend: () => new ObsBackend({ ...OBS_RECORDING_CONFIG }),
+         outputName,
+         captureRecordingMarker,
++        captureCoverExport,
+         playback: {
+           replay: () => playback.replay(),
+           getStatus: () => playback.getStatus(),
+@@ -71,7 +78,7 @@
+           }
+         },
+       }),
+-    [captureRecordingMarker, outputName, playback, setPureMode],
++    [captureCoverExport, captureRecordingMarker, outputName, playback, setPureMode],
+   )
+   const snapshot = useSyncExternalStore(flow.subscribe, flow.getSnapshot)
+ 

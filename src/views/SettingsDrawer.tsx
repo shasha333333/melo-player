@@ -48,6 +48,10 @@ interface SettingsDrawerProps {
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
   readonly onReplaceCover: (file: File) => void
+  readonly coverTuner: ReactNode
+  readonly coverExportMessage: string | null
+  readonly onExportCover: () => void
+  readonly onChooseCoverFolder: () => void
   readonly onToggleFullscreen: () => void
   readonly onHideUi: () => void
   readonly onApplyPreset: (presetId: string) => void
@@ -167,6 +171,10 @@ export function SettingsDrawer({
   onReplaceLyricsFile,
   onClearLyricsError,
   onReplaceCover,
+  coverTuner,
+  coverExportMessage,
+  onExportCover,
+  onChooseCoverFolder,
   onToggleFullscreen,
   onHideUi,
   onApplyPreset,
@@ -635,6 +643,34 @@ export function SettingsDrawer({
           {coverError !== null && (
             <p className="panel-hint" role="alert">
               {coverError}
+            </p>
+          )}
+        </section>
+
+        <section className="panel-section" aria-labelledby={`${panelId}-export-heading`}>
+          <h2 id={`${panelId}-export-heading`} className="panel-label">
+            封面导出（4:3）
+          </h2>
+          {coverTuner}
+          <div className="display-actions">
+            <button
+              className="panel-btn"
+              type="button"
+              disabled={coverMissing}
+              onClick={onExportCover}
+            >
+              导出封面
+            </button>
+            <button className="panel-btn" type="button" onClick={onChooseCoverFolder}>
+              选择保存文件夹
+            </button>
+          </div>
+          <p className="panel-hint panel-hint--muted">
+            录制成功后自动导出。建议选 OBS 录制目录，封面会和视频同名。
+          </p>
+          {coverExportMessage !== null && (
+            <p className="panel-hint" role="status">
+              {coverExportMessage}
             </p>
           )}
         </section>

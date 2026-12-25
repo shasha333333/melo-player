@@ -1,0 +1,278 @@
+diff -ruN a/src/export/coverCard.test.ts b/src/export/coverCard.test.ts
+--- a/src/export/coverCard.test.ts	2026-12-25 07:17:49.036509347 +0800
++++ b/src/export/coverCard.test.ts	2026-12-25 07:35:21.296815387 +0800
+@@ -1,13 +1,13 @@
+ import { describe, expect, it } from 'vitest'
+ 
+-import { COVER_CARD, layoutTitle } from './coverCard'
++import { COVER_CARD, coverCardTop, layoutTitle } from './coverCard'
+ import { coverFileNameFor } from './coverFileName'
+ 
+ const measure = (text: string, size: number) => text.length * size * 0.8
+ 
+ describe('layoutTitle', () => {
+   it('keeps a short title on one large line', () => {
+-    expect(layoutTitle('Garden', measure)).toEqual({ fontSize: 64, lines: ['Garden'] })
++    expect(layoutTitle('Garden', measure)).toEqual({ fontSize: 72, lines: ['Garden'] })
+   })
+ 
+   it('wraps a long title into two lines inside the title area', () => {
+@@ -22,9 +22,22 @@
+     expect(lines[1].endsWith('…')).toBe(true)
+   })
+ 
+-  it('stays above the bottom safe area', () => {
+-    const bottom = COVER_CARD.artTop + COVER_CARD.artSize + COVER_CARD.titleGap
+-    expect(bottom + COVER_CARD.titleMaxHeight).toBeLessThanOrEqual(COVER_CARD.safeTop)
++  it('keeps the block inside the frame and above the safe area', () => {
++    for (const [lines, size] of [
++      [1, 72],
++      [2, 54],
++    ]) {
++      const top = coverCardTop(lines, size)
++      const bottom =
++        top +
++        COVER_CARD.artSize +
++        COVER_CARD.titleGap +
++        lines * size * 1.2 +
++        COVER_CARD.subtitleGap +
++        COVER_CARD.subtitleSize * 1.2
++      expect(top).toBeGreaterThan(40)
++      expect(bottom).toBeLessThanOrEqual(COVER_CARD.safeBottom + 1)
++    }
+   })
+ })
+ 
+diff -ruN a/src/export/coverCard.ts b/src/export/coverCard.ts
+--- a/src/export/coverCard.ts	2026-12-25 07:17:48.976407945 +0800
++++ b/src/export/coverCard.ts	2026-12-25 07:35:38.081928202 +0800
+@@ -3,30 +3,36 @@
+ import type { CoverArtwork } from '../session/ports'
+ import type { ResolvedTheme } from '../theme/posterTheme'
+ 
+-/** 4:3 封面版式。底部 SAFE_TOP 以下只铺背景与纸纹。 */
++/** 4:3 封面版式。图文整组垂直居中偏上，safeBottom 以下只铺背景与纸纹。 */
+ export const COVER_CARD = {
+   width: 1440,
+   height: 1080,
+-  artSize: 626,
+-  artTop: 80,
+-  titleGap: 36,
+-  titleMaxHeight: 122,
+-  titleMaxWidth: 1240,
+-  safeTop: 864,
++  artSize: 648,
++  titleGap: 32,
++  titleMaxHeight: 132,
++  titleMaxWidth: 1200,
++  subtitleGap: 14,
++  subtitleSize: 40,
++  safeBottom: 924,
+ } as const
+ 
+ const FONT_FAMILY = "'Cinzel', 'Noto Serif SC', serif"
+-const MAX_FONT_SIZE = 64
+-const MIN_FONT_SIZE = 32
++const MAX_FONT_SIZE = 72
++const MIN_FONT_SIZE = 40
++const TITLE_WEIGHT = 600
+ const LINE_HEIGHT = 1.2
+-const LETTER_SPACING_EM = 0.22
++const LETTER_SPACING_EM = 0.14
+ /** 舞台在 1080p 下的封面边长，用于按比例放大投影与圆角 */
+ const STAGE_ART_SIZE = 486
+-const GRAIN_WIDTH = 480
+-const GRAIN_HEIGHT = 360
++const GRAIN_WIDTH = 720
++const GRAIN_HEIGHT = 540
++/** 静态图缩小后颗粒会被抹平，比舞台略强 */
++const GRAIN_BOOST = 1.4
+ 
+ export interface CoverCardInput {
+   readonly title: string
++  /** 歌名下方的小字（艺术家或专辑）；缺失时画一条短横线 */
++  readonly subtitle?: string | undefined
+   readonly cover: CoverArtwork
+   readonly theme: ResolvedTheme
+   /** 颗粒层关闭时传 0 */
+@@ -38,6 +44,18 @@
+   readonly lines: readonly string[]
+ }
+ 
++/** 按实际图文高度定顶边：居中偏上，且不越过底部安全区。 */
++export function coverCardTop(titleLines: number, fontSize: number): number {
++  const { height, artSize, titleGap, subtitleGap, subtitleSize, safeBottom } = COVER_CARD
++  const block =
++    artSize +
++    titleGap +
++    titleLines * fontSize * LINE_HEIGHT +
++    subtitleGap +
++    subtitleSize * LINE_HEIGHT
++  return Math.round(Math.min((height - block) * 0.42, safeBottom - block))
++}
++
+ type Measure = (text: string, fontSize: number) => number
+ 
+ /** 西文按词、中日韩按字切分 */
+@@ -134,19 +152,22 @@
+   context: CanvasRenderingContext2D,
+   image: ImageBitmap,
+   theme: ResolvedTheme,
++  artTop: number,
+ ): void {
+-  const { width, artSize, artTop } = COVER_CARD
++  const { width, artSize } = COVER_CARD
+   const x = (width - artSize) / 2
+   const scale = artSize / STAGE_ART_SIZE
+   const rgb = theme.tokens['--shadow-rgb']
+   const shadows =
+     theme.polarity === 'dark-gallery'
+       ? [
++          [40, 120, 0.4],
+           [28, 64, 0.62],
+           [6, 18, 0.35],
+         ]
+       : [
+-          [26, 56, 0.14],
++          [40, 120, 0.12],
++          [26, 56, 0.16],
+           [6, 16, 0.07],
+         ]
+   const outline = (): void => {
+@@ -190,35 +211,47 @@
+   context.stroke()
+ }
+ 
+-async function drawTitle(
+-  context: CanvasRenderingContext2D,
+-  title: string,
+-  theme: ResolvedTheme,
+-): Promise<void> {
+-  const font = (size: number): string => `500 ${size}px ${FONT_FAMILY}`
+-  // 画布不会等待网页字体，先按实际文字加载
+-  await document.fonts.load(font(MAX_FONT_SIZE), title)
+-  const measure: Measure = (text, size) => {
+-    context.font = font(size)
++const titleFont = (size: number): string => `${TITLE_WEIGHT} ${size}px ${FONT_FAMILY}`
++
++function measureTitle(context: CanvasRenderingContext2D): Measure {
++  return (text, size) => {
++    context.font = titleFont(size)
+     context.letterSpacing = `${size * LETTER_SPACING_EM}px`
+     return context.measureText(text).width
+   }
+-  const { fontSize, lines } = layoutTitle(title, measure)
++}
++
++function drawText(
++  context: CanvasRenderingContext2D,
++  { fontSize, lines }: TitleLayout,
++  subtitle: string,
++  theme: ResolvedTheme,
++  top: number,
++): void {
++  const { width, titleMaxWidth, subtitleGap, subtitleSize } = COVER_CARD
+   const spacing = fontSize * LETTER_SPACING_EM
+-  context.font = font(fontSize)
+-  context.letterSpacing = `${spacing}px`
+-  context.fillStyle = theme.tokens['--ink-primary']
++  context.save()
+   context.textAlign = 'center'
+   context.textBaseline = 'middle'
+-  const top = COVER_CARD.artTop + COVER_CARD.artSize + COVER_CARD.titleGap
++  context.font = titleFont(fontSize)
++  context.letterSpacing = `${spacing}px`
++  context.fillStyle = theme.tokens['--ink-primary']
+   lines.forEach((line, index) => {
+     // 末字后的字距会让文字偏左，补回一半
+-    context.fillText(
+-      line,
+-      COVER_CARD.width / 2 + spacing / 2,
+-      top + fontSize * LINE_HEIGHT * (index + 0.5),
+-    )
++    context.fillText(line, width / 2 + spacing / 2, top + fontSize * LINE_HEIGHT * (index + 0.5))
+   })
++
++  const middle =
++    top + lines.length * fontSize * LINE_HEIGHT + subtitleGap + (subtitleSize * LINE_HEIGHT) / 2
++  context.fillStyle = theme.tokens['--ink-secondary']
++  if (subtitle === '') {
++    context.fillRect(width / 2 - 28, middle - 1.5, 56, 3)
++  } else {
++    context.font = `600 ${subtitleSize}px ${FONT_FAMILY}`
++    context.letterSpacing = `${subtitleSize * 0.2}px`
++    context.fillText(subtitle, width / 2 + subtitleSize * 0.1, middle, titleMaxWidth)
++  }
++  context.restore()
+ }
+ 
+ function drawGrain(
+@@ -234,7 +267,7 @@
+   grain.height = GRAIN_HEIGHT
+   drawPaperGrain(grain, 0)
+   context.save()
+-  context.globalAlpha = opacity
++  context.globalAlpha = Math.min(1, opacity * GRAIN_BOOST)
+   context.globalCompositeOperation = theme.polarity === 'dark-gallery' ? 'overlay' : 'multiply'
+   context.drawImage(grain, 0, 0, COVER_CARD.width, COVER_CARD.height)
+   context.restore()
+@@ -247,9 +280,20 @@
+   const context = context2d(canvas)
+   const image = await createImageBitmap(coverToBlob(input.cover))
+   try {
++    const subtitle = input.subtitle?.trim() ?? ''
++    // 画布不会等待网页字体，先按实际文字加载
++    await document.fonts.load(titleFont(MAX_FONT_SIZE), `${input.title}${subtitle}`)
++    const layout = layoutTitle(input.title, measureTitle(context))
++    const artTop = coverCardTop(layout.lines.length, layout.fontSize)
+     drawBackground(context, input.theme)
+-    drawArtwork(context, image, input.theme)
+-    await drawTitle(context, input.title, input.theme)
++    drawArtwork(context, image, input.theme, artTop)
++    drawText(
++      context,
++      layout,
++      subtitle,
++      input.theme,
++      artTop + COVER_CARD.artSize + COVER_CARD.titleGap,
++    )
+     drawGrain(context, input.theme, input.grainOpacity)
+   } finally {
+     image.close()
+diff -ruN a/src/views/PosterStageView.tsx b/src/views/PosterStageView.tsx
+--- a/src/views/PosterStageView.tsx	2026-12-25 07:17:49.031144705 +0800
++++ b/src/views/PosterStageView.tsx	2026-12-25 07:35:21.296358803 +0800
+@@ -269,10 +269,22 @@
+     return buildObsFileName({ title, artist, album })
+   }, [])
+   // 封面导出读取最新的歌名、封面、主题与颗粒设置
+-  const coverSourceRef = useRef({ title: poster.title, cover, theme, motion })
++  const coverSourceRef = useRef({
++    title: poster.title,
++    subtitle: poster.artist ?? song.trackInfo.album,
++    cover,
++    theme,
++    motion,
++  })
+   useEffect(() => {
+-    coverSourceRef.current = { title: poster.title, cover, theme, motion }
+-  }, [poster.title, cover, theme, motion])
++    coverSourceRef.current = {
++      title: poster.title,
++      subtitle: poster.artist ?? song.trackInfo.album,
++      cover,
++      theme,
++      motion,
++    }
++  }, [poster.title, poster.artist, song.trackInfo.album, cover, theme, motion])
+   const [coverExportMessage, setCoverExportMessage] = useState<string | null>(null)
+   const snapshotCoverExport = useCallback(() => {
+     const source = coverSourceRef.current
+@@ -282,6 +294,7 @@
+       }
+       const blob = await renderCoverCard({
+         title: source.title,
++        subtitle: source.subtitle,
+         cover: source.cover,
+         theme: source.theme,
+         grainOpacity: source.motion.paperGrain.enabled ? source.motion.paperGrain.opacity : 0,

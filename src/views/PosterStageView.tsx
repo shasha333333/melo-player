@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 
+import { renderCoverCard } from '../export/coverCard'
+import { coverFileNameFor } from '../export/coverFileName'
+import { chooseCoverFolder, saveCoverFile } from '../export/coverFolder'
+import { loadCoverLayout, saveCoverLayout, type CoverLayout } from '../export/coverLayout'
 import { coverToBlob } from '../media/coverBlob'
 import type { GhostLineFrame } from '../motion/ghostLine'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
@@ -18,6 +22,8 @@ import type { RecordingPlayback } from '../recording/recordingFlow'
 import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 import { buildObsFileName } from '../recording/recordingFile'
 import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
+import { TITLE_FONT } from '../theme/posterTheme'
+import { CoverTuner } from './CoverTuner'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
 import { QueueDrawer } from './QueueDrawer'
@@ -265,11 +271,104 @@ export function PosterStageView({
     const { title, artist, album } = trackInfoRef.current
     return buildObsFileName({ title, artist, album })
   }, [])
+  // 封面导出读取最新的歌名、封面、主题与颗粒设置
+  const coverSourceRef = useRef({
+      title: poster.title,
+      subtitle: poster.artist ?? song.trackInfo.album,
+      cover,
+      theme,
+      motion,
+      motionFrame,
+    })
+  useEffect(() => {
+    coverSourceRef.current = {
+      title: poster.title,
+      subtitle: poster.artist ?? song.trackInfo.album,
+      cover,
+      theme,
+      motion,
+      motionFrame,
+    }
+  }, [poster.title, poster.artist, song.trackInfo.album, cover, theme, motion, motionFrame])
+  const [coverExportMessage, setCoverExportMessage] = useState<string | null>(null)
+  const [coverLayout, setCoverLayout] = useState(loadCoverLayout)
+  const coverLayoutRef = useRef(coverLayout)
+  const handleCoverLayoutChange = (next: CoverLayout) => {
+    coverLayoutRef.current = next
+    setCoverLayout(next)
+    saveCoverLayout(next)
+  }
+  const renderCover = useCallback(async (options: CoverLayout) => {
+    const source = coverSourceRef.current
+    if (source.cover === null) {
+      return null
+    }
+    return renderCoverCard({
+      title: source.title,
+      subtitle: source.subtitle,
+      cover: source.cover,
+      theme: source.theme,
+      grainOpacity: source.motion.paperGrain.enabled ? source.motion.paperGrain.opacity : 0,
+      layout: { ...options, mode: 'mobile' },
+      motionFrame: source.motionFrame,
+    })
+  }, [])
+  const snapshotCoverExport = useCallback(() => {
+    // 开录时固定内容与版式，录制中途的改动不影响这次导出
+    const rendered = renderCover(coverLayoutRef.current)
+    rendered.catch(() => {})
+    return async (fileName: string) => {
+      const blob = await rendered
+      return blob === null ? null : saveCoverFile(fileName, blob)
+    }
+  }, [renderCover])
+  const captureCoverExport = useCallback(() => {
+    const exportCover = snapshotCoverExport()
+    return async (outputPath: string) => {
+      const result = await exportCover(coverFileNameFor(outputPath))
+      if (result === null) {
+        return '当前歌曲没有封面，未导出封面图。'
+      }
+      return result.kind === 'download'
+        ? '封面已走浏览器下载（封面文件夹未选择或未授权）。'
+        : null
+    }
+  }, [snapshotCoverExport])
+  const handleExportCover = () => {
+    setCoverExportMessage('正在导出…')
+    void snapshotCoverExport()(`${getObsOutputName()}.png`).then(
+      (result) => {
+        setCoverExportMessage(
+          result === null
+            ? '当前歌曲没有封面。'
+            : result.kind === 'folder'
+              ? `已保存到「${result.directoryName}」。`
+              : '已通过浏览器下载。',
+        )
+      },
+      () => {
+        setCoverExportMessage('封面导出失败。')
+      },
+    )
+  }
+  const handleChooseCoverFolder = () => {
+    void chooseCoverFolder().then(
+      (name) => {
+        if (name !== null) {
+          setCoverExportMessage(`封面将保存到「${name}」。`)
+        }
+      },
+      () => {
+        setCoverExportMessage('无法选择封面文件夹。')
+      },
+    )
+  }
   const recording = useObsRecordingFlow({
     playback: recordingPlayback,
     setPureMode: setRecordingPureMode,
     captureRecordingMarker: getObsRecordingMarkerTarget,
     outputName: getObsOutputName,
+    captureCoverExport,
   })
   const recordingLocked = recording.locked
   const handleRandomQueueEntry = useCallback(() => {
@@ -444,6 +543,7 @@ export function PosterStageView({
         data-screen="poster"
         data-polarity={theme.polarity}
         data-theme-strategy={theme.strategy}
+        data-title-font={TITLE_FONT}
         data-pure-mode={isPureMode ? 'true' : 'false'}
         aria-label="歌词海报舞台"
       >
@@ -652,6 +752,31 @@ export function PosterStageView({
           onReplaceLyricsFile={onReplaceLyricsFile}
           onClearLyricsError={onClearLyricsError}
           onReplaceCover={onReplaceCover}
+          coverTuner={
+            openDrawer === 'settings' && cover !== null ? (
+              <CoverTuner
+                layout={coverLayout}
+                onChange={handleCoverLayoutChange}
+                contentKey={JSON.stringify([
+                  song.fileName,
+                  poster.title,
+                  poster.artist,
+                  song.trackInfo.album,
+                  cover.data.length,
+                  theme.polarity,
+                  theme.tokens['--bg-center'],
+                  motion.paperGrain,
+                  motionFrame.paperGrain?.tick ?? 0,
+                  Math.round(motionFrame.coverShadowBreath?.lift * 100) / 100,
+                  Math.round((motionFrame.embossedSheen?.opacity ?? 0) * 100) / 100,
+                ])}
+                render={renderCover}
+              />
+            ) : null
+          }
+          coverExportMessage={coverExportMessage}
+          onExportCover={handleExportCover}
+          onChooseCoverFolder={handleChooseCoverFolder}
           onToggleFullscreen={() => {
             void toggleFullscreen()
           }}

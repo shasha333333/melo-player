@@ -9,7 +9,11 @@ export interface ObsRecordingFlowDeps {
   /** OBS 输出文件名,不含扩展名 */
   readonly outputName: () => string
   readonly captureRecordingMarker?: () => ObsRecordingMarkerTarget | null
+  /** 开录时取一次歌曲快照；返回的函数在录制成功后执行，结果为警告文字或 null */
+  readonly captureCoverExport?: () => ObsCoverExport | null
 }
+
+export type ObsCoverExport = (outputPath: string) => Promise<string | null>
 
 export interface ObsRecordingMarkerTarget {
   readonly fileName: string
@@ -24,6 +28,7 @@ export interface ObsRecordingMarkerTarget {
 interface ActiveObsRun {
   readonly backend: RecordingBackend
   marker: ObsRecordingMarkerTarget | null
+  readonly coverExport: ObsCoverExport | null
   stageEntered: boolean
   startRequested: boolean
   starting: boolean
@@ -80,6 +85,7 @@ export class ObsRecordingFlow {
     const run: ActiveObsRun = {
       backend,
       marker,
+      coverExport: this.deps.captureCoverExport?.() ?? null,
       stageEntered: false,
       startRequested: false,
       starting: false,
@@ -244,6 +250,21 @@ export class ObsRecordingFlow {
         } catch {
           warning = '视频已保存，但 .rec 写入失败：无法写入授权目录。'
         }
+      }
+    }
+    if (run.coverExport !== null) {
+      let coverWarning: string | null
+      if (outputPath === undefined || outputPath === '') {
+        coverWarning = '未导出封面：OBS 未返回视频文件路径。'
+      } else {
+        try {
+          coverWarning = await run.coverExport(outputPath)
+        } catch {
+          coverWarning = '视频已保存，但封面导出失败。可在设置里手动导出。'
+        }
+      }
+      if (coverWarning !== null) {
+        warning = warning === undefined ? coverWarning : `${warning} ${coverWarning}`
       }
     }
     await this.endRun(run)

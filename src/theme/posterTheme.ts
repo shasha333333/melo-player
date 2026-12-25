@@ -1,6 +1,9 @@
 export type ThemeStrategy = 'follow-cover' | 'light-paper' | 'dark-gallery'
 export type Polarity = 'light-paper' | 'dark-gallery'
+export type TitleFont = 'default' | 'editorial'
 
+/** Poster title typography preset. */
+export const TITLE_FONT: TitleFont = 'default'
 export interface RgbColor {
   readonly r: number
   readonly g: number
