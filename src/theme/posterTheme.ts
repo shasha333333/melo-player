@@ -1,9 +1,11 @@
+
 export type ThemeStrategy = 'follow-cover' | 'light-paper' | 'dark-gallery'
 export type Polarity = 'light-paper' | 'dark-gallery'
 export type TitleFont = 'default' | 'editorial'
 
 /** Poster title typography preset. */
 export const TITLE_FONT: TitleFont = 'default'
+
 export interface RgbColor {
   readonly r: number
   readonly g: number
@@ -44,6 +46,16 @@ export interface ResolvedTheme {
 /** Brightness at or above this Rec.601 value selects the light-paper polarity. */
 export const FOLLOW_COVER_LUMINANCE_THRESHOLD = 0.54
 
+/** Maximum chroma used for adaptive ambient background tinting. */
+const AMBIENT_MAX_CHROMA = 0.085
+
+/** Minimum source chroma required to introduce a noticeable hue. */
+const AMBIENT_MIN_SOURCE_CHROMA = 0.005
+
+/** Maximum difference between neutral and cover-derived background color. */
+const AMBIENT_TINT_MIN = 0.25
+const AMBIENT_TINT_MAX = 0.65
+
 export function rec601Luminance({ r, g, b }: RgbColor): number {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255
 }
@@ -82,46 +94,218 @@ const DARK_GALLERY_PALETTE: ThemeTokens = {
   '--spectrum-color': 'rgba(236, 231, 220, 0.26)',
 }
 
-function deriveLightPaperTokens({ r, g, b }: RgbColor): ThemeTokens {
+interface OklchColor {
+  readonly l: number
+  readonly c: number
+  readonly h: number
+}
+
+interface AmbientTint {
+  readonly hue: number
+  readonly chroma: number
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function srgbToLinear(value: number): number {
+  const channel = clamp(value, 0, 255) / 255
+
+  return channel <= 0.04045
+    ? channel / 12.92
+    : ((channel + 0.055) / 1.055) ** 2.4
+}
+
+function linearToSrgb(value: number): number {
+  const channel = clamp(value, 0, 1)
+
+  return channel <= 0.0031308
+    ? channel * 12.92
+    : 1.055 * channel ** (1 / 2.4) - 0.055
+}
+
+/** Convert sRGB into OKLCH. */
+function rgbToOklch({ r, g, b }: RgbColor): OklchColor {
+  const red = srgbToLinear(r)
+  const green = srgbToLinear(g)
+  const blue = srgbToLinear(b)
+
+  const l = Math.cbrt(
+    0.4122214708 * red +
+      0.5363325363 * green +
+      0.0514459929 * blue,
+  )
+
+  const m = Math.cbrt(
+    0.2119034982 * red +
+      0.6806995451 * green +
+      0.1073969566 * blue,
+  )
+
+  const s = Math.cbrt(
+    0.0883024619 * red +
+      0.2817188376 * green +
+      0.6299787005 * blue,
+  )
+
+  const labL = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+  const labA = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const labB = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+
+  return {
+    l: labL,
+    c: Math.hypot(labA, labB),
+    h: Math.atan2(labB, labA),
+  }
+}
+
+/** Convert OKLCH into a CSS hexadecimal sRGB color. */
+function oklchToHex({ l, c, h }: OklchColor): string {
+  const a = c * Math.cos(h)
+  const b = c * Math.sin(h)
+
+  const labL = l + 0.3963377774 * a + 0.2158037573 * b
+  const labM = l - 0.1055613458 * a - 0.0638541728 * b
+  const labS = l - 0.0894841775 * a - 1.291485548 * b
+
+  const l3 = labL ** 3
+  const m3 = labM ** 3
+  const s3 = labS ** 3
+
+  const red = linearToSrgb(
+    4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+  )
+
+  const green = linearToSrgb(
+    -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+  )
+
+  const blue = linearToSrgb(
+    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3,
+  )
+
+  const toHex = (value: number) =>
+    Math.round(clamp(value, 0, 1) * 255)
+      .toString(16)
+      .padStart(2, '0')
+
+  return `#${toHex(red)}${toHex(green)}${toHex(blue)}`
+}
+
+/** Calculate adaptive ambient tint parameters from cover colors. */
+function analyzeAmbientTint(cover: CoverAnalysis): AmbientTint | null {
+  const { r, g, b } = cover.averageRgb
+
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+
+  const saturation = max === 0 ? 0 : (max - min) / max
+  const source = rgbToOklch(cover.averageRgb)
+
+  if (source.c < AMBIENT_MIN_SOURCE_CHROMA) {
+    return null
+  }
+
+  const strength =
+    AMBIENT_TINT_MIN +
+    (AMBIENT_TINT_MAX - AMBIENT_TINT_MIN) * (1 - saturation)
+
+  return {
+    hue: source.h,
+    chroma: clamp(
+      source.c * strength,
+      0,
+      AMBIENT_MAX_CHROMA,
+    ),
+  }
+}
+
+/** Generate a subtle cover-derived light paper background. */
+function deriveLightPaperTokens(cover: CoverAnalysis): ThemeTokens {
+  const tint = analyzeAmbientTint(cover)
+
+  if (tint === null) {
+    return LIGHT_PAPER_PALETTE
+  }
+
   return {
     ...LIGHT_PAPER_PALETTE,
-    '--bg-center': `rgb(${Math.min(250, r + 14)}, ${Math.min(248, g + 14)}, ${Math.min(244, b + 12)})`,
-    '--bg-edge': `rgb(${Math.max(185, r - 14)}, ${Math.max(180, g - 14)}, ${Math.max(172, b - 14)})`,
+    '--bg-center': oklchToHex({
+      l: 0.925,
+      c: tint.chroma,
+      h: tint.hue,
+    }),
+    '--bg-edge': oklchToHex({
+      l: 0.885,
+      c: tint.chroma * 0.55,
+      h: tint.hue,
+    }),
   }
 }
 
-function deriveDarkGalleryTokens({ r, g, b }: RgbColor): ThemeTokens {
+/** Generate a subtle cover-derived dark gallery background. */
+function deriveDarkGalleryTokens(cover: CoverAnalysis): ThemeTokens {
+  const tint = analyzeAmbientTint(cover)
+
+  if (tint === null) {
+    return DARK_GALLERY_PALETTE
+  }
+
   return {
     ...DARK_GALLERY_PALETTE,
-    '--bg-center': `rgb(${Math.max(18, Math.round(r * 0.45))}, ${Math.max(18, Math.round(g * 0.45))}, ${Math.max(20, Math.round(b * 0.45))})`,
-    '--bg-edge': `rgb(${Math.max(8, Math.round(r * 0.18))}, ${Math.max(8, Math.round(g * 0.18))}, ${Math.max(10, Math.round(b * 0.18))})`,
+    '--bg-center': oklchToHex({
+      l: 0.235,
+      c: tint.chroma,
+      h: tint.hue,
+    }),
+    '--bg-edge': oklchToHex({
+      l: 0.155,
+      c: tint.chroma * 0.55,
+      h: tint.hue,
+    }),
   }
 }
 
-export function resolveTheme(strategy: ThemeStrategy, cover: CoverAnalysis | null): ResolvedTheme {
+export function resolveTheme(
+  strategy: ThemeStrategy,
+  cover: CoverAnalysis | null,
+): ResolvedTheme {
   if (strategy === 'light-paper') {
-    return { strategy, polarity: 'light-paper', tokens: LIGHT_PAPER_PALETTE }
+    return {
+      strategy,
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    }
   }
 
   if (strategy === 'dark-gallery') {
-    return { strategy, polarity: 'dark-gallery', tokens: DARK_GALLERY_PALETTE }
+    return {
+      strategy,
+      polarity: 'dark-gallery',
+      tokens: DARK_GALLERY_PALETTE,
+    }
   }
 
   if (cover === null) {
-    return { strategy, polarity: 'light-paper', tokens: LIGHT_PAPER_PALETTE }
+    return {
+      strategy,
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    }
   }
 
   if (cover.luminance >= FOLLOW_COVER_LUMINANCE_THRESHOLD) {
     return {
       strategy,
       polarity: 'light-paper',
-      tokens: deriveLightPaperTokens(cover.averageRgb),
+      tokens: deriveLightPaperTokens(cover),
     }
   }
 
   return {
     strategy,
     polarity: 'dark-gallery',
-    tokens: deriveDarkGalleryTokens(cover.averageRgb),
+    tokens: deriveDarkGalleryTokens(cover),
   }
 }

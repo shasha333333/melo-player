@@ -166,19 +166,9 @@ function drawBackground(context: CanvasRenderingContext2D, theme: ResolvedTheme)
   background.addColorStop(1, theme.tokens['--bg-edge'])
   context.fillStyle = background
   context.fillRect(0, 0, width, height)
-
-  // 暗角：CSS 的 `ellipse at center`（farthest-corner）
-  // context.save()
-  // context.translate(width / 2, height / 2)
-  // context.scale(width / Math.SQRT2, height / Math.SQRT2)
-  // const vignette = context.createRadialGradient(0, 0, 0, 0, 0, 1)
-  // vignette.addColorStop(0.44, 'rgba(0, 0, 0, 0)')
-  // vignette.addColorStop(1, theme.tokens['--vignette-edge'])
-  // context.fillStyle = vignette
-  // context.fillRect(-1, -1, 2, 2)
-  // context.restore()
 }
 
+/** 对应播放器 .window-shadow-layer：重复窗格、模糊、径向遮罩与动效变换。 */
 function drawWindowShadow(
   context: CanvasRenderingContext2D,
   theme: ResolvedTheme,
@@ -187,23 +177,118 @@ function drawWindowShadow(
   if (!frame || frame.opacity <= 0) {
     return
   }
+
   const { width, height } = COVER_CARD
-  const cx = width * (0.5 + frame.translateXPercent / 100)
-  const cy = height * (0.44 + frame.translateYPercent / 100)
-  const radius = Math.max(width, height) * 0.56 * frame.scale
-  const rgb = theme.tokens['--shadow-rgb']
-  const isDark = theme.polarity === 'dark-gallery'
-  const maxAlpha = isDark ? 0.24 : 0.12
+  const tile = document.createElement('canvas')
+  tile.width = 168
+  tile.height = 168
+  const tileContext = context2d(tile)
+  tileContext.fillStyle = theme.tokens['--window-shadow-color']
+  tileContext.fillRect(95, 0, 73, 168)
+
+  // 播放器图层本身是 inset:-25%，先按 150% 舞台尺寸绘制，再裁回舞台。
+  const layerWidth = Math.round(width * 1.5)
+  const layerHeight = Math.round(height * 1.5)
+  const layer = document.createElement('canvas')
+  layer.width = layerWidth
+  layer.height = layerHeight
+  const layerContext = context2d(layer)
+  const pattern = layerContext.createPattern(tile, 'repeat')
+  if (pattern === null) {
+    return
+  }
+
+  layerContext.save()
+  layerContext.translate(layerWidth / 2, layerHeight / 2)
+  layerContext.rotate((-26 * Math.PI) / 180)
+  layerContext.translate(
+    (frame.translateXPercent / 100) * layerWidth,
+    (frame.translateYPercent / 100) * layerHeight,
+  )
+  layerContext.scale(frame.scale, frame.scale)
+  layerContext.filter = 'blur(28px)'
+  layerContext.fillStyle = pattern
+  layerContext.fillRect(-layerWidth, -layerHeight, layerWidth * 2, layerHeight * 2)
+  layerContext.restore()
+
+  // CSS mask: ellipse 75% 70% at 48% 46%, 20% → 68% → 100% 渐隐。
+  const mask = document.createElement('canvas')
+  mask.width = layerWidth
+  mask.height = layerHeight
+  const maskContext = context2d(mask)
+  maskContext.save()
+  maskContext.translate(layerWidth * 0.48, layerHeight * 0.46)
+  maskContext.scale(layerWidth * 0.75, layerHeight * 0.70)
+  const gradient = maskContext.createRadialGradient(0, 0, 0, 0, 0, 1)
+  gradient.addColorStop(0, 'rgba(0, 0, 0, 1)')
+  gradient.addColorStop(0.20, 'rgba(0, 0, 0, 1)')
+  gradient.addColorStop(0.68, 'rgba(0, 0, 0, 0.35)')
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  maskContext.fillStyle = gradient
+  maskContext.fillRect(-1, -1, 2, 2)
+  maskContext.restore()
+
+  layerContext.save()
+  layerContext.globalCompositeOperation = 'destination-in'
+  layerContext.drawImage(mask, 0, 0)
+  layerContext.restore()
 
   context.save()
-  context.globalAlpha = Math.min(maxAlpha, frame.opacity * (isDark ? 0.75 : 0.45))
-  const grad = context.createRadialGradient(cx, cy, radius * 0.06, cx, cy, radius)
-  grad.addColorStop(0, `rgba(${rgb}, ${isDark ? 0.42 : 0.24})`)
-  grad.addColorStop(0.55, `rgba(${rgb}, ${isDark ? 0.12 : 0.06})`)
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0)')
-  context.fillStyle = grad
-  context.fillRect(0, 0, width, height)
+  context.globalAlpha = frame.opacity
+  context.drawImage(layer, -width * 0.25, -height * 0.25)
   context.restore()
+}
+
+/** 对应播放器 .vignette-overlay 的 ellipse at center 渐变。 */
+function drawVignette(context: CanvasRenderingContext2D, theme: ResolvedTheme): void {
+  const { width, height } = COVER_CARD
+  context.save()
+  context.translate(width / 2, height / 2)
+  context.scale(width / 2, height / 2)
+  const gradient = context.createRadialGradient(0, 0, 0, 0, 0, 1)
+  gradient.addColorStop(0, 'rgba(0, 0, 0, 0)')
+  gradient.addColorStop(0.44, 'rgba(0, 0, 0, 0)')
+  gradient.addColorStop(1, theme.tokens['--vignette-edge'])
+  context.fillStyle = gradient
+  context.fillRect(-1, -1, 2, 2)
+  context.restore()
+}
+
+interface ShadowLayer {
+  readonly offsetX: number
+  readonly offsetY: number
+  readonly blur: number
+  readonly color: string
+}
+
+/** 将播放器最终生成的 box-shadow 字符串拆成 Canvas 可绘制的阴影层。 */
+function parseBoxShadow(value: string): ShadowLayer[] {
+  const layers: string[] = []
+  let depth = 0
+  let start = 0
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index]
+    if (char === '(') depth += 1
+    if (char === ')') depth -= 1
+    if (char === ',' && depth === 0) {
+      layers.push(value.slice(start, index).trim())
+      start = index + 1
+    }
+  }
+  layers.push(value.slice(start).trim())
+
+  return layers.flatMap((layer) => {
+    const match = layer.match(
+      /^(-?(?:\d+\.?\d*|\.\d+))(?:px)?\s+(-?(?:\d+\.?\d*|\.\d+))(?:px)?\s+((?:\d+\.?\d*|\.\d+))(?:px)?(?:\s+[-\d.]+px)?\s+(.+)$/,
+    )
+    if (!match || layer.includes('inset')) return []
+    return [{
+      offsetX: Number(match[1]),
+      offsetY: Number(match[2]),
+      blur: Number(match[3]),
+      color: match[4].trim(),
+    }]
+  })
 }
 
 function drawArtwork(
@@ -217,52 +302,44 @@ function drawArtwork(
   const { width } = COVER_CARD
   const x = (width - artSize) / 2
   const scale = artSize / STAGE_ART_SIZE
-  const rgb = theme.tokens['--shadow-rgb']
-  const lift = breath?.lift ?? 0
+  const radius = 3 * scale
   const isDark = theme.polarity === 'dark-gallery'
-
-  const shadows: ReadonlyArray<readonly [number, number, number]> = breath
-    ? [
-        [
-          20 + lift * 14,
-          48 + lift * 30,
-          isDark ? Math.min(0.75, 0.5 + lift * 0.14) : Math.min(0.2, 0.06 + lift * 0.045),
-        ],
-        [
-          6 + lift * 4,
-          16 + lift * 10,
-          isDark ? 0.28 : Math.min(0.11, 0.03 + lift * 0.02),
-        ],
-      ]
-    : isDark
-      ? [
-          [40, 120, 0.4],
-          [28, 64, 0.62],
-          [6, 18, 0.35],
-        ]
-      : [
-          [40, 120, 0.12],
-          [26, 56, 0.16],
-          [6, 16, 0.07],
-        ]
+  const shadowRgb = theme.tokens['--shadow-rgb']
 
   const outline = (): void => {
     context.beginPath()
-    context.roundRect(x, artTop, artSize, artSize, 3 * scale)
+    context.roundRect(x, artTop, artSize, artSize, radius)
   }
 
-  for (const [offsetY, blur, alpha] of shadows) {
+  // 使用播放器动效帧最终生成的 box-shadow，而不是在导出端另算一套呼吸曲线。
+  const playerShadow = breath?.boxShadow
+  const parsedShadows = playerShadow ? parseBoxShadow(playerShadow) : []
+  const shadows: readonly ShadowLayer[] = parsedShadows.length > 0
+    ? parsedShadows
+    : isDark
+      ? [
+          { offsetX: 0, offsetY: 28, blur: 64, color: `rgba(${shadowRgb}, 0.62)` },
+          { offsetX: 0, offsetY: 6, blur: 18, color: `rgba(${shadowRgb}, 0.35)` },
+        ]
+      : [
+          { offsetX: 0, offsetY: 26, blur: 56, color: `rgba(${shadowRgb}, 0.14)` },
+          { offsetX: 0, offsetY: 6, blur: 16, color: `rgba(${shadowRgb}, 0.07)` },
+        ]
+
+  // CSS 阴影列表中第一层位于最上方，因此 Canvas 反向绘制，保持遮盖顺序。
+  for (const shadow of [...shadows].reverse()) {
     context.save()
-    context.shadowColor = `rgba(${rgb}, ${alpha})`
-    context.shadowBlur = blur * scale
-    context.shadowOffsetY = offsetY * scale
+    context.shadowColor = shadow.color
+    context.shadowBlur = shadow.blur * scale
+    context.shadowOffsetX = shadow.offsetX * scale
+    context.shadowOffsetY = shadow.offsetY * scale
     context.fillStyle = theme.tokens['--bg-edge']
     outline()
     context.fill()
     context.restore()
   }
 
-  // 与舞台的 object-fit: cover 一致，非正方形封面居中裁切
+  // 与舞台的 object-fit: cover 一致，非正方形封面居中裁切。
   const side = Math.min(image.width, image.height)
   context.save()
   outline()
@@ -281,16 +358,35 @@ function drawArtwork(
   )
   context.restore()
 
+  // 对应 .cover-frame 的 1px 边框与 .cover-bevel 的上下内高光。
+  context.save()
   context.strokeStyle = theme.tokens['--cover-border']
   context.lineWidth = scale
   outline()
   context.stroke()
+
+  context.beginPath()
+  context.roundRect(x + scale / 2, artTop + scale / 2, artSize - scale, artSize - scale, radius)
+  context.clip()
+  context.lineWidth = scale
+  context.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+  context.beginPath()
+  context.moveTo(x, artTop + scale / 2)
+  context.lineTo(x + artSize, artTop + scale / 2)
+  context.stroke()
+  context.strokeStyle = 'rgba(42, 40, 37, 0.08)'
+  context.beginPath()
+  context.moveTo(x, artTop + artSize - scale / 2)
+  context.lineTo(x + artSize, artTop + artSize - scale / 2)
+  context.stroke()
+  context.restore()
 }
 
 function drawEmbossedSheen(
   context: CanvasRenderingContext2D,
   artTop: number,
   artSize: number,
+  theme: ResolvedTheme,
   frame: PosterMotionFrame['embossedSheen'] | undefined,
 ): void {
   if (!frame || frame.opacity <= 0 || frame.translateXPercent === null) {
@@ -299,24 +395,49 @@ function drawEmbossedSheen(
   const { width } = COVER_CARD
   const x = (width - artSize) / 2
   const scale = artSize / STAGE_ART_SIZE
-  const offset = (frame.translateXPercent / 100) * artSize
+  const isDark = theme.polarity === 'dark-gallery'
+
+  // 对齐播放器 .cover-sheen：inset:-40%、112deg，以及明暗主题各自的色阶。
+  const layerSize = artSize * 1.8
+  const layerLeft = x - artSize * 0.4
+  const layerTop = artTop - artSize * 0.4
+  const translateX = (frame.translateXPercent / 100) * layerSize
+  const centerX = layerLeft + layerSize / 2 + translateX
+  const centerY = layerTop + layerSize / 2
+  const angle = (112 * Math.PI) / 180
+  const halfLength = (layerSize * Math.SQRT2) / 2
+  const dx = Math.sin(angle) * halfLength
+  const dy = -Math.cos(angle) * halfLength
 
   context.save()
   context.beginPath()
   context.roundRect(x, artTop, artSize, artSize, 3 * scale)
   context.clip()
-  context.globalAlpha = Math.min(0.45, frame.opacity * 0.25)
-  const grad = context.createLinearGradient(
-    x + offset - artSize * 0.45,
-    artTop,
-    x + offset + artSize * 0.45,
-    artTop + artSize,
+  context.globalAlpha = frame.opacity
+  const gradient = context.createLinearGradient(
+    centerX - dx,
+    centerY - dy,
+    centerX + dx,
+    centerY + dy,
   )
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0)')
-  grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.9)')
-  grad.addColorStop(1, 'rgba(255, 255, 255, 0)')
-  context.fillStyle = grad
-  context.fillRect(x, artTop, artSize, artSize)
+  if (isDark) {
+    gradient.addColorStop(0, 'rgba(255, 250, 238, 0)')
+    gradient.addColorStop(0.38, 'rgba(255, 250, 238, 0)')
+    gradient.addColorStop(0.49, 'rgba(255, 250, 238, 0.16)')
+    gradient.addColorStop(0.5, 'rgba(255, 250, 238, 0.24)')
+    gradient.addColorStop(0.62, 'rgba(255, 250, 238, 0)')
+    gradient.addColorStop(1, 'rgba(255, 250, 238, 0)')
+  } else {
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 0)')
+    gradient.addColorStop(0.38, 'rgba(255, 255, 255, 0)')
+    gradient.addColorStop(0.49, 'rgba(255, 255, 255, 0.28)')
+    gradient.addColorStop(0.5, 'rgba(255, 253, 246, 0.42)')
+    gradient.addColorStop(0.52, 'rgba(255, 255, 255, 0.16)')
+    gradient.addColorStop(0.62, 'rgba(255, 255, 255, 0)')
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
+  }
+  context.fillStyle = gradient
+  context.fillRect(layerLeft + translateX, layerTop, layerSize, layerSize)
   context.restore()
 }
 
@@ -417,14 +538,14 @@ export async function renderCoverCard(input: CoverCardInput): Promise<Blob> {
     const artTop = coverCardTop(title.lines.length, title.fontSize, options)
 
     const motion = input.motionFrame
-    const grainOpacity = 0
-    // const grainOpacity = motion ? motion.paperGrain.opacity : input.grainOpacity
+    const grainOpacity = motion?.paperGrain.opacity ?? input.grainOpacity
     const grainTick = motion?.paperGrain.tick ?? 0
 
     drawBackground(context, input.theme)
-    // drawWindowShadow(context, input.theme, motion?.windowShadow)
+    drawWindowShadow(context, input.theme, motion?.windowShadow)
+    drawVignette(context, input.theme)
     drawArtwork(context, image, input.theme, artTop, options.artSize, motion?.coverShadowBreath)
-    drawEmbossedSheen(context, artTop, options.artSize, motion?.embossedSheen)
+    drawEmbossedSheen(context, artTop, options.artSize, input.theme, motion?.embossedSheen)
     drawText(
       context,
       title,
