@@ -2,12 +2,19 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import type { RecordingFlowSnapshot, RecordingPlayback } from '../recording/recordingFlow'
 import { ObsBackend } from '../recording/ObsBackend'
-import { OBS_RECORDING_CONFIG } from '../recording/obsConfig'
 import {
   ObsRecordingFlow,
   type ObsCoverExport,
   type ObsRecordingMarkerTarget,
 } from '../recording/obsRecordingFlow'
+
+// Keep the local WebSocket password out of production bundles.
+const configPath = '../recording/obsConfig.ts'
+const localConfig = import.meta.env.DEV
+  ? import.meta.glob<{
+      OBS_RECORDING_CONFIG: { url: string; password: string; sceneName: string }
+    }>('../recording/obsConfig.ts', { eager: true })[configPath]?.OBS_RECORDING_CONFIG
+  : undefined
 
 export interface UseObsRecordingFlowOptions {
   readonly playback: RecordingPlayback
@@ -51,7 +58,7 @@ export function useObsRecordingFlow({
   const flow = useMemo(
     () =>
       new ObsRecordingFlow({
-        createBackend: () => new ObsBackend({ ...OBS_RECORDING_CONFIG }),
+        createBackend: () => new ObsBackend(localConfig),
         outputName,
         captureRecordingMarker,
         captureCoverExport,

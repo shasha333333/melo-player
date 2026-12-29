@@ -12,19 +12,27 @@ const FILENAME_PARAMETER = { parameterCategory: 'Output', parameterName: 'Filena
 
 export class ObsBackend implements RecordingBackend {
   private obs = new OBSWebSocket()
-  constructor(private cfg: { url: string; password: string; sceneName: string }) {}
+  constructor(private cfg: { url: string; password: string; sceneName: string } | undefined) {}
+
+  private get config() {
+    if (!this.cfg) {
+      throw new Error('请在本机配置 src/recording/obsConfig.ts，并用 npm run dev 启动录制。')
+    }
+    return this.cfg
+  }
 
   async preflight() {
-    await this.obs.connect(this.cfg.url, this.cfg.password)
+    const { url, password, sceneName } = this.config
+    await this.obs.connect(url, password)
     const st = await this.obs.call('GetRecordStatus')
     if (st.outputActive) throw new Error('OBS 正在录制,请先停止')
     const { scenes } = await this.obs.call('GetSceneList')
-    if (!scenes.some((s) => s.sceneName === this.cfg.sceneName))
-      throw new Error(`OBS 里没有场景「${this.cfg.sceneName}」`)
+    if (!scenes.some((s) => s.sceneName === sceneName))
+      throw new Error(`OBS 里没有场景「${sceneName}」`)
   }
 
   async start(fileName: string) {
-    await this.obs.call('SetCurrentProgramScene', { sceneName: this.cfg.sceneName })
+    await this.obs.call('SetCurrentProgramScene', { sceneName: this.config.sceneName })
 
     const { parameterValue: previous } = await this.obs.call(
       'GetProfileParameter',
