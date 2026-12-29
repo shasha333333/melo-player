@@ -223,7 +223,7 @@ test('toggles the single-song queue drawer with L/Q, Esc, arrows and the setting
   await expect(queue.locator('.queue-item')).toHaveAttribute('aria-current', 'true')
   await expect(queue.locator('.queue-item')).toHaveText('long-tone')
   await expect(queue.getByText('授权音乐文件夹后可显示整个目录。')).toBeVisible()
-  await expect(queue.getByText('↑ ↓ 切歌 · Esc 收起')).toBeVisible()
+  await expect(queue.getByText('↑ ↓ 切歌 · / 搜索 · R 随机 · Esc 收起')).toBeVisible()
 
   await page.keyboard.press('l')
   await expect(queue).toBeHidden()
@@ -238,7 +238,8 @@ test('toggles the single-song queue drawer with L/Q, Esc, arrows and the setting
   await page.keyboard.press('ArrowDown')
   await expect(queue).toBeVisible()
   await expect(queue.locator('.queue-item')).toHaveText('long-tone')
-  await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible()
+  await expect(queue.getByRole('button', { name: '随机播放' })).toBeDisabled()
   await expect(page.getByText('00:00 / 00:03', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(queue).toBeHidden()

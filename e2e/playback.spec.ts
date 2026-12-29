@@ -85,30 +85,16 @@ test('preserves spaces in text controls without triggering playback', async ({ p
   await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
 })
 
-test('replays from the start with r before and after playback has ended', async ({ page }) => {
+test('R leaves a single-song queue unchanged and does not restart playback', async ({ page }) => {
   await openSong(page, 'long-tone.mp3')
   const timecode = page.getByText(/^\d{2}:\d{2} \/ \d{2}:\d{2}$/)
-
-  await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
   await page.keyboard.press('r')
-  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
-  await expect(timecode).toHaveText('00:00 / 00:03')
-
-  await expect(timecode).toHaveText('00:01 / 00:03', { timeout: 2500 })
-  await page.keyboard.press('r')
-  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
-  await expect(timecode).toHaveText('00:00 / 00:03')
-
+  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible()
+  await page.keyboard.press('Space')
   await expect(timecode).toHaveText('00:01 / 00:03', { timeout: 2500 })
   await page.keyboard.press('Space')
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
   await page.keyboard.press('r')
-  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
-  await expect(timecode).toHaveText('00:00 / 00:03')
-
-  await expect(page.getByRole('button', { name: '重播' })).toBeVisible({ timeout: 5000 })
-  await expect(timecode).toHaveText('00:03 / 00:03')
-  await page.keyboard.press('r')
-  await expect(page.getByRole('button', { name: '暂停' })).toBeVisible()
-  await expect(timecode).toHaveText('00:00 / 00:03')
+  await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+  await expect(timecode).toHaveText('00:01 / 00:03')
 })

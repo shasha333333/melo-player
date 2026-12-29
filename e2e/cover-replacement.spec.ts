@@ -28,7 +28,7 @@ async function openSongAndSettings(page: Page, fileName: string) {
 }
 
 async function selectCover(panel: ReturnType<Page['getByRole']>, name: string, buffer: Buffer) {
-  await expect(panel.getByRole('button', { name: '选择封面图片' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: '选择本地图片' })).toBeVisible()
   await panel
     .locator('input[type="file"][accept^="image/"]')
     .setInputFiles({ name, mimeType: 'image/png', buffer })
