@@ -1,8 +1,14 @@
-# Melo Player
+# Melo Player · 会跟着音乐走的歌词海报
 
-**本地优先的歌词海报播放器**：选一首本地歌曲，自动解析标签、封面与带时间轴歌词，进入 16:9 海报舞台。歌曲与预设只留在本机，无账号、无后端、不联网查素材。
+把一首本地歌曲放进浏览器，封面、歌名和同步歌词就能组成一张 16∶9 的动态海报。可以把它投到副屏上听歌，也可以用本机 OBS 把完整播放过程录成视频。
 
-<img width="3840" height="2160" alt="b7f6f68d131d871107a5ae59cc55c0ed" src="https://github.com/user-attachments/assets/2743fe19-c16f-4f26-8d38-2fc951f7b778" />
+## 第一次打开
+
+1. 按下方[安装与运行](#安装与运行)启动项目，用桌面版 Chrome 或 Edge 打开开发地址。
+2. 先选一首带封面和时间轴歌词的歌。没有内嵌歌词时，可以手动导入 LRC 文件。授权整个音乐目录后，还可以切歌和搜索队列。
+3. 按 `H` 隐藏操作控件，按空格暂停或继续。只想听歌和看歌词时，无需启动 OBS。
+
+<img width="3840" height="2160" alt="Melo Player 歌词海报播放界面" src="https://github.com/user-attachments/assets/2743fe19-c16f-4f26-8d38-2fc951f7b778" />
 
 ## 功能
 
@@ -47,7 +53,7 @@ npm run preview   # 默认 http://127.0.0.1:4173
 
 录制需要先配置并运行 OBS（obs-websocket 5.x）：专用场景捕获浏览器画面与网页音频，分辨率、帧率、编码和输出目录都在 OBS 里设置。
 
-复制 `src/recording/obsConfig.example.ts` 为 `obsConfig.ts`，填入 OBS 的地址、密码和场景名。`obsConfig.ts` 已忽略，不会提交。
+复制 [obsConfig.example.ts](src/recording/obsConfig.example.ts) 为 `obsConfig.ts`，填入 OBS 的地址、密码和场景名。`obsConfig.ts` 已忽略，不会提交。
 
 
 ## 质量检查
@@ -67,8 +73,8 @@ npm run preview   # 默认 http://127.0.0.1:4173
 
 ## 运行时约束
 
-- 不引入运行时 CDN、远程字体、分析或后端服务；核心界面必须可离线自包含（网络请求为零；四套字体的自托管在后续验收票收口）。
-- 歌曲音频、标签、封面、歌词与预设只能留在本机；录制成片也只在本机生成并经浏览器下载，不上传。
+- 不引入运行时 CDN、远程字体、分析或后端服务；核心界面必须可离线自包含（录制时需要连接本机 OBS；四套字体的自托管在后续验收票收口）。
+- 歌曲音频、标签、封面、歌词与预设只能留在本机；OBS 录制文件保存在本机配置的输出目录。
 - 目标是桌面 Chrome / Edge；代码保持标准 Web API，但不把 Firefox / Safari 或移动端作为当前验收门槛。
 
 ## 文档
