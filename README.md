@@ -6,7 +6,7 @@
 
 1. 按下方[安装与运行](#安装与运行)启动项目，用桌面版 Chrome 或 Edge 打开开发地址。
 2. 先选一首带封面和时间轴歌词的歌。没有内嵌歌词时，可以手动导入 LRC 文件。授权整个音乐目录后，还可以切歌和搜索队列。
-3. 按 `H` 隐藏操作控件，按空格暂停或继续。只想听歌和看歌词时，无需启动 OBS。
+3. 按 `H` 隐藏操作控件，按空格暂停或继续。播放和看歌词无需安装 OBS，也不用创建配置文件。
 
 <img width="3840" height="2160" alt="Melo Player 歌词海报播放界面" src="https://github.com/user-attachments/assets/2743fe19-c16f-4f26-8d38-2fc951f7b778" />
 
@@ -17,7 +17,7 @@
 - **歌词**：内嵌歌词与同目录 `.lrc`，可编辑、上传
 - **外观**：三态主题、四层呼吸动效、排版开关、命名预设、封面替换
 - **展示**：全屏、纯净模式、减少动态支持
-- **录制**：通过本机 OBS 一键录制整首歌
+- **录制**：在本地开发模式下连接 OBS 录制整首歌，详见[录制配置](#录制配置)
 
 详细行为见 [docs/features.md](docs/features.md)。
 
@@ -32,7 +32,7 @@
 | `/` | 搜索队列 |
 | `Esc` | 收起队列；录制中为取消录制 |
 | `H` | 进入 / 退出纯净模式 |
-| `V` | 开始录制 |
+| `V` | 开始录制（仅限已配置 OBS 的本地开发模式） |
 
 ## 环境要求
 
@@ -43,7 +43,7 @@
 ## 安装与运行
 
 ```bash
-npm install
+npm ci
 npm run dev       # 默认 http://localhost:5173
 npm run build     # 类型检查 + 生产构建到 dist/
 npm run preview   # 默认 http://127.0.0.1:4173
@@ -51,10 +51,15 @@ npm run preview   # 默认 http://127.0.0.1:4173
 
 ### 录制配置
 
-录制需要先配置并运行 OBS（obs-websocket 5.x）：专用场景捕获浏览器画面与网页音频，分辨率、帧率、编码和输出目录都在 OBS 里设置。
+**只听歌无需配置 OBS。** 录制功能仅支持本机运行的 `npm run dev`。生产构建和 `npm run preview` 可以播放音乐和显示歌词，但不能调用 OBS 录制。
 
-复制 [obsConfig.example.ts](src/recording/obsConfig.example.ts) 为 `obsConfig.ts`，填入 OBS 的地址、密码和场景名。`obsConfig.ts` 已忽略，不会提交。
+在 OBS 中启用 WebSocket 5.x 服务和身份验证，创建一个捕获浏览器画面与网页音频的场景。分辨率、帧率、编码和输出目录都在 OBS 里设置。
 
+1. 在 `src/recording/` 下复制 [obsConfig.example.ts](src/recording/obsConfig.example.ts)，新文件命名为 `obsConfig.ts`。已有配置请保留。
+2. 填入本机 OBS 的 WebSocket 地址、密码和场景名。配置文件已被 Git 忽略。
+3. 在本机运行或重启 `npm run dev`，选歌后按 `V` 录制。
+
+如果按 `V` 后提示缺少配置，先检查文件名和启动命令。开发服务器会向浏览器提供配置内容，请勿向其他设备开放，也不要把密码写入示例文件。
 
 ## 质量检查
 
