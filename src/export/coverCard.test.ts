@@ -7,8 +7,15 @@ import { COVER_LAYOUT_DEFAULTS, normalizeCoverLayout } from './coverLayout'
 const measure = (text: string, size: number) => text.length * size * 0.8
 
 describe('layoutTitle', () => {
-  it('keeps a short title on one large line', () => {
-    expect(layoutTitle('Garden', measure)).toEqual({ fontSize: 80, lines: ['Garden'] })
+  it('keeps a short title on one line at the default layout size', () => {
+    expect(layoutTitle('Garden', measure)).toEqual({
+      fontSize: COVER_LAYOUT_DEFAULTS.titleSize,
+      lines: ['Garden'],
+    })
+  })
+
+  it('uses the requested title size when the line fits', () => {
+    expect(layoutTitle('Garden', measure, 80)).toEqual({ fontSize: 80, lines: ['Garden'] })
   })
 
   it('wraps a long title into two lines inside the title area', () => {

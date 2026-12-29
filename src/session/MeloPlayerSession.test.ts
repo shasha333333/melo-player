@@ -1318,6 +1318,19 @@ const DARK_TONE: CoverAnalysis = {
   luminance: 0.3,
 }
 
+// Expected OKLCH tints for LIGHT_TONE and DARK_TONE, independent of the resolver.
+const LIGHT_TINT = {
+  ...LIGHT_PAPER_PALETTE,
+  '--bg-center': '#f0e4d8',
+  '--bg-edge': '#ded8d1',
+}
+
+const DARK_TINT = {
+  ...DARK_GALLERY_PALETTE,
+  '--bg-center': '#171f27',
+  '--bg-edge': '#090d11',
+}
+
 describe('MeloPlayerSession theme and cover', () => {
   function createThemedSession(analysis: CoverAnalysis | Error, cover = EMBEDDED_COVER) {
     const analyzer = createFakeCoverAnalyzer(analysis)
@@ -1354,15 +1367,11 @@ describe('MeloPlayerSession theme and cover', () => {
     expect(session.getSnapshot().theme).toEqual({
       strategy: 'follow-cover',
       polarity: 'light-paper',
-      tokens: {
-        ...LIGHT_PAPER_PALETTE,
-        '--bg-center': 'rgb(214, 194, 172)',
-        '--bg-edge': 'rgb(186, 180, 172)',
-      },
+      tokens: LIGHT_TINT,
     })
   })
 
-  it('chooses dark-gallery below the luminance threshold and applies the dark palette with derived background and shadow tokens', async () => {
+  it('chooses dark-gallery below the luminance threshold and applies the dark palette with tinted backgrounds and unchanged shadows', async () => {
     const { session } = createThemedSession(DARK_TONE)
 
     await session.selectAudioFile(createAudioFile())
@@ -1371,11 +1380,7 @@ describe('MeloPlayerSession theme and cover', () => {
     expect(session.getSnapshot().theme).toEqual({
       strategy: 'follow-cover',
       polarity: 'dark-gallery',
-      tokens: {
-        ...DARK_GALLERY_PALETTE,
-        '--bg-center': 'rgb(27, 36, 45)',
-        '--bg-edge': 'rgb(11, 14, 18)',
-      },
+      tokens: DARK_TINT,
     })
   })
 
@@ -1408,7 +1413,7 @@ describe('MeloPlayerSession theme and cover', () => {
     expect(session.getSnapshot().theme.polarity).toBe(polarity)
   })
 
-  it('clamps light-paper derived colors at the palette limits', async () => {
+  it('keeps the neutral light-paper palette for a pure white cover', async () => {
     const { session } = createThemedSession({
       averageRgb: { r: 255, g: 255, b: 255 },
       luminance: 1,
@@ -1416,12 +1421,14 @@ describe('MeloPlayerSession theme and cover', () => {
 
     await session.selectAudioFile(createAudioFile())
 
-    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(250, 248, 244)')
-    expect(session.getSnapshot().theme.tokens['--bg-edge']).toBe('rgb(241, 241, 241)')
-    expect(session.getSnapshot().theme.tokens['--bg-center']).not.toBe('#f4f2ec')
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'light-paper',
+      tokens: LIGHT_PAPER_PALETTE,
+    })
   })
 
-  it('clamps dark-gallery derived colors at the palette limits', async () => {
+  it('keeps the neutral dark-gallery palette for a pure black cover', async () => {
     const { session } = createThemedSession({
       averageRgb: { r: 0, g: 0, b: 0 },
       luminance: 0,
@@ -1429,9 +1436,11 @@ describe('MeloPlayerSession theme and cover', () => {
 
     await session.selectAudioFile(createAudioFile())
 
-    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(18, 18, 20)')
-    expect(session.getSnapshot().theme.tokens['--bg-edge']).toBe('rgb(8, 8, 10)')
-    expect(session.getSnapshot().theme.tokens['--shadow-rgb']).toBe('0, 0, 0')
+    expect(session.getSnapshot().theme).toEqual({
+      strategy: 'follow-cover',
+      polarity: 'dark-gallery',
+      tokens: DARK_GALLERY_PALETTE,
+    })
   })
 
   it('falls back to the built-in light-paper palette when follow-cover has no cover', async () => {
@@ -1483,7 +1492,7 @@ describe('MeloPlayerSession theme and cover', () => {
 
     await session.selectAudioFile(createAudioFile('first.mp3'))
     expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
-    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')
+    expect(session.getSnapshot().theme.tokens).toEqual(DARK_TINT)
 
     session.setThemeStrategy('light-paper')
     expect(session.getSnapshot().theme).toEqual({
@@ -1505,11 +1514,7 @@ describe('MeloPlayerSession theme and cover', () => {
     expect(session.getSnapshot().theme).toEqual({
       strategy: 'follow-cover',
       polarity: 'light-paper',
-      tokens: {
-        ...LIGHT_PAPER_PALETTE,
-        '--bg-center': 'rgb(214, 194, 172)',
-        '--bg-edge': 'rgb(186, 180, 172)',
-      },
+      tokens: LIGHT_TINT,
     })
 
     session.setThemeStrategy('dark-gallery')
@@ -1522,7 +1527,7 @@ describe('MeloPlayerSession theme and cover', () => {
     session.setThemeStrategy('follow-cover')
     expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
     expect(session.getSnapshot().theme.polarity).toBe('light-paper')
-    expect(session.getSnapshot().theme.tokens['--bg-edge']).toBe('rgb(186, 180, 172)')
+    expect(session.getSnapshot().theme.tokens).toEqual(LIGHT_TINT)
   })
 
   it('re-derives the polarity from the new cover while follow-cover is active', async () => {
@@ -1543,13 +1548,13 @@ describe('MeloPlayerSession theme and cover', () => {
 
     await session.selectAudioFile(createAudioFile('first.mp3'))
     expect(session.getSnapshot().theme.polarity).toBe('light-paper')
-    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(214, 194, 172)')
+    expect(session.getSnapshot().theme.tokens).toEqual(LIGHT_TINT)
 
     nextTone = DARK_TONE
     await session.selectAudioFile(createAudioFile('second.mp3'))
     expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
     expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
-    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')
+    expect(session.getSnapshot().theme.tokens).toEqual(DARK_TINT)
   })
 
   it('ignores late cover colour analysis from a superseded song selection', async () => {
@@ -1586,7 +1591,7 @@ describe('MeloPlayerSession theme and cover', () => {
     expect(session.getSnapshot().song?.cover).toBe(SECOND_EMBEDDED_COVER)
     expect(session.getSnapshot().theme.strategy).toBe('follow-cover')
     expect(session.getSnapshot().theme.polarity).toBe('dark-gallery')
-    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(27, 36, 45)')
+    expect(session.getSnapshot().theme.tokens).toEqual(DARK_TINT)
   })
 })
 
@@ -1652,7 +1657,7 @@ describe('MeloPlayerSession cover replacement', () => {
 
     session.setThemeStrategy('follow-cover')
     expect(session.getSnapshot().theme.polarity).toBe('light-paper')
-    expect(session.getSnapshot().theme.tokens['--bg-center']).toBe('rgb(214, 194, 172)')
+    expect(session.getSnapshot().theme.tokens).toEqual(LIGHT_TINT)
     expect(session.getSnapshot().song?.cover).toBe(secondUpload)
   })
 
