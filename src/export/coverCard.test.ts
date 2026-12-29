@@ -54,7 +54,7 @@ describe('normalizeCoverLayout', () => {
 
 describe('coverFileNameFor', () => {
   it('reuses the video name with a png extension', () => {
-    expect(coverFileNameFor('D:\\Arthur\\Videos\\单曲--A - B.mp4')).toBe('单曲--A - B.png')
+    expect(coverFileNameFor('D:\\Media\\Videos\\单曲--A - B.mp4')).toBe('单曲--A - B.png')
     expect(coverFileNameFor('D:/Videos/v1.2--A - B.mkv')).toBe('v1.2--A - B.png')
   })
 })
