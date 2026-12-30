@@ -1,0 +1,45 @@
+import type { Scene } from './modes'
+import type { ModeModule } from './studio'
+
+// Explicit imports keep the original poster free of mode code. Only the selected scene loads.
+export const registry: Record<Scene, () => Promise<ModeModule>> = {
+  // I · 古典绘画与印刷
+  oil: () => import('./print/oil'),
+  ink: () => import('./print/ink'),
+  swiss: () => import('./print/swiss'),
+  screen: () => import('./print/screen'),
+  etching: () => import('./print/etching'),
+  halftone: () => import('./print/halftone'),
+  // II · 光学镜头与暗房
+  tilt: () => import('./optics/tilt'),
+  film: () => import('./optics/film'),
+  aberration: () => import('./optics/aberration'),
+  glass: () => import('./optics/glass'),
+  safelight: () => import('./optics/safelight'),
+  // III · 流体与自然介质
+  smoke: () => import('./fields/smoke'),
+  aurora: () => import('./fields/aurora'),
+  ferro: () => import('./fields/ferro'),
+  drop: () => import('./fields/drop'),
+  haze: () => import('./fields/haze'),
+  // IV · 几何与拓扑空间
+  prism: () => import('./geometry/prism'),
+  terrain: () => import('./geometry/terrain'),
+  mobius: () => import('./geometry/mobius'),
+  dust: () => import('./geometry/dust'),
+  tunnel: () => import('./geometry/tunnel'),
+  // V · 声学仪器与矢量
+  knot: () => import('./instruments/knot'),
+  crt: () => import('./instruments/crt'),
+  vu: () => import('./instruments/vu'),
+  vector: () => import('./instruments/vector'),
+  // VI · 歌词与听感
+  spring: () => import('./stage/spring'),
+  orbit: () => import('./stage/orbit'),
+  cinema: () => import('./stage/cinema'),
+  bloom: () => import('./stage/bloom'),
+  vinyl: () => import('./stage/vinyl'),
+  tape: () => import('./stage/tape'),
+  room: () => import('./stage/room'),
+  midnight: () => import('./stage/midnight'),
+}
