@@ -13,7 +13,7 @@
 | `48f9956` | 封面预览与 1440 × 1080 PNG 共用绘制逻辑，录制时固定导出快照 |
 | `3581962` | 海报接入、设置折叠、封面粘贴与保存重试、队列和预设编辑优化 |
 
-**留待后续**　[会话层重构](../.scratch/melo-player-atmosphere/issues/01-session-loading.md)尚未启动。本轮已拆分封面解析、设置、快捷键和导出，选歌与队列切歌仍由 `MeloPlayerSession` 编排。
+**后续工作**　[票据索引](../.scratch/melo-player-atmosphere/spec.md#后续票据)共 8 项，均未实施。01 至 06 已写明改动范围和保留行为，07 与 08 分别讨论封面副本管理、氛围静帧导出。建议先处理[会话装载重构](../.scratch/melo-player-atmosphere/issues/01-session-loading.md)与[渲染资源回收](../.scratch/melo-player-atmosphere/issues/02-scene-resource-lifetime.md)。
 
 **交付边界**　按本轮要求未运行测试、静态检查、构建、画面验收或试听。实际运行表现尚未确认。
 
