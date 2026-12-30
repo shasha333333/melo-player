@@ -1,27 +1,29 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
-import { renderCoverCard } from '../export/coverCard'
-import { coverFileNameFor } from '../export/coverFileName'
-import { chooseCoverFolder, saveCoverFile } from '../export/coverFolder'
-import { loadCoverLayout, saveCoverLayout, type CoverLayout } from '../export/coverLayout'
-import { coverToBlob } from '../media/coverBlob'
+import type { AtmosphereAudio } from '../atmosphere/AtmosphereAudio'
+import type { VerseProps } from '../atmosphere/studio'
+import { SceneLayer } from '../atmosphere/SceneLayer'
+import { useInlineTiming } from '../atmosphere/inlineTiming'
+import { useAtmosphere } from '../atmosphere/useAtmosphere'
+import { useCoverExport } from './useCoverExport'
+import { PosterArtwork } from './PosterArtwork'
 import type { GhostLineFrame } from '../motion/ghostLine'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import { PAPER_GRAIN_HEIGHT, PAPER_GRAIN_WIDTH } from '../motion/paperGrainCanvas'
-import type { MotionLayerId, PosterMotionFrame, PosterMotionSettings } from '../motion/posterMotion'
-import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
+import type { PosterMotionFrame } from '../motion/posterMotion'
+import type { AppearanceSettingsProps } from './AppearanceSettings'
+import type { CoverEditorProps } from './CoverEditor'
+import type { PresetSettingsProps } from './PresetSettings'
 import type { SongQueueState } from '../queue/songQueue'
 import type {
   LoadedSong,
   PlaybackStatus,
-  Preset,
   TrackInfoField,
 } from '../session/MeloPlayerSession'
-import type { CoverArtwork } from '../session/ports'
 import type { RecordingPlayback } from '../recording/recordingFlow'
 import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 import { buildObsFileName } from '../recording/recordingFile'
-import type { ResolvedTheme, ThemeTokens, ThemeStrategy } from '../theme/posterTheme'
+import type { ResolvedTheme, ThemeTokens } from '../theme/posterTheme'
 import { TITLE_FONT } from '../theme/posterTheme'
 import { CoverTuner } from './CoverTuner'
 import { formatTimecode } from './formatTimecode'
@@ -29,28 +31,26 @@ import { LyricLineTransition } from './LyricLineTransition'
 import { QueueDrawer } from './QueueDrawer'
 import { SettingsDrawer } from './SettingsDrawer'
 import { useFullscreenToggle } from './useFullscreenToggle'
+import { TYPING_SHORTCUT_IGNORE_SELECTOR, usePosterShortcuts } from './usePosterShortcuts'
 import { usePosterMotionRenderer } from './usePosterMotionRenderer'
 import { useObsRecordingFlow } from './useObsRecordingFlow'
 import { VerticalProgressBar } from './VerticalProgressBar'
 
-interface PosterStageViewProps {
+interface PosterStageViewProps extends
+  Omit<AppearanceSettingsProps, 'atmosphere' | 'themeStrategy'>,
+  PresetSettingsProps,
+  Pick<CoverEditorProps, 'onReplaceCover' | 'onRestoreCover' | 'onClearCoverError' | 'onRetryCoverStorage' | 'coverError'> {
   readonly song: LoadedSong
+  readonly energy: number
+  readonly atmosphereAudio: AtmosphereAudio
   readonly queue: SongQueueState
   readonly theme: ResolvedTheme
-  readonly motion: PosterMotionSettings
   readonly motionFrame: PosterMotionFrame
-  readonly layout: PosterLayoutSettings
   readonly ghostLineFrame: GhostLineFrame
-  readonly reducedMotion: boolean
   readonly lyricDisplay: LyricDisplay
   readonly lyrics: LyricsState
   readonly lyricsError: string | null
-  readonly coverError: string | null
   readonly errorMessage: string | null
-  readonly presets: readonly Preset[]
-  readonly associatedPresetId: string | null
-  readonly presetNotice: string | null
-  readonly presetError: string | null
   readonly onPlay: () => void
   readonly onPause: () => void
   readonly onSeek: (seconds: number) => void
@@ -58,27 +58,11 @@ interface PosterStageViewProps {
   readonly onRecordingActiveChange: (active: boolean) => void
   readonly recordingPlayback: RecordingPlayback
   readonly getObsRecordingMarkerTarget: () => ObsRecordingMarkerTarget | null
-  readonly onSelectTheme: (strategy: ThemeStrategy) => void
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
-  readonly onSetMotionEnabled: (layer: MotionLayerId, enabled: boolean) => void
-  readonly onSetWindowShadowOpacity: (opacity: number) => void
-  readonly onSetCoverShadowBreathAmplitude: (amplitude: number) => void
-  readonly onSetPaperGrainOpacity: (opacity: number) => void
-  readonly onSetLayoutVisibility: (key: LayoutToggleKey, visible: boolean) => void
   readonly onApplyLyricsText: (rawText: string) => void
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
-  readonly onReplaceCover: (file: File) => void
-  readonly onApplyPreset: (presetId: string) => void
-  readonly onSavePreset: () => void
-  readonly onSavePresetAs: (name: string) => void
-  readonly onRenamePreset: (presetId: string, name: string) => void
-  readonly onDeletePreset: (presetId: string) => void
-  readonly onRestoreDefaultAppearance: () => void
 }
-
-const TYPING_SHORTCUT_IGNORE_SELECTOR =
-  'input, select, textarea, [contenteditable], [role="textbox"], [role="combobox"], [role="searchbox"]'
 
 function playbackActionLabel(status: PlaybackStatus): string {
   switch (status) {
@@ -131,70 +115,10 @@ function PlaybackIcon({ status }: { readonly status: PlaybackStatus }) {
   )
 }
 
-function EmbeddedCoverImage({
-  cover,
-  title,
-}: {
-  readonly cover: CoverArtwork
-  readonly title: string
-}) {
-  const imageRef = useRef<HTMLImageElement>(null)
-  const [undecodableCover, setUndecodableCover] = useState<CoverArtwork | null>(null)
-
-  useEffect(() => {
-    if (imageRef.current === null || undecodableCover === cover) {
-      return
-    }
-
-    const objectUrl = URL.createObjectURL(coverToBlob(cover))
-    imageRef.current.src = objectUrl
-
-    return () => {
-      URL.revokeObjectURL(objectUrl)
-    }
-  }, [cover, undecodableCover])
-
-  if (undecodableCover === cover) {
-    return <CoverPlaceholder />
-  }
-
-  return (
-    <img
-      ref={imageRef}
-      className="cover-image"
-      alt={`${title} 的封面`}
-      draggable={false}
-      onError={() => {
-        setUndecodableCover(cover)
-      }}
-    />
-  )
-}
-
-function CoverPlaceholder() {
-  return (
-    <div className="cover-placeholder" role="img" aria-label="暂无封面">
-      <svg className="cover-placeholder__art" viewBox="0 0 120 120" aria-hidden="true">
-        <circle cx="60" cy="60" r="43" fill="none" stroke="currentColor" strokeWidth="1" />
-        <circle
-          cx="60"
-          cy="60"
-          r="30"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1"
-          strokeDasharray="2 6"
-        />
-        <circle cx="60" cy="60" r="15" fill="none" stroke="currentColor" strokeWidth="1" />
-        <circle cx="60" cy="60" r="3.5" fill="currentColor" />
-      </svg>
-      <span className="cover-placeholder__caption">暂无封面</span>
-    </div>
-  )
-}
-
 export function PosterStageView({
   song,
+  energy,
+  atmosphereAudio,
   queue,
   theme,
   motion,
@@ -204,13 +128,7 @@ export function PosterStageView({
   reducedMotion,
   lyricDisplay,
   lyrics,
-  lyricsError,
-  coverError,
   errorMessage,
-  presets,
-  associatedPresetId,
-  presetNotice,
-  presetError,
   onPlay,
   onPause,
   onSeek,
@@ -218,29 +136,13 @@ export function PosterStageView({
   onRecordingActiveChange,
   recordingPlayback,
   getObsRecordingMarkerTarget,
-  onSelectTheme,
-  onSetTrackInfoField,
-  onSetMotionEnabled,
-  onSetWindowShadowOpacity,
-  onSetCoverShadowBreathAmplitude,
-  onSetPaperGrainOpacity,
-  onSetLayoutVisibility,
-  onApplyLyricsText,
-  onReplaceLyricsFile,
-  onClearLyricsError,
-  onReplaceCover,
-  onApplyPreset,
-  onSavePreset,
-  onSavePresetAs,
-  onRenamePreset,
-  onDeletePreset,
-  onRestoreDefaultAppearance,
+  ...settings
 }: PosterStageViewProps) {
   const { poster, playback, cover, coverColorUnavailable } = song
   const identity = [poster.artist, poster.year].filter((part) => part !== undefined).join(' // ')
   const timecode = `${formatTimecode(playback.positionSeconds)} / ${formatTimecode(playback.durationSeconds)}`
   const actionLabel = playbackActionLabel(playback.status)
-  const themeStyle: CSSProperties & ThemeTokens = { ...theme.tokens }
+  const themeStyle = theme.tokens as CSSProperties & ThemeTokens
   const [isPureMode, setIsPureMode] = useState(false)
   const [openDrawer, setOpenDrawer] = useState<'settings' | 'queue' | null>(null)
   const [searchQuery, setSearchQuery] = useState<string | null>(null)
@@ -264,105 +166,34 @@ export function PosterStageView({
   )
   // 用 ref 读取当前歌曲信息,保持回调稳定,避免录制流程被重建
   const trackInfoRef = useRef(song.trackInfo)
-  useEffect(() => {
+  useLayoutEffect(() => {
     trackInfoRef.current = song.trackInfo
   }, [song.trackInfo])
   const getObsOutputName = useCallback(() => {
     const { title, artist, album } = trackInfoRef.current
     return buildObsFileName({ title, artist, album })
   }, [])
-  // 封面导出读取最新的歌名、封面、主题与颗粒设置
-  const coverSourceRef = useRef({
-      title: poster.title,
-      subtitle: poster.artist ?? song.trackInfo.album,
-      cover,
-      theme,
-      motion,
-      motionFrame,
-    })
-  useEffect(() => {
-    coverSourceRef.current = {
-      title: poster.title,
-      subtitle: poster.artist ?? song.trackInfo.album,
-      cover,
-      theme,
-      motion,
-      motionFrame,
-    }
-  }, [poster.title, poster.artist, song.trackInfo.album, cover, theme, motion, motionFrame])
-  const [coverExportMessage, setCoverExportMessage] = useState<string | null>(null)
-  const [coverLayout, setCoverLayout] = useState(loadCoverLayout)
-  const coverLayoutRef = useRef(coverLayout)
-  const handleCoverLayoutChange = (next: CoverLayout) => {
-    coverLayoutRef.current = next
-    setCoverLayout(next)
-    saveCoverLayout(next)
-  }
-  const renderCover = useCallback(async (options: CoverLayout) => {
-    const source = coverSourceRef.current
-    if (source.cover === null) {
-      return null
-    }
-    return renderCoverCard({
-      title: source.title,
-      subtitle: source.subtitle,
-      cover: source.cover,
-      theme: source.theme,
-      grainOpacity: source.motion.paperGrain.enabled ? source.motion.paperGrain.opacity : 0,
-      layout: { ...options, mode: 'mobile' },
-      motionFrame: source.motionFrame,
-    })
+  const {
+    previewSource, coverLayout, coverExportMessage, handleCoverLayoutChange, readCard,
+    captureCoverExport, handleExportCover, handleChooseCoverFolder,
+  } = useCoverExport(song, theme, motion, motionFrame, getObsOutputName)
+  const coverTuner = useMemo(
+    () => openDrawer === 'settings' && cover !== null ? (
+      <CoverTuner
+        layout={coverLayout}
+        onChange={handleCoverLayoutChange}
+        contentKey={previewSource}
+        readCard={readCard}
+        cover={cover}
+      />
+    ) : null,
+    [openDrawer, cover, coverLayout, handleCoverLayoutChange, previewSource, readCard],
+  )
+  const hideUi = useCallback(() => {
+    setOpenDrawer(null)
+    setIsPureMode(true)
+    setPureModeMessage('已进入纯净模式，按 H 键恢复控制界面。')
   }, [])
-  const snapshotCoverExport = useCallback(() => {
-    // 开录时固定内容与版式，录制中途的改动不影响这次导出
-    const rendered = renderCover(coverLayoutRef.current)
-    rendered.catch(() => {})
-    return async (fileName: string) => {
-      const blob = await rendered
-      return blob === null ? null : saveCoverFile(fileName, blob)
-    }
-  }, [renderCover])
-  const captureCoverExport = useCallback(() => {
-    const exportCover = snapshotCoverExport()
-    return async (outputPath: string) => {
-      const result = await exportCover(coverFileNameFor(outputPath))
-      if (result === null) {
-        return '当前歌曲没有封面，未导出封面图。'
-      }
-      return result.kind === 'download'
-        ? '封面已走浏览器下载（封面文件夹未选择或未授权）。'
-        : null
-    }
-  }, [snapshotCoverExport])
-  const handleExportCover = () => {
-    setCoverExportMessage('正在导出…')
-    void snapshotCoverExport()(`${getObsOutputName()}.png`).then(
-      (result) => {
-        setCoverExportMessage(
-          result === null
-            ? '当前歌曲没有封面。'
-            : result.kind === 'folder'
-              ? `已保存到「${result.directoryName}」。`
-              : '已通过浏览器下载。',
-        )
-      },
-      () => {
-        setCoverExportMessage('封面导出失败。')
-      },
-    )
-  }
-  const handleChooseCoverFolder = () => {
-    void chooseCoverFolder().then(
-      (name) => {
-        if (name !== null) {
-          setCoverExportMessage(`封面将保存到「${name}」。`)
-        }
-      },
-      () => {
-        setCoverExportMessage('无法选择封面文件夹。')
-      },
-    )
-  }
   const recording = useObsRecordingFlow({
     playback: recordingPlayback,
     setPureMode: setRecordingPureMode,
@@ -371,167 +202,28 @@ export function PosterStageView({
     captureCoverExport,
   })
   const recordingLocked = recording.locked
-  const handleRandomQueueEntry = useCallback(() => {
-    const currentIndex = queue.loadingIndex ?? queue.currentIndex
-    const candidates = queue.entries
-      .map((_, index) => index)
-      .filter((index) => index !== currentIndex)
-
-    if (candidates.length === 0) {
-      return
-    }
-
-    const randomIndex = candidates[Math.floor(Math.random() * candidates.length)]
-    onSelectQueueEntry(randomIndex)
-  }, [onSelectQueueEntry, queue.currentIndex, queue.entries, queue.loadingIndex])
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (recordingLocked) {
-        if (event.key.toLowerCase() === 'h') {
-          event.preventDefault()
-        }
-        return
-      }
-      if (
-        event.repeat ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.key.toLowerCase() !== 'h'
-      ) {
-        return
-      }
-
-      const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return
-      }
-
-      const nextPure = !isPureMode
-      if (nextPure) {
-        setOpenDrawer(null)
-      }
-      setIsPureMode(nextPure)
-      setPureModeMessage(nextPure ? '已进入纯净模式，按 H 键恢复控制界面。' : '已退出纯净模式。')
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isPureMode, recordingLocked])
-
-  useEffect(() => {
-    const handlePlaybackKeyDown = (event: KeyboardEvent) => {
-      const isSpace = event.code === 'Space'
-      const isRecord = event.key.toLowerCase() === 'v'
-      if (recordingLocked) {
-        if (isSpace || isRecord) {
-          event.preventDefault()
-        }
-        return
-      }
-      if (
-        (!isSpace && !isRecord) ||
-        event.repeat ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        (isSpace && event.shiftKey)
-      ) {
-        return
-      }
-
-      const target = event.target
-      if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null) {
-        return
-      }
-
-      event.preventDefault()
-      if (isRecord) {
-        setOpenDrawer(null)
-        recording.start()
-      } else if (playback.status === 'playing') {
-        onPause()
-      } else {
-        onPlay()
-      }
-    }
-
-    window.addEventListener('keydown', handlePlaybackKeyDown)
-    return () => {
-      window.removeEventListener('keydown', handlePlaybackKeyDown)
-    }
-  }, [onPause, onPlay, playback.status, recording, recordingLocked])
-
-  useEffect(() => {
-    const handleQueueKeyDown = (event: KeyboardEvent) => {
-      if (recordingLocked || isPureMode) {
-        return
-      }
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey
-      ) {
-        return
-      }
-      const isSearch = event.key === '/'
-      const isRandom = event.key.toLowerCase() === 'r'
-      const isQueueToggle = event.key.toLowerCase() === 'l' || event.key.toLowerCase() === 'q'
-      const isQueueNavigation =
-        openDrawer === 'queue' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')
-      const isQueueClose = openDrawer === 'queue' && event.key === 'Escape'
-      if (!isSearch && !isRandom && !isQueueToggle && !isQueueNavigation && !isQueueClose) {
-        return
-      }
-      if (event.repeat) {
-        return
-      }
-      if (isSearch || isRandom || isQueueToggle || isQueueNavigation) {
-        const target = event.target
-        if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR) !== null) {
-          return
-        }
-      }
-      event.preventDefault()
-      if (isRandom) {
-        handleRandomQueueEntry()
-      } else if (isSearch) {
-        setOpenDrawer('queue')
-        setSearchQuery((current) => current ?? '')
-        document.querySelector<HTMLInputElement>('.queue-search')?.focus()
-      } else if (isQueueToggle) {
-        setOpenDrawer((current) => (current === 'queue' ? null : 'queue'))
-      } else if (isQueueClose) {
-        setOpenDrawer(null)
-      } else if (isQueueNavigation) {
-        const anchorIndex = queue.loadingIndex ?? queue.currentIndex
-        const nextIndex = event.key === 'ArrowUp' ? anchorIndex - 1 : anchorIndex + 1
-        if (nextIndex >= 0 && nextIndex < queue.entries.length) {
-          onSelectQueueEntry(nextIndex)
-        }
-      }
-    }
-
-    window.addEventListener('keydown', handleQueueKeyDown)
-    return () => {
-      window.removeEventListener('keydown', handleQueueKeyDown)
-    }
-  }, [handleRandomQueueEntry, isPureMode, onSelectQueueEntry, openDrawer, queue, recordingLocked])
+  const atmosphere = useAtmosphere(
+    song, theme.polarity, atmosphereAudio, recordingLocked, TYPING_SHORTCUT_IGNORE_SELECTOR,
+  )
+  const { HeroVerse, InlineVerse, NeighbourVerse } = atmosphere.active?.definition ?? {}
+  const words = useInlineTiming(
+    !!(HeroVerse || InlineVerse || NeighbourVerse), lyrics, lyricDisplay, playback.durationSeconds,
+  )
+  const verse: VerseProps = {
+    ...words,
+    seconds: playback.positionSeconds,
+    duration: playback.durationSeconds,
+    reducedMotion,
+  }
+  const startRecording = () => {
+    setOpenDrawer(null)
+    recording.start()
+  }
+  const handleRandomQueueEntry = usePosterShortcuts({
+    recordingLocked, isPureMode, status: playback.status, openDrawer, queue,
+    setOpenDrawer, setSearchQuery, setIsPureMode, setPureModeMessage,
+    onPlay, onPause, onStartRecording: startRecording, onSelectQueueEntry,
+  })
 
   return (
     <div
@@ -541,12 +233,28 @@ export function PosterStageView({
       <main
         className={`poster-stage ${theme.polarity}`}
         data-screen="poster"
+        data-atmosphere={atmosphere.active?.id}
+        style={atmosphere.style}
         data-polarity={theme.polarity}
         data-theme-strategy={theme.strategy}
         data-title-font={TITLE_FONT}
         data-pure-mode={isPureMode ? 'true' : 'false'}
         aria-label="歌词海报舞台"
       >
+        {atmosphere.active && (
+          <SceneLayer
+            active={atmosphere.active}
+            palette={atmosphere.palette}
+            song={song}
+            energy={energy}
+            amount={atmosphere.amount}
+            audio={atmosphereAudio}
+            verse={verse}
+          />
+        )}
+        {atmosphere.cue && !isPureMode && !recordingLocked && !openDrawer && (
+          <span key={atmosphere.cue} className="atmo-cue" role="status">{atmosphere.cue}</span>
+        )}
         <div ref={windowShadowRef} className="window-shadow-layer" aria-hidden="true" />
         <div className="vignette-overlay" aria-hidden="true" />
         <canvas
@@ -567,16 +275,13 @@ export function PosterStageView({
           </header>
 
           <section className="center-hero">
+            {HeroVerse && layout.showLyrics && <HeroVerse {...verse} />}
             <div
               ref={coverFrameRef}
               className="cover-frame"
               data-cover={cover === null ? 'placeholder' : 'embedded'}
             >
-              {cover === null ? (
-                <CoverPlaceholder />
-              ) : (
-                <EmbeddedCoverImage cover={cover} title={poster.title} />
-              )}
+              <PosterArtwork cover={cover} title={poster.title} />
               {poster.serial !== undefined && (
                 <span className="serial-number">{poster.serial}</span>
               )}
@@ -602,18 +307,23 @@ export function PosterStageView({
               className={`lyric-slot${layout.showLyrics ? '' : ' hidden-el'}`}
               aria-hidden={layout.showLyrics ? undefined : true}
             >
+              {NeighbourVerse && layout.showLyrics && <NeighbourVerse {...verse} />}
               <LyricLineTransition
+                key={words.lyrics === lyrics ? 'previous' : 'previous-timed'}
                 index={lyricDisplay.activeIndex - 1}
                 kind="previous"
                 reducedMotion={reducedMotion}
-                text={lyricDisplay.previousText}
+                text={verse.display.previousText}
               />
               <LyricLineTransition
+                key={words.lyrics === lyrics ? 'active' : 'active-timed'}
                 index={lyricDisplay.activeIndex}
                 kind="active"
                 reducedMotion={reducedMotion}
-                text={lyricDisplay.activeText}
-              />
+                text={verse.display.activeText}
+              >
+                {InlineVerse && layout.showLyrics ? <InlineVerse {...verse} /> : null}
+              </LyricLineTransition>
             </div>
             <div
               className={`ghost-line-wrap${layout.showGhostLine ? '' : ' hidden-el'}`}
@@ -656,6 +366,8 @@ export function PosterStageView({
 
       {!isPureMode && (
         <SettingsDrawer
+          {...settings}
+          atmosphere={atmosphere.controls}
           isOpen={openDrawer === 'settings'}
           onToggleOpen={() => {
             setOpenDrawer((current) => (current === 'settings' ? null : 'settings'))
@@ -695,10 +407,7 @@ export function PosterStageView({
                 recording.snapshot.phase === 'preparing'
               }
               disabled={recordingLocked}
-              onClick={() => {
-                setOpenDrawer(null)
-                recording.start()
-              }}
+              onClick={startRecording}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -730,67 +439,21 @@ export function PosterStageView({
           motion={motion}
           layout={layout}
           coverMissing={cover === null}
+          coverTrack={song.fileName}
+          coverLink={song.coverLink ?? null}
+          coverStorage={song.coverStorage ?? null}
+          changingTrack={queue.loadingIndex !== null}
           coverColorUnavailable={coverColorUnavailable}
-          coverError={coverError}
           reducedMotion={reducedMotion}
           lyrics={lyrics}
-          lyricsError={lyricsError}
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
-          presets={presets}
-          associatedPresetId={associatedPresetId}
-          presetNotice={presetNotice}
-          presetError={presetError}
-          onSelectTheme={onSelectTheme}
-          onSetTrackInfoField={onSetTrackInfoField}
-          onSetMotionEnabled={onSetMotionEnabled}
-          onSetWindowShadowOpacity={onSetWindowShadowOpacity}
-          onSetCoverShadowBreathAmplitude={onSetCoverShadowBreathAmplitude}
-          onSetPaperGrainOpacity={onSetPaperGrainOpacity}
-          onSetLayoutVisibility={onSetLayoutVisibility}
-          onApplyLyricsText={onApplyLyricsText}
-          onReplaceLyricsFile={onReplaceLyricsFile}
-          onClearLyricsError={onClearLyricsError}
-          onReplaceCover={onReplaceCover}
-          coverTuner={
-            openDrawer === 'settings' && cover !== null ? (
-              <CoverTuner
-                layout={coverLayout}
-                onChange={handleCoverLayoutChange}
-                contentKey={JSON.stringify([
-                  song.fileName,
-                  poster.title,
-                  poster.artist,
-                  song.trackInfo.album,
-                  cover.data.length,
-                  theme.polarity,
-                  theme.tokens['--bg-center'],
-                  motion.paperGrain,
-                  motionFrame.paperGrain?.tick ?? 0,
-                  Math.round(motionFrame.coverShadowBreath?.lift * 100) / 100,
-                  Math.round((motionFrame.embossedSheen?.opacity ?? 0) * 100) / 100,
-                ])}
-                render={renderCover}
-              />
-            ) : null
-          }
+          coverTuner={coverTuner}
           coverExportMessage={coverExportMessage}
           onExportCover={handleExportCover}
           onChooseCoverFolder={handleChooseCoverFolder}
-          onToggleFullscreen={() => {
-            void toggleFullscreen()
-          }}
-          onHideUi={() => {
-            setOpenDrawer(null)
-            setIsPureMode(true)
-            setPureModeMessage('已进入纯净模式，按 H 键恢复控制界面。')
-          }}
-          onApplyPreset={onApplyPreset}
-          onSavePreset={onSavePreset}
-          onSavePresetAs={onSavePresetAs}
-          onRenamePreset={onRenamePreset}
-          onDeletePreset={onDeletePreset}
-          onRestoreDefaultAppearance={onRestoreDefaultAppearance}
+          onToggleFullscreen={toggleFullscreen}
+          onHideUi={hideUi}
         />
       )}
       <p className="visually-hidden" role="status">

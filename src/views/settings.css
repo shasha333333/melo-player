@@ -1,0 +1,181 @@
+.settings-panel {
+  scrollbar-gutter: stable;
+  scroll-padding-block: 12px;
+  overscroll-behavior: contain;
+}
+
+.settings-panel .settings-section {
+  margin-block-end: 8px;
+  padding-block-end: 9px;
+}
+
+.settings-panel .settings-section:last-child {
+  margin-block-end: 0;
+  padding-block-end: 0;
+}
+
+.settings-section summary {
+  display: flex;
+  align-items: center;
+  min-height: 23px;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  border-radius: 4px;
+}
+
+.settings-section summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-section summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin-right: 4px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  opacity: 0.53;
+  transform: rotate(-45deg);
+}
+
+.settings-section details[open] > summary::after {
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.settings-section details[open] > summary {
+  margin-bottom: 5px;
+}
+
+.settings-section summary .panel-label {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  flex: 1;
+  gap: 12px;
+  margin: 0;
+  color: var(--panel-ink);
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.74;
+  white-space: nowrap;
+}
+
+.settings-section summary:is(:hover, :focus-visible) .panel-label {
+  opacity: 1;
+}
+
+.settings-section__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--panel-ink);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.035em;
+  opacity: 0.76;
+  text-align: right;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+
+.settings-section details[open] .settings-section__summary {
+  display: none;
+}
+
+.settings-section summary:focus-visible,
+.cover-memory-status button:focus-visible {
+  outline: 2px solid var(--panel-ink);
+  outline-offset: 2px;
+}
+
+.settings-section .panel-hint {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.settings-section .preset-row .mode-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-section .range-input {
+  display: block;
+  margin-inline: 0;
+}
+
+.settings-section .slider-meta > span,
+.settings-section__summary {
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-section .slider-meta > span {
+  letter-spacing: 0.015em;
+}
+
+.settings-section .preset-save-row input:focus-visible {
+  outline: 2px solid var(--panel-ink);
+  outline-offset: 2px;
+}
+
+.settings-section .cover-actions {
+  margin-bottom: 6px;
+}
+
+.settings-section .preset-save-row input[type='url'] {
+  text-overflow: ellipsis;
+}
+
+.settings-section .preset-save-row input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, #ac553d 65%, var(--panel-border));
+}
+
+.cover-memory-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 5px;
+  font-size: 11px;
+}
+
+.cover-memory-status > span {
+  opacity: 0.78;
+}
+
+.cover-memory-status > [role='alert'] {
+  flex-basis: 100%;
+  opacity: 1;
+}
+
+.cover-memory-status button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+
+.cover-memory-status button {
+  flex: none;
+  border: 0;
+  padding: 3px 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--panel-border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.cover-memory-status button:hover {
+  text-decoration-color: currentColor;
+}
+
+.settings-section .panel-btn:disabled {
+  opacity: 0.51;
+  cursor: default;
+}

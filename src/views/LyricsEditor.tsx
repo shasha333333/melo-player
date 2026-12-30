@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ChangeEvent } from 'react'
+import { memo, useEffect, useId, useRef, type ChangeEvent } from 'react'
 
 import type { LyricsState } from '../lyrics/lyrics'
+import { SettingsSection } from './SettingsSection'
 
 interface LyricsEditorProps {
   readonly lyrics: LyricsState
@@ -13,15 +14,15 @@ interface LyricsEditorProps {
 function lyricsStatusMessage(lyrics: LyricsState): string {
   switch (lyrics.kind) {
     case 'missing':
-      return '歌词缺失：未检测到可显示的歌词。请在下方编辑或粘贴歌词，或上传 .lrc / 纯文本歌词文件补充。'
+      return '暂无歌词，可粘贴或上传 LRC。'
     case 'unsynced':
-      return '未同步：当前歌词是纯文本，不会驱动舞台显示。加入 [mm:ss.xx] 时间戳并重新解析后可恢复同步。'
+      return '歌词未同步。加入 [mm:ss.xx] 时间戳后重新解析即可显示。'
     case 'timed':
-      return `已同步：共 ${lyrics.lines.length} 行歌词，活动行会随播放位置更新。`
+      return `已同步 · ${lyrics.lines.length} 行歌词`
   }
 }
 
-export function LyricsEditor({
+export const LyricsEditor = memo(function LyricsEditor({
   lyrics,
   lyricsError,
   onApplyLyricsText,
@@ -29,7 +30,7 @@ export function LyricsEditor({
   onClearLyricsError,
 }: LyricsEditorProps) {
   const textareaId = useId()
-  const headingId = useId()
+  const summary = lyrics.kind === 'timed' ? `${lyrics.lines.length} 行` : lyrics.kind === 'missing' ? '缺失' : '未同步'
   const statusId = useId()
   const errorId = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -51,10 +52,7 @@ export function LyricsEditor({
   }
 
   return (
-    <section className="panel-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="panel-label">
-        歌词
-      </h2>
+    <SettingsSection name="lyrics" title="歌词" summary={summary} error={lyricsError}>
       <p id={statusId} className="panel-hint lyrics-status" role="status">
         {lyricsStatusMessage(lyrics)}
       </p>
@@ -69,7 +67,7 @@ export function LyricsEditor({
         defaultValue={committedRawText}
         spellCheck={false}
         placeholder="输入或粘贴歌词，例如 [00:01.00]第一句歌词"
-        aria-describedby={lyricsError === null ? undefined : errorId}
+        aria-describedby={lyricsError === null ? statusId : errorId}
         onChange={() => {
           if (lyricsError !== null) {
             onClearLyricsError()
@@ -100,13 +98,13 @@ export function LyricsEditor({
         />
       </div>
       <p className="panel-hint panel-hint--muted lyrics-format-hint">
-        可上传 .lrc 或纯文本文件；纯文本歌词会标为「未同步」，不会出现在舞台上。
+        支持 .lrc 和 .txt，舞台只显示带时间戳的歌词。
       </p>
       {lyricsError !== null && (
         <p id={errorId} className="panel-hint lyrics-error" role="alert">
           {lyricsError}
         </p>
       )}
-    </section>
+    </SettingsSection>
   )
-}
+})

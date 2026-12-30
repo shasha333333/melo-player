@@ -9,6 +9,7 @@ import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
 import { TextLyricsFileReader } from './media/TextLyricsFileReader'
 import type { RecordingPlayback } from './recording/recordingFlow'
+import { BrowserCoverMemory } from './storage/BrowserCoverMemory'
 import { BrowserAppearanceStorage } from './storage/BrowserAppearanceStorage'
 import { BrowserLastPlayedStorage } from './storage/BrowserLastPlayedStorage'
 import { MeloPlayerSession, type PlaybackStatus } from './session/MeloPlayerSession'
@@ -27,6 +28,7 @@ const session = new MeloPlayerSession({
   audioEngine,
   coverAnalyzer: new CanvasCoverAnalyzer(),
   coverFileReader: new ImageCoverFileReader(),
+  coverMemory: new BrowserCoverMemory(),
   reducedMotion: new ReducedMotionMediaQuery(),
   lyricsFileReader,
   lyricsSidecar: audioDirectory,
@@ -65,8 +67,108 @@ const getObsRecordingMarkerTarget = (): ObsRecordingMarkerTarget | null => {
   }
 }
 
-export function App() {
+// Session callbacks live for the lifetime of the player. A clock tick only changes view data.
+const posterActions = {
+  onPlay: () => { void session.play() },
+  onPause: session.pause.bind(session),
+  onSeek: session.seekTo.bind(session),
+  onSelectQueueEntry: (index: number) => { void session.selectQueueEntry(index) },
+  onRecordingActiveChange: session.setRecordingActive.bind(session),
+  recordingPlayback,
+  getObsRecordingMarkerTarget,
+  onSelectTheme: session.setThemeStrategy.bind(session),
+  onSetTrackInfoField: session.setTrackInfoField.bind(session),
+  onSetMotionEnabled: session.setMotionLayerEnabled.bind(session),
+  onSetWindowShadowOpacity: session.setWindowShadowOpacity.bind(session),
+  onSetCoverShadowBreathAmplitude: session.setCoverShadowBreathAmplitude.bind(session),
+  onSetPaperGrainOpacity: session.setPaperGrainOpacity.bind(session),
+  onSetLayoutVisibility: session.setLayoutVisibility.bind(session),
+  onApplyLyricsText: session.applyLyricsText.bind(session),
+  onReplaceLyricsFile: (file: File) => { void session.replaceLyricsFile(file) },
+  onClearLyricsError: session.clearLyricsError.bind(session),
+  onReplaceCover: session.replaceCover.bind(session),
+  onRestoreCover: session.restoreEmbeddedCover.bind(session),
+  onClearCoverError: session.clearCoverError.bind(session),
+  onRetryCoverStorage: () => { void session.retryCoverStorage() },
+  onApplyPreset: session.applyPreset.bind(session),
+  onSavePreset: session.savePreset.bind(session),
+  onSavePresetAs: session.savePresetAs.bind(session),
+  onRenamePreset: session.renamePreset.bind(session),
+  onDeletePreset: session.deletePreset.bind(session),
+  onRestoreDefaultAppearance: session.restoreDefaultAppearance.bind(session),
+}
+
+// Keep directory restoration and selection outside the presentation clock.
+function appScreen() {
+  const snapshot = session.getSnapshot()
+  if (snapshot.screen === 'poster' && snapshot.song !== null) return 'poster' as const
+  return snapshot
+}
+
+function PlayingPoster() {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
+  const playbackStatus =
+    snapshot.screen === 'poster' && snapshot.song !== null ? snapshot.song.playback.status : null
+  const currentSongFileName = snapshot.song?.fileName ?? null
+
+  useEffect(() => {
+    if (playbackStatus !== 'playing') {
+      return
+    }
+
+    let frame = requestAnimationFrame(function samplePlaybackClock() {
+      session.samplePlaybackClock()
+      frame = requestAnimationFrame(samplePlaybackClock)
+    })
+
+    return () => {
+      cancelAnimationFrame(frame)
+    }
+  }, [playbackStatus])
+
+  useEffect(() => {
+    if (snapshot.screen !== 'poster' || currentSongFileName === null) {
+      return
+    }
+    if (currentAudioFileSource === 'directory') {
+      lastPlayedStorage.save(currentSongFileName)
+    } else {
+      lastPlayedStorage.clear()
+    }
+  }, [currentSongFileName, snapshot.screen])
+
+  if (snapshot.screen === 'poster' && snapshot.song !== null) {
+    return (
+      <PosterStageView
+        song={snapshot.song}
+        energy={snapshot.energy}
+        atmosphereAudio={audioEngine.atmosphere}
+        queue={snapshot.queue}
+        theme={snapshot.theme}
+        motion={snapshot.motion}
+        motionFrame={snapshot.motionFrame}
+        layout={snapshot.layout}
+        ghostLineFrame={snapshot.ghostLineFrame}
+        reducedMotion={snapshot.reducedMotion}
+        lyricDisplay={snapshot.lyricDisplay}
+        lyrics={snapshot.lyrics}
+        lyricsError={snapshot.lyricsError}
+        coverError={snapshot.coverError}
+        errorMessage={snapshot.errorMessage}
+        presets={snapshot.presets}
+        associatedPresetId={snapshot.associatedPresetId}
+        presetNotice={snapshot.presetNotice}
+        presetError={snapshot.presetError}
+        {...posterActions}
+      />
+    )
+  }
+
+  return null
+}
+
+export function App() {
+  const snapshot = useSyncExternalStore(session.subscribe, appScreen)
   const [directoryState, setDirectoryState] = useState<AudioDirectoryState>(() =>
     audioDirectory.isSupported() ? { kind: 'none' } : { kind: 'unsupported' },
   )
@@ -77,24 +179,7 @@ export function App() {
   )
   const directoryOperation = useRef(0)
   const directoryFileSelection = useRef(0)
-  const playbackStatus =
-    snapshot.screen === 'poster' && snapshot.song !== null ? snapshot.song.playback.status : null
-  const currentSongFileName = snapshot.song?.fileName ?? null
-  const handlePlay = useCallback(() => {
-    void session.play()
-  }, [])
-  const handlePause = useCallback(() => {
-    session.pause()
-  }, [])
-  const handleSeek = useCallback((seconds: number) => {
-    session.seekTo(seconds)
-  }, [])
-  const handleSelectQueueEntry = useCallback((index: number) => {
-    void session.selectQueueEntry(index)
-  }, [])
-  const handleRecordingActiveChange = useCallback((active: boolean) => {
-    session.setRecordingActive(active)
-  }, [])
+
   useEffect(() => {
     const operation = ++directoryOperation.current
     void (async () => {
@@ -216,113 +301,7 @@ export function App() {
     return true
   }, [])
 
-  useEffect(() => {
-    if (playbackStatus !== 'playing') {
-      return
-    }
-
-    let frame = requestAnimationFrame(function samplePlaybackClock() {
-      session.samplePlaybackClock()
-      frame = requestAnimationFrame(samplePlaybackClock)
-    })
-
-    return () => {
-      cancelAnimationFrame(frame)
-    }
-  }, [playbackStatus])
-
-  useEffect(() => {
-    if (snapshot.screen !== 'poster' || currentSongFileName === null) {
-      return
-    }
-    if (currentAudioFileSource === 'directory') {
-      lastPlayedStorage.save(currentSongFileName)
-    } else {
-      lastPlayedStorage.clear()
-    }
-  }, [currentSongFileName, snapshot.screen])
-
-  if (snapshot.screen === 'poster' && snapshot.song !== null) {
-    return (
-      <PosterStageView
-        song={snapshot.song}
-        queue={snapshot.queue}
-        theme={snapshot.theme}
-        motion={snapshot.motion}
-        motionFrame={snapshot.motionFrame}
-        layout={snapshot.layout}
-        ghostLineFrame={snapshot.ghostLineFrame}
-        reducedMotion={snapshot.reducedMotion}
-        lyricDisplay={snapshot.lyricDisplay}
-        lyrics={snapshot.lyrics}
-        lyricsError={snapshot.lyricsError}
-        coverError={snapshot.coverError}
-        errorMessage={snapshot.errorMessage}
-        presets={snapshot.presets}
-        associatedPresetId={snapshot.associatedPresetId}
-        presetNotice={snapshot.presetNotice}
-        presetError={snapshot.presetError}
-        onPlay={handlePlay}
-        onPause={handlePause}
-        onSeek={handleSeek}
-        onSelectQueueEntry={handleSelectQueueEntry}
-        onRecordingActiveChange={handleRecordingActiveChange}
-        recordingPlayback={recordingPlayback}
-        getObsRecordingMarkerTarget={getObsRecordingMarkerTarget}
-        onSelectTheme={(strategy) => {
-          session.setThemeStrategy(strategy)
-        }}
-        onSetTrackInfoField={(field, value) => {
-          session.setTrackInfoField(field, value)
-        }}
-        onSetMotionEnabled={(layer, enabled) => {
-          session.setMotionLayerEnabled(layer, enabled)
-        }}
-        onSetWindowShadowOpacity={(opacity) => {
-          session.setWindowShadowOpacity(opacity)
-        }}
-        onSetCoverShadowBreathAmplitude={(amplitude) => {
-          session.setCoverShadowBreathAmplitude(amplitude)
-        }}
-        onSetPaperGrainOpacity={(opacity) => {
-          session.setPaperGrainOpacity(opacity)
-        }}
-        onSetLayoutVisibility={(key, visible) => {
-          session.setLayoutVisibility(key, visible)
-        }}
-        onApplyLyricsText={(rawText) => {
-          session.applyLyricsText(rawText)
-        }}
-        onReplaceLyricsFile={(file) => {
-          void session.replaceLyricsFile(file)
-        }}
-        onClearLyricsError={() => {
-          session.clearLyricsError()
-        }}
-        onReplaceCover={(file) => {
-          void session.replaceCover(file)
-        }}
-        onApplyPreset={(presetId) => {
-          session.applyPreset(presetId)
-        }}
-        onSavePreset={() => {
-          session.savePreset()
-        }}
-        onSavePresetAs={(name) => {
-          session.savePresetAs(name)
-        }}
-        onRenamePreset={(presetId, name) => {
-          session.renamePreset(presetId, name)
-        }}
-        onDeletePreset={(presetId) => {
-          session.deletePreset(presetId)
-        }}
-        onRestoreDefaultAppearance={() => {
-          session.restoreDefaultAppearance()
-        }}
-      />
-    )
-  }
+  if (snapshot === 'poster') return <PlayingPoster />
 
   if (isRestoringLastPlayed) {
     return (

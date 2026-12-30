@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export function useFullscreenToggle() {
   const [isFullscreen, setIsFullscreen] = useState(() => document.fullscreenElement !== null)
@@ -17,7 +17,7 @@ export function useFullscreenToggle() {
     }
   }, [])
 
-  const toggleFullscreen = async (): Promise<void> => {
+  const toggleFullscreen = useCallback(async (): Promise<void> => {
     if (togglePendingRef.current) {
       return
     }
@@ -39,7 +39,7 @@ export function useFullscreenToggle() {
     } finally {
       togglePendingRef.current = false
     }
-  }
+  }, [])
 
   return { isFullscreen, fullscreenError, toggleFullscreen }
 }

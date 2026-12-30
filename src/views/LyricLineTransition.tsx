@@ -1,6 +1,7 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 interface LyricLineTransitionProps {
+  readonly children?: ReactNode
   readonly index: number
   readonly kind: 'active' | 'previous'
   readonly reducedMotion: boolean
@@ -30,6 +31,7 @@ function sameFrame(left: LyricLineFrame | null, right: LyricLineFrame | null): b
 }
 
 export const LyricLineTransition = memo(function LyricLineTransition({
+  children,
   index,
   kind,
   reducedMotion,
@@ -40,6 +42,9 @@ export const LyricLineTransition = memo(function LyricLineTransition({
     outgoing: null,
     revision: 0,
   }))
+  // Timed inline renderers animate their own entrance. Compositing an old
+  // plain-text line over the new caption would obscure the first syllables.
+  const allowExit = !reducedMotion && children == null
   const outgoingRef = useRef<HTMLSpanElement>(null)
   const rowClassName = kind === 'active' ? 'lyric-active' : 'lyric-prev'
 
@@ -55,16 +60,16 @@ export const LyricLineTransition = memo(function LyricLineTransition({
     const nextFrame = createFrame(index, text)
     setTransition((current) => {
       if (sameFrame(current.current, nextFrame)) {
-        return reducedMotion && current.outgoing !== null ? { ...current, outgoing: null } : current
+        return !allowExit && current.outgoing !== null ? { ...current, outgoing: null } : current
       }
 
       return {
         current: nextFrame,
-        outgoing: reducedMotion || nextFrame === null ? null : current.current,
+        outgoing: allowExit && nextFrame !== null ? current.current : null,
         revision: current.revision + 1,
       }
     })
-  }, [index, reducedMotion, text])
+  }, [index, allowExit, text])
 
   useLayoutEffect(() => {
     const outgoingElement = outgoingRef.current
@@ -99,7 +104,7 @@ export const LyricLineTransition = memo(function LyricLineTransition({
           key={`in-${transition.revision}-${transition.current.index}`}
           className={`${rowClassName}__line ${rowClassName}__line--incoming`}
         >
-          {transition.current.text}
+          {children ?? transition.current.text}
         </span>
       )}
     </div>

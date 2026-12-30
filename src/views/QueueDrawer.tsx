@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useMemo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 
 import type { SongQueueState } from '../queue/songQueue'
 import { matchEntry, toTokens } from '../queue/queueSearch'
@@ -13,7 +13,7 @@ interface QueueDrawerProps {
   readonly onQueryChange: (query: string | null) => void
 }
 
-export function QueueDrawer({
+export const QueueDrawer = memo(function QueueDrawer({
   queue,
   isOpen,
   controlsLocked,
@@ -28,11 +28,15 @@ export function QueueDrawer({
   const [picked, setPicked] = useState<{ query: string; position: number } | null>(null)
 
   const searching = query !== null
-  const tokens = toTokens(query ?? '')
-  const visible = queue.entries.flatMap((entry, index) => {
-    const highlights = matchEntry(entry, tokens)
-    return highlights ? [{ entry, index, highlights }] : []
-  })
+  const tokens = useMemo(() => toTokens(query ?? ''), [query])
+  const visible = useMemo(() => {
+    if (!isOpen) return []
+    const empty = new Set<number>()
+    return queue.entries.flatMap((entry, index) => {
+      const highlights = tokens.length ? matchEntry(entry, tokens) : empty
+      return highlights ? [{ entry, index, highlights }] : []
+    })
+  }, [isOpen, queue.entries, tokens])
   const fallback = tokens.length > 0 ? 0 : queue.currentIndex
   const active = Math.min(
     picked !== null && picked.query === query ? picked.position : fallback,
@@ -161,7 +165,7 @@ export function QueueDrawer({
             const isLoading = index === queue.loadingIndex
             const isActive = searching && position === active
             let offset = 0
-            const title = Array.from(entry.title, (char) => {
+            const title = highlights.size === 0 ? entry.title : Array.from(entry.title, (char) => {
               const at = offset
               offset += char.length
               return highlights.has(at) ? <mark key={at}>{char}</mark> : char
@@ -199,4 +203,4 @@ export function QueueDrawer({
       </section>
     </aside>
   )
-}
+})

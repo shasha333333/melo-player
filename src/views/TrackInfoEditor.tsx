@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { memo, useId, useState } from 'react'
 
 import type { TrackInfo, TrackInfoField } from '../session/MeloPlayerSession'
+import { SettingsSection } from './SettingsSection'
 
 interface TrackInfoEditorProps {
   readonly trackInfo: TrackInfo
@@ -19,16 +20,16 @@ const TRACK_INFO_FIELDS: ReadonlyArray<{
   {
     field: 'subtitle',
     label: '副标题',
-    hint: '留空时若有专辑则显示专辑名，否则隐藏。',
+    hint: '留空时沿用专辑名。',
   },
   {
     field: 'serial',
     label: '编号',
-    hint: '默认留空并隐藏；填写后显示在封面编号位置。',
+    hint: '留空时隐藏编号。',
   },
 ]
 
-export function TrackInfoEditor({ trackInfo, onSetField }: TrackInfoEditorProps) {
+export const TrackInfoEditor = memo(function TrackInfoEditor({ trackInfo, onSetField }: TrackInfoEditorProps) {
   const headingId = useId()
   // Keep the raw text of the focused field so a half-typed value such as
   // "New " never loses its trailing space to the session's trimming. The
@@ -36,10 +37,7 @@ export function TrackInfoEditor({ trackInfo, onSetField }: TrackInfoEditorProps)
   const [draft, setDraft] = useState<{ field: TrackInfoField; text: string } | null>(null)
 
   return (
-    <section className="panel-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="panel-label">
-        歌曲文字
-      </h2>
+    <SettingsSection name="track" title="歌曲文字" summary={trackInfo.title}>
       <div className="track-info-fields">
         {TRACK_INFO_FIELDS.map(({ field, label, hint }) => {
           const inputId = `${headingId}-${field}`
@@ -82,6 +80,6 @@ export function TrackInfoEditor({ trackInfo, onSetField }: TrackInfoEditorProps)
           )
         })}
       </div>
-    </section>
+    </SettingsSection>
   )
-}
+})
