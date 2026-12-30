@@ -14,6 +14,9 @@ export interface RgbColor {
 
 export interface CoverAnalysis {
   readonly averageRgb: RgbColor
+  readonly secondaryRgb?: RgbColor
+  readonly highlightRgb?: RgbColor
+  readonly shadowRgb?: RgbColor
   readonly luminance: number
 }
 

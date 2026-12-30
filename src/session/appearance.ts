@@ -49,6 +49,16 @@ export function samePresetName(left: string, right: string): boolean {
   return left.trim() === right.trim()
 }
 
+/** 同一份规则用于新建与改名。改名时只排除原预设本身。 */
+export function presetNameProblem(presets: readonly Preset[], name: string, exceptId?: string) {
+  const normalized = name.trim()
+  if (!normalized) return '预设名称不能为空。'
+  if (presets.some((preset) => preset.id !== exceptId && samePresetName(preset.name, normalized))) {
+    return `预设名称「${normalized}」已存在，请换一个名称。`
+  }
+  return null
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

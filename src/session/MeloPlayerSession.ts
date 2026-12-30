@@ -6,6 +6,8 @@ import type {
   CoverArtwork,
   CoverFileReadResult,
   CoverFileReader,
+  CoverMemory,
+  RememberedCover,
   AudioFileSource,
   AudioDirectoryLister,
   AudioDirectoryListing,
@@ -17,6 +19,7 @@ import type {
   ReducedMotionPreference,
   AppearanceStorage,
 } from './ports'
+import { resolveArtwork, type CoverStorage, type DisplayArtwork } from './songArtwork'
 import { resolveGhostLine, type GhostLineFrame } from '../motion/ghostLine'
 import {
   getLyricsTextProblem,
@@ -64,7 +67,7 @@ import {
   clonePresetDraft,
   copyDraft,
   restoreAppearance,
-  samePresetName,
+  presetNameProblem,
   serializeAppearance,
   type Preset,
   type PresetDraft,
@@ -88,6 +91,9 @@ export interface LoadedSong {
   readonly poster: PosterCopy
   readonly playback: PlaybackState
   readonly cover: CoverArtwork | null
+  readonly coverAnalysis?: CoverAnalysis | null
+  readonly coverLink?: string | null
+  readonly coverStorage?: CoverStorage
   /** True when an embedded cover exists but its colours could not be sampled. */
   readonly coverColorUnavailable: boolean
 }
@@ -121,6 +127,7 @@ export interface MeloPlayerSessionPorts {
   readonly audioEngine: AudioEngine
   readonly coverAnalyzer: CoverAnalyzer
   readonly coverFileReader?: CoverFileReader
+  readonly coverMemory?: CoverMemory
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
   readonly lyricsSidecar?: LyricsSidecarStorage
@@ -191,9 +198,8 @@ function isValidDuration(seconds: number): boolean {
 
 interface ResolvedSongFile {
   readonly trackInfo: TrackInfo
-  readonly cover: CoverArtwork | null
-  readonly coverAnalysis: CoverAnalysis | null
-  readonly coverColorUnavailable: boolean
+  readonly embeddedCover: CoverArtwork | null
+  readonly artwork: DisplayArtwork
   readonly durationSeconds: number
   readonly lyrics: LyricsState
 }
@@ -211,10 +217,14 @@ export class MeloPlayerSession {
   private playbackEpoch = 0
   private lyricsEpoch = 0
   private coverEpoch = 0
+  private coverWriteEpoch = 0
   private lyricsSidecarWriteQueue: Promise<void> = Promise.resolve()
   private audioFileSource: AudioFileSource = 'file-picker'
   private sourceFile: File | null = null
-  private currentCoverTone: CoverAnalysis | null = null
+  private embeddedCover: CoverArtwork | null = null
+  private get currentCoverTone(): CoverAnalysis | null {
+    return this.state.song?.coverAnalysis ?? null
+  }
   private queueFiles: readonly File[] = []
   private pendingQueueAutoplay = false
   private recordingActive = false
@@ -260,7 +270,7 @@ export class MeloPlayerSession {
     ++this.lyricsEpoch
     ++this.coverEpoch
     this.sourceFile = null
-    this.currentCoverTone = null
+    this.embeddedCover = null
     this.queueFiles = []
     this.pendingQueueAutoplay = false
     this.setState({
@@ -327,13 +337,13 @@ export class MeloPlayerSession {
 
     this.queueFiles = queueFiles
     this.sourceFile = file
-    this.currentCoverTone = value.coverAnalysis
+    this.embeddedCover = value.embeddedCover
     this.setState({
       ...this.state,
       screen: 'poster',
       loadingFileName: null,
       errorMessage: null,
-      theme: resolveTheme(this.state.theme.strategy, value.coverAnalysis),
+      theme: resolveTheme(this.state.theme.strategy, value.artwork.coverAnalysis),
       motion: this.state.motion,
       layout: this.state.layout,
       energy: 0,
@@ -346,8 +356,7 @@ export class MeloPlayerSession {
         trackInfo: value.trackInfo,
         poster: createPosterCopy(value.trackInfo),
         playback: { status: 'ready', positionSeconds: 0, durationSeconds: value.durationSeconds },
-        cover: value.cover,
-        coverColorUnavailable: value.coverColorUnavailable,
+        ...value.artwork,
       },
     })
   }
@@ -435,11 +444,11 @@ export class MeloPlayerSession {
     }
 
     this.sourceFile = file
-    this.currentCoverTone = resolved.value.coverAnalysis
+    this.embeddedCover = resolved.value.embeddedCover
     this.setState({
       ...this.state,
       errorMessage: null,
-      theme: resolveTheme(this.state.theme.strategy, resolved.value.coverAnalysis),
+      theme: resolveTheme(this.state.theme.strategy, resolved.value.artwork.coverAnalysis),
       motion: this.state.motion,
       layout: this.state.layout,
       energy: 0,
@@ -457,8 +466,7 @@ export class MeloPlayerSession {
           positionSeconds: 0,
           durationSeconds: resolved.value.durationSeconds,
         },
-        cover: resolved.value.cover,
-        coverColorUnavailable: resolved.value.coverColorUnavailable,
+        ...resolved.value.artwork,
       },
     })
 
@@ -482,6 +490,7 @@ export class MeloPlayerSession {
     source: AudioFileSource,
   ): Promise<ResolveSongFileResult> {
     let inspected: InspectedAudio
+    const remembered = this.ports.coverMemory?.load(file).catch(() => null)
     try {
       inspected = await this.ports.mediaInspector.inspect(file)
     } catch {
@@ -492,21 +501,11 @@ export class MeloPlayerSession {
       return { kind: 'stale' }
     }
 
-    const cover = inspected.cover ?? null
-    let coverAnalysis: CoverAnalysis | null = null
-    let coverColorUnavailable = false
-    if (cover !== null) {
-      try {
-        coverAnalysis = await this.ports.coverAnalyzer.analyze(cover)
-      } catch {
-        coverAnalysis = null
-        coverColorUnavailable = true
-      }
-
-      if (selection !== this.latestSelection) {
-        return { kind: 'stale' }
-      }
-    }
+    const embeddedCover = inspected.cover ?? null
+    const memory = remembered ? await remembered : null
+    if (selection !== this.latestSelection) return { kind: 'stale' }
+    const artwork = await resolveArtwork(this.ports.coverAnalyzer, embeddedCover, memory)
+    if (selection !== this.latestSelection) return { kind: 'stale' }
 
     let durationSeconds: number
     try {
@@ -548,22 +547,25 @@ export class MeloPlayerSession {
       kind: 'resolved',
       value: {
         trackInfo: createTrackInfo(file.name, inspected.tags),
-        cover,
-        coverAnalysis,
-        coverColorUnavailable,
+        embeddedCover,
+        artwork,
         durationSeconds,
         lyrics,
       },
     }
   }
 
-  async replaceCover(file: File): Promise<void> {
-    if (!this.canEditLyrics()) {
-      return
-    }
+  private canEditCover(): boolean {
+    return this.state.screen === 'poster' && this.state.song !== null &&
+      this.state.queue.loadingIndex === null && !this.recordingActive
+  }
 
+  async replaceCover(file: File, link?: string, signal?: AbortSignal): Promise<void> {
+    if (!this.canEditCover() || signal?.aborted) return
     const selection = this.latestSelection
     const operation = ++this.coverEpoch
+    const current = () => selection === this.latestSelection && operation === this.coverEpoch &&
+      !signal?.aborted && this.canEditCover()
     this.setState({ ...this.state, coverError: null })
 
     const reader = this.ports.coverFileReader
@@ -576,15 +578,13 @@ export class MeloPlayerSession {
     try {
       result = await reader.read(file)
     } catch {
-      if (selection === this.latestSelection && operation === this.coverEpoch) {
+      if (current()) {
         this.showCoverError(`无法读取图片文件「${file.name}」，当前封面未更改。请重新选择图片。`)
       }
       return
     }
 
-    if (selection !== this.latestSelection || operation !== this.coverEpoch) {
-      return
-    }
+    if (!current()) return
     if (!result.ok) {
       const message =
         result.reason === 'empty'
@@ -598,7 +598,7 @@ export class MeloPlayerSession {
     try {
       analysis = await this.ports.coverAnalyzer.analyze(result.cover)
     } catch {
-      if (selection === this.latestSelection && operation === this.coverEpoch) {
+      if (current()) {
         this.showCoverError(
           `图片文件「${file.name}」无法解码或取色，当前封面未更改。请选择有效的 PNG、JPEG 或 WebP 图片。`,
         )
@@ -606,33 +606,72 @@ export class MeloPlayerSession {
       return
     }
 
-    if (
-      selection !== this.latestSelection ||
-      operation !== this.coverEpoch ||
-      !this.canEditLyrics()
-    ) {
-      return
-    }
+    if (!current()) return
+    await this.commitArtwork({
+      cover: result.cover,
+      coverAnalysis: analysis,
+      coverColorUnavailable: false,
+      coverLink: link ?? null,
+    })
+  }
 
+  async restoreEmbeddedCover(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted || !this.canEditCover() || !this.state.song?.coverLink) return
+    const operation = ++this.coverEpoch
+    const artwork = await resolveArtwork(this.ports.coverAnalyzer, this.embeddedCover, null)
+    if (operation !== this.coverEpoch || signal?.aborted || !this.canEditCover()) return
+    await this.commitArtwork(artwork)
+  }
+
+  clearCoverError(): void {
+    if (this.state.coverError) this.setState({ ...this.state, coverError: null })
+  }
+
+  async retryCoverStorage(): Promise<void> {
+    const { song } = this.state
+    const source = this.sourceFile
+    if (!this.canEditCover() || !source || !song) return
+    if (song.coverStorage !== 'save-error' && song.coverStorage !== 'clear-error') return
+    const coverStorage = song.coverLink ? 'saving' : 'clearing'
+    this.setState({ ...this.state, song: { ...song, coverStorage } })
+    await this.storeArtwork(source, song.cover, song.coverLink ?? null)
+  }
+
+  private async commitArtwork(artwork: DisplayArtwork): Promise<void> {
     const song = this.state.song
-    if (song === null) {
-      return
-    }
-
-    this.currentCoverTone = analysis
+    const source = this.sourceFile
+    if (!song || !source) return
+    // A temporary local replacement supersedes any previous download, even if
+    // removal of that download had failed or was still being committed.
+    const forget = song.coverLink || song.coverStorage === 'clearing' || song.coverStorage === 'clear-error'
+    const coverStorage = artwork.coverLink ? 'saving' : forget ? 'clearing' : null
     this.setState({
       ...this.state,
-      song: {
-        ...song,
-        cover: result.cover,
-        coverColorUnavailable: false,
-      },
-      theme:
-        this.state.theme.strategy === 'follow-cover'
-          ? resolveTheme('follow-cover', analysis)
-          : this.state.theme,
+      song: { ...song, ...artwork, coverStorage },
+      theme: this.state.theme.strategy === 'follow-cover'
+        ? resolveTheme('follow-cover', artwork.coverAnalysis)
+        : this.state.theme,
       coverError: null,
     })
+    if (coverStorage) await this.storeArtwork(source, artwork.cover, artwork.coverLink)
+  }
+
+  private async storeArtwork(source: File, cover: CoverArtwork | null, link: string | null) {
+    // A newer download can fail before it replaces the displayed image. Only
+    // another committed write supersedes the storage result for this artwork.
+    const write = ++this.coverWriteEpoch
+    const value: RememberedCover | null = link && cover ? { cover, url: link } : null
+    let coverStorage: CoverStorage
+    try {
+      if (!this.ports.coverMemory) throw new Error('Cover storage unavailable')
+      await this.ports.coverMemory.write(source, value)
+      coverStorage = value ? 'saved' : null
+    } catch {
+      coverStorage = value ? 'save-error' : 'clear-error'
+    }
+    const { song } = this.state
+    if (write !== this.coverWriteEpoch || this.sourceFile !== source || !song || song.cover !== cover) return
+    this.setState({ ...this.state, song: { ...song, coverStorage } })
   }
 
   setThemeStrategy(strategy: ThemeStrategy): void {
@@ -848,20 +887,9 @@ export class MeloPlayerSession {
 
   savePresetAs(rawName: string): void {
     const name = rawName.trim()
-    if (name.length === 0) {
-      this.setState({
-        ...this.state,
-        presetNotice: null,
-        presetError: '预设名称不能为空。',
-      })
-      return
-    }
-    if (this.state.presets.some((preset) => samePresetName(preset.name, name))) {
-      this.setState({
-        ...this.state,
-        presetNotice: null,
-        presetError: `预设名称「${name}」已存在，请换一个名称。`,
-      })
+    const presetError = presetNameProblem(this.state.presets, name)
+    if (presetError) {
+      this.setState({ ...this.state, presetNotice: null, presetError })
       return
     }
 
@@ -880,7 +908,7 @@ export class MeloPlayerSession {
     })
   }
 
-  renamePreset(presetId: string, rawName: string): void {
+  renamePreset(presetId: string, rawName: string): boolean {
     const preset = this.state.presets.find((item) => item.id === presetId)
     if (preset === undefined) {
       this.setState({
@@ -888,7 +916,7 @@ export class MeloPlayerSession {
         presetNotice: null,
         presetError: '预设不存在，未重命名。',
       })
-      return
+      return false
     }
     if (preset.builtIn) {
       this.setState({
@@ -896,27 +924,14 @@ export class MeloPlayerSession {
         presetNotice: null,
         presetError: '内置预设不能重命名。',
       })
-      return
+      return false
     }
 
     const name = rawName.trim()
-    if (name.length === 0) {
-      this.setState({
-        ...this.state,
-        presetNotice: null,
-        presetError: '预设名称不能为空。',
-      })
-      return
-    }
-    if (
-      this.state.presets.some((item) => item.id !== presetId && samePresetName(item.name, name))
-    ) {
-      this.setState({
-        ...this.state,
-        presetNotice: null,
-        presetError: `预设名称「${name}」已存在，请换一个名称。`,
-      })
-      return
+    const presetError = presetNameProblem(this.state.presets, name, presetId)
+    if (presetError) {
+      this.setState({ ...this.state, presetNotice: null, presetError })
+      return false
     }
 
     this.setState({
@@ -925,6 +940,7 @@ export class MeloPlayerSession {
       presetNotice: `已将预设重命名为「${name}」。`,
       presetError: null,
     })
+    return true
   }
 
   deletePreset(presetId: string): void {

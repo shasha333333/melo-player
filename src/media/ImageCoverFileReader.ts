@@ -1,10 +1,6 @@
 import type { CoverFileReadResult, CoverFileReader } from '../session/ports'
 
-const IMAGE_TYPES: Readonly<Record<string, string>> = {
-  'image/png': 'image/png',
-  'image/jpeg': 'image/jpeg',
-  'image/webp': 'image/webp',
-}
+import { supportedCoverType } from './coverFormats'
 
 const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
   '.png': 'image/png',
@@ -14,8 +10,8 @@ const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
 }
 
 function resolveMimeType(file: File): string | null {
-  const declaredType = IMAGE_TYPES[file.type.toLowerCase()]
-  if (declaredType !== undefined) {
+  const declaredType = file.type.toLowerCase()
+  if (supportedCoverType(declaredType)) {
     return declaredType
   }
 
