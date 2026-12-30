@@ -65,9 +65,9 @@ test('labels missing lyrics as non-blocking and fills them from the editor at th
   await expect(previous).toHaveText('')
 
   const panel = await openSettings(page)
-  const status = panel.getByRole('status')
+  const status = panel.getByRole('region', { name: '歌词', exact: true }).getByRole('status')
   const editor = panel.getByRole('textbox', { name: '歌词原文' })
-  await expect(status).toContainText('歌词缺失')
+  await expect(status).toContainText('暂无歌词')
   await expect(editor).toHaveValue('')
   await expect(page.getByRole('button', { name: '播放' })).toBeEnabled()
   await expect(page.getByRole('alert')).toHaveCount(0)
@@ -77,7 +77,7 @@ test('labels missing lyrics as non-blocking and fills them from the editor at th
   await panel.getByRole('button', { name: '重新解析并应用' }).click()
 
   await expect(status).toContainText('已同步')
-  await expect(status).not.toContainText('歌词缺失')
+  await expect(status).not.toContainText('暂无歌词')
   await expect(editor).toHaveValue(suppliedText)
   await expect(active).toHaveText('补充的第一行')
   await expect(previous).toHaveText('')
@@ -103,7 +103,7 @@ test('reparses edited and uploaded lyrics at the paused position, transitions th
   await expect(previous).toHaveText('First synthetic line')
 
   const panel = await openSettings(page)
-  const status = panel.getByRole('status')
+  const status = panel.getByRole('region', { name: '歌词', exact: true }).getByRole('status')
   const editor = panel.getByRole('textbox', { name: '歌词原文' })
   await expect(status).toContainText('已同步')
   await expect(editor).toHaveValue(/\[00:01\.80\]Second synthetic line/)
@@ -115,10 +115,10 @@ test('reparses edited and uploaded lyrics at the paused position, transitions th
   ].join('\n')
   await editor.fill(editedText)
   await expect(active).toHaveText('Second synthetic line')
-  await expect(status).toContainText('已同步：共 4 行歌词')
+  await expect(status).toContainText('已同步 · 4 行歌词')
   await panel.getByRole('button', { name: '重新解析并应用' }).click()
 
-  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(status).toContainText('已同步 · 3 行歌词')
   await expect(editor).toHaveValue(editedText)
   await expect(active).toHaveText('Edited current line')
   await expect(previous).toHaveText('Edited first')
@@ -142,7 +142,7 @@ test('reparses edited and uploaded lyrics at the paused position, transitions th
   await editor.fill(restoredText)
   await panel.getByRole('button', { name: '重新解析并应用' }).click()
 
-  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(status).toContainText('已同步 · 3 行歌词')
   await expect(editor).toHaveValue(restoredText)
   await expect(active).toHaveText('Restored current line')
   await expect(previous).toHaveText('Restored opener')
@@ -155,7 +155,7 @@ test('reparses edited and uploaded lyrics at the paused position, transitions th
   ].join('\n')
   await chooseLyricsFile(page, panel, { name: 'replacement.lrc', contents: uploadedText })
 
-  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(status).toContainText('已同步 · 3 行歌词')
   await expect(editor).toHaveValue(uploadedText)
   await expect(active).toHaveText('Uploaded current line')
   await expect(previous).toHaveText('Uploaded opener')
@@ -170,7 +170,7 @@ test('reparses edited and uploaded lyrics at the paused position, transitions th
   await expect(editor).toHaveValue(uploadedText)
   await expect(active).toHaveText('Uploaded current line')
   await expect(previous).toHaveText('Uploaded opener')
-  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(status).toContainText('已同步 · 3 行歌词')
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
 
   const invalidDraft = '[ti:Only A Title]\n[ar:Only An Artist]'
@@ -184,7 +184,7 @@ test('reparses edited and uploaded lyrics at the paused position, transitions th
   await expect(editor).toHaveValue(invalidDraft)
   await expect(active).toHaveText('Uploaded current line')
   await expect(previous).toHaveText('Uploaded opener')
-  await expect(status).toContainText('已同步：共 3 行歌词')
+  await expect(status).toContainText('已同步 · 3 行歌词')
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
 })
 
@@ -193,7 +193,7 @@ test('accepts BOM-marked UTF-16 lyric files and rejects binary, invalid UTF-8, a
 }) => {
   await openSong(page, 'synthetic-dawn.mp3')
   const panel = await openSettings(page)
-  const status = panel.getByRole('status')
+  const status = panel.getByRole('region', { name: '歌词', exact: true }).getByRole('status')
   const editor = panel.getByRole('textbox', { name: '歌词原文' })
   const active = page.locator('.lyric-active')
   const previous = page.locator('.lyric-prev')
@@ -203,7 +203,7 @@ test('accepts BOM-marked UTF-16 lyric files and rejects binary, invalid UTF-8, a
     name: 'utf16le.lrc',
     contents: encodeUtf16WithBom(littleEndianText, true),
   })
-  await expect(status).toContainText('已同步：共 2 行歌词')
+  await expect(status).toContainText('已同步 · 2 行歌词')
   await expect(editor).toHaveValue(littleEndianText)
   await expect(active).toHaveText('UTF-16LE opener')
 
@@ -212,7 +212,7 @@ test('accepts BOM-marked UTF-16 lyric files and rejects binary, invalid UTF-8, a
     name: 'utf16be.lrc',
     contents: encodeUtf16WithBom(bigEndianText, false),
   })
-  await expect(status).toContainText('已同步：共 2 行歌词')
+  await expect(status).toContainText('已同步 · 2 行歌词')
   await expect(editor).toHaveValue(bigEndianText)
   await expect(active).toHaveText('UTF-16BE opener')
   await expect(previous).toHaveText('')
@@ -237,6 +237,6 @@ test('accepts BOM-marked UTF-16 lyric files and rejects binary, invalid UTF-8, a
     await expect(error).toContainText('不是有效的文本歌词')
     await expect(editor).toHaveValue(bigEndianText)
     await expect(active).toHaveText('UTF-16BE opener')
-    await expect(status).toContainText('已同步：共 2 行歌词')
+    await expect(status).toContainText('已同步 · 2 行歌词')
   }
 })

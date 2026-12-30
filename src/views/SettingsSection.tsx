@@ -1,13 +1,17 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 
+import { SettingsIcon } from './SettingsIcon'
+
 const KEY = 'melo-player.settings-folds.v1'
+
+const DEFAULT_FOLDS = ['motion', 'mix-library', 'lyric-shortcuts']
 
 function collapsedGroups() {
   try {
-    const groups: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
+    const groups: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (Array.isArray(groups)) return new Set(groups.filter((item): item is string => typeof item === 'string'))
   } catch { /* Storage is optional. */ }
-  return new Set<string>()
+  return new Set(DEFAULT_FOLDS)
 }
 
 function rememberGroup(name: string, expanded: boolean) {
@@ -24,11 +28,13 @@ interface SettingsSectionProps {
   title: string
   summary?: string
   error?: string | null
+  onReset?: () => void
+  resetDisabled?: boolean
   children: ReactNode
 }
 
 /** Leave the control tree mounted when folded so file choices, drafts and focus state survive. */
-export function SettingsSection({ name, title, summary, error, children }: SettingsSectionProps) {
+export function SettingsSection({ name, title, summary, error, onReset, resetDisabled, children }: SettingsSectionProps) {
   const label = useId()
   const [expanded, setExpanded] = useState(() => !collapsedGroups().has(name))
   useEffect(() => {
@@ -54,6 +60,12 @@ export function SettingsSection({ name, title, summary, error, children }: Setti
         </summary>
         {children}
       </details>
+      {onReset && (
+        <button className="settings-reset" type="button" title={'恢复默认' + title}
+          aria-label={'恢复默认' + title} disabled={resetDisabled} onClick={onReset}>
+          <SettingsIcon name="reset" />
+        </button>
+      )}
     </section>
   )
 }

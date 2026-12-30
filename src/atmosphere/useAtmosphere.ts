@@ -8,10 +8,10 @@ import type { AtmosphereAudio } from './AtmosphereAudio'
 import { backgroundName, MODES, type Finish, type Mode } from './modes'
 import { colorSet } from './colorSet'
 import { readLocks, saveLocks, shuffleMix } from './mixLibrary'
-import { lyricSelection, lyricStyles, type Lock, type LyricParts } from './mixOptions'
+import { type Lock, type LyricParts } from './mixOptions'
 import { paletteFor } from './painting'
 import { useDeferredPreference } from '../storage/useDeferredPreference'
-import { preset, rememberPreferences, restorePreferences, type Layer, type Option, type Preferences } from './preferences'
+import { editLyrics, lyricSettings, type LyricLevels, preset, rememberPreferences, restorePreferences, type Layer, type Option, type Preferences } from './preferences'
 import { coatingRegistry, lyricRegistry, registry, soundRegistry, visualizerRegistry } from './registry'
 import './atmosphere.css'
 
@@ -23,9 +23,10 @@ export interface AtmosphereControls {
   error: string | null
   applyPreset: (mode: Mode) => void
   applyMix: (value: Preferences) => void
-  setLyrics: (parts: LyricParts) => void
+  setLyrics: (patch: Partial<LyricParts>, levels?: Partial<LyricLevels>) => void
   locks: Lock[]
   toggleLock: (key: Lock) => void
+  resetLocks: () => void
   shuffle: () => void
   select: <K extends Option>(layer: K, id: Preferences[K]) => void
   randomize: () => void
@@ -78,8 +79,7 @@ export function useAtmosphere(
     update(value)
   }, [])
   const applyPreset = useCallback((id: Mode) => applyMix(preset(id)), [applyMix])
-  const toggleLock = useCallback((key: Lock) => {
-    const next = locks.includes(key) ? locks.filter((item) => item !== key) : [...locks, key]
+  const changeLocks = useCallback((next: Lock[]) => {
     setLocks(next)
     try {
       saveLocks(next)
@@ -87,19 +87,21 @@ export function useAtmosphere(
     } catch {
       setError('无法保存随机锁定，本次仍有效。')
     }
-  }, [locks])
+  }, [])
+  const toggleLock = useCallback((key: Lock) => {
+    changeLocks(locks.includes(key) ? locks.filter((item) => item !== key) : [...locks, key])
+  }, [changeLocks, locks])
+  const resetLocks = useCallback(() => changeLocks(['sound']), [changeLocks])
   const shuffle = useCallback(() => {
     applyMix(shuffleMix(preferences, locks))
   }, [applyMix, preferences, locks])
-  const setLyrics = useCallback((parts: LyricParts) => {
+  const setLyrics = useCallback((patch: Partial<LyricParts>, levels?: Partial<LyricLevels>) => {
     setError(null)
-    update((current) => ({ ...current, ...lyricSelection(parts) }))
+    update((current) => editLyrics(current, patch, levels))
   }, [])
   const select = useCallback(<K extends Option>(layer: K, id: Preferences[K]) => {
     setError(null)
-    update((current) => layer === 'lyrics'
-      ? { ...current, [layer]: id, detail: null }
-      : { ...current, [layer]: id })
+    update((current) => ({ ...current, [layer]: id }))
   }, [])
   const setPercent = useCallback((layer: Layer | Finish, value: number) => {
     if (!Number.isFinite(value)) return
@@ -117,22 +119,39 @@ export function useAtmosphere(
     return choice.id
   }, [background, locks, select])
 
-  function failed(layer: Layer, message: string) {
-    update((current) => ({ ...current, [layer]: 'original',
-      detail: layer === 'lyrics' ? null : current.detail,
-    }))
+  function failed(layer: Exclude<Layer, 'lyrics'>, message: string) {
+    update((current) => ({ ...current, [layer]: 'original' }))
     setError(message)
     setCue(message)
   }
+
+  function failedLyrics(patch: Partial<LyricParts>, message: string) {
+    update((current) => editLyrics(current, patch))
+    setError(message)
+    setCue(message)
+  }
+
   const scene = useLayer(registry, background === 'original' || !amount ? null : background,
     () => failed('background', '背景加载失败，已恢复原版背景。'), true)
-  const parts = strength.lyrics ? preferences.detail ?? lyricStyles[lyrics] : lyricStyles.original
-  const failedLyrics = () => failed('lyrics', '歌词样式加载失败，已恢复原版歌词。')
+  const { parts: chosen, levels } = useMemo(() => lyricSettings(preferences), [preferences])
+  const parts: LyricParts = {
+    lines: !levels.lines && (chosen.lines === 'spring' || chosen.lines === 'orbit') ? 'original' : chosen.lines,
+    entrance: levels.entrance ? chosen.entrance : 'still',
+    glow: chosen.glow && levels.glow > 0,
+    strip: chosen.strip && levels.strip > 0,
+  }
   const spring = useLayer(lyricRegistry,
-    parts.lines === 'spring' || parts.entrance === 'spring' ? 'spring' : null, failedLyrics)
-  const orbit = useLayer(lyricRegistry, parts.lines === 'orbit' ? 'orbit' : null, failedLyrics)
-  const fade = useLayer(lyricRegistry, parts.entrance === 'cinema' ? 'cinema' : null, failedLyrics)
-  const glow = useLayer(lyricRegistry, parts.glow ? 'bloom' : null, failedLyrics)
+    parts.lines === 'spring' || parts.entrance === 'spring' ? 'spring' : null,
+    () => failedLyrics({
+      ...(parts.lines === 'spring' && { lines: 'original' }),
+      ...(parts.entrance === 'spring' && { entrance: 'original' }),
+    }, '景深或弹簧效果加载失败，已恢复对应默认项。'))
+  const orbit = useLayer(lyricRegistry, parts.lines === 'orbit' ? 'orbit' : null,
+    () => failedLyrics({ lines: 'original' }, '封面环绕加载失败，已恢复经典双行。'))
+  const fade = useLayer(lyricRegistry, parts.entrance === 'cinema' ? 'cinema' : null,
+    () => failedLyrics({ entrance: 'original' }, '淡入淡出加载失败，已恢复轻移。'))
+  const glow = useLayer(lyricRegistry, parts.glow ? 'bloom' : null,
+    () => failedLyrics({ glow: false }, '逐字柔光加载失败，已关闭柔光。'))
   const audioLayer = useLayer(soundRegistry, sound === 'original' || !soundAmount ? null : sound,
     () => failed('sound', '听感加载失败，已恢复原声。'))
 
@@ -210,23 +229,26 @@ export function useAtmosphere(
     '--leak-mix': finish.leak / 100,
     '--matte-mix': finish.matte / 100,
     '--atmo-mix': amount,
-    '--lyric-mix': strength.lyrics / 100,
+    '--lyric-lines': levels.lines / 100,
+    '--lyric-entrance': levels.entrance / 100,
+    '--lyric-glow': levels.glow / 100,
+    '--lyric-strip': levels.strip + '%',
     '--atmo-main': palette.main,
     '--atmo-accent': palette.accent,
     '--atmo-shade': palette.shade,
     '--atmo-light': palette.light,
     '--atmo-ink': palette.ink,
     '--atmo-ground': palette.ground,
-  }) as CSSProperties, [amount, strength, finish, palette, customColor])
+  }) as CSSProperties, [amount, strength, finish, palette, customColor, levels])
 
   const loading = scene.loading || audioLayer.loading || lens.loading || instrument.loading ||
     spring.loading || orbit.loading || fade.loading || glow.loading
   const bypassed = !!effect && soundBypassed
   const hasCover = !!song.cover
   const controls = useMemo<AtmosphereControls>(() => ({
-    preferences, hasCover, applyPreset, applyMix, setLyrics, locks, toggleLock, shuffle,
+    preferences, hasCover, applyPreset, applyMix, setLyrics, locks, toggleLock, resetLocks, shuffle,
     select, setPercent, randomize, error, loading, bypassed,
-  }), [preferences, hasCover, applyPreset, applyMix, setLyrics, locks, toggleLock, shuffle,
+  }), [preferences, hasCover, applyPreset, applyMix, setLyrics, locks, toggleLock, resetLocks, shuffle,
     select, setPercent, randomize, error, loading, bypassed])
   const effects = {
     coating: lens.active?.definition ?? null,
@@ -234,7 +256,7 @@ export function useAtmosphere(
     visualizer: instrument.active?.id === active?.id ? null : instrument.active?.definition ?? null,
   }
   return {
-    active, style, palette, controls, cue, amount, effects, parts,
+    active, style, palette, controls, cue, amount, effects, parts, entranceAmount: levels.entrance / 100,
     HeroVerse: orbit.active?.definition.HeroVerse,
     NeighbourVerse: parts.lines === 'spring' ? spring.active?.definition.NeighbourVerse : undefined,
     Entrance: parts.entrance === 'spring'

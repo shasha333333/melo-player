@@ -1,3 +1,4 @@
+import type { Preferences } from '../atmosphere/preferences'
 import type {
   AudioEngine,
   AudioEngineEvent,
@@ -852,7 +853,7 @@ export class MeloPlayerSession {
     })
   }
 
-  savePreset(): void {
+  savePreset(mix?: Preferences): void {
     const associated = this.state.presets.find(
       (preset) => preset.id === this.state.associatedPresetId,
     )
@@ -876,6 +877,7 @@ export class MeloPlayerSession {
     const updated: Preset = {
       ...associated,
       ...copyDraft(this.state.workingAppearance),
+      ...(mix && { mix }),
     }
     this.setState({
       ...this.state,
@@ -885,7 +887,7 @@ export class MeloPlayerSession {
     })
   }
 
-  savePresetAs(rawName: string): void {
+  savePresetAs(rawName: string, mix?: Preferences): void {
     const name = rawName.trim()
     const presetError = presetNameProblem(this.state.presets, name)
     if (presetError) {
@@ -898,6 +900,7 @@ export class MeloPlayerSession {
       name,
       builtIn: false,
       ...copyDraft(this.state.workingAppearance),
+      ...(mix && { mix }),
     }
     this.setState({
       ...this.state,

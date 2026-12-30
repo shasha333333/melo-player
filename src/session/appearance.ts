@@ -1,3 +1,4 @@
+import { decodePreferences, type Preferences } from '../atmosphere/preferences'
 import { DEFAULT_POSTER_LAYOUT, type PosterLayoutSettings } from '../layout/posterLayout'
 import { DEFAULT_POSTER_MOTION, type PosterMotionSettings } from '../motion/posterMotion'
 import { resolveTheme, type ThemeStrategy, type CoverAnalysis } from '../theme/posterTheme'
@@ -10,6 +11,7 @@ export interface PresetDraft {
 }
 
 export interface Preset extends PresetDraft {
+  readonly mix?: Preferences
   readonly id: string
   readonly name: string
   readonly builtIn: boolean
@@ -163,6 +165,7 @@ export function serializeAppearance(state: Appearance): AppearanceStorageSnapsho
         name: p.name,
         builtIn: false,
         ...copyDraft(p),
+        ...(p.mix && { mix: p.mix }),
       })),
     workingAppearance: copyDraft(state.workingAppearance),
     associatedPresetId: state.associatedPresetId,
@@ -216,6 +219,9 @@ export function restoreAppearance(loaded: AppearanceStorageLoadResult): {
         name: candidate.name.trim(),
         builtIn: false,
         ...copyDraft(candidate),
+        ...(isRecord(candidate.mix) && {
+          mix: decodePreferences(JSON.stringify({ ...candidate.mix, version: 4 })),
+        }),
       })
     }
   } else {

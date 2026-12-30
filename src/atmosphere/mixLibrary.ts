@@ -1,6 +1,6 @@
 import { COATINGS, LYRIC_STYLES, MODES, SOUNDS, VISUALIZERS } from './modes'
 import { ARRANGEMENTS, COLOR_SETS, TEMPERATURES, lockKeys, type Lock } from './mixOptions'
-import { decodePreferences, type Preferences } from './preferences'
+import { decodePreferences, defaultLyricLevels, type Preferences } from './preferences'
 
 const LIBRARY = 'melo.mixes.v1'
 const LOCKS = 'melo.shuffle-locks.v1'
@@ -55,12 +55,22 @@ export function shuffleMix(current: Preferences, locks: readonly Lock[]): Prefer
   if (!locks.includes('lyrics')) {
     next.lyrics = different(LYRIC_STYLES, current.lyrics)
     next.detail = null
+    if (next.lyricLevels) {
+      const { lines, entrance, glow, strip } = next.lyricLevels
+      next.lyricLevels = {
+        lines: lines || defaultLyricLevels.lines,
+        entrance: entrance || defaultLyricLevels.entrance,
+        glow: glow || defaultLyricLevels.glow,
+        strip: strip || defaultLyricLevels.strip,
+      }
+    }
   }
   if (!locks.includes('sound')) next.sound = different(SOUNDS, current.sound)
   if (!locks.includes('arrangement')) next.arrangement = different(ARRANGEMENTS, current.arrangement)
   if (!locks.includes('colors')) {
     next.colors = different(COLOR_SETS, current.colors)
-    next.temperature = different(TEMPERATURES, current.temperature)
+    const t = current.temperature
+    next.temperature = different(TEMPERATURES, typeof t === 'number' ? (t < 0 ? 'cool' : 'warm') : t)
   }
   if (!locks.includes('finish')) {
     const amount = () => Math.round(Math.random() * 70)

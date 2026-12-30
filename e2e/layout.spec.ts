@@ -107,6 +107,36 @@ test('shows an icon-only playback button directly below settings at the same siz
   expect(scrollbarRadius).toBe('0px')
 })
 
+test('switches settings tabs while keeping drafts, folds and scroll position', async ({ page }) => {
+  await openSong(page, 'light-cover-song.mp3')
+  const panel = await openSettings(page)
+  const tab = (name: string) => panel.getByRole('tab', { name })
+  const activePage = panel.getByRole('tabpanel')
+  const lyrics = panel.getByRole('textbox', { name: '歌词原文' })
+  await lyrics.fill('未提交的歌词')
+  await panel.getByRole('button', { name: '上传歌词文件' }).scrollIntoViewIfNeeded()
+  const offset = await activePage.evaluate((el) => el.scrollTop)
+  expect(offset).toBeGreaterThan(0)
+
+  await tab('歌曲').press('ArrowRight')
+  await expect(tab('视听')).toBeFocused()
+  await expect(activePage).toHaveAccessibleName('视听')
+  await expect(lyrics).toBeHidden()
+  await expect(panel.getByLabel('整套搭配')).toBeInViewport()
+  await tab('视听').press('End')
+  await expect(tab('导出')).toHaveAttribute('aria-selected', 'true')
+  await panel.getByRole('heading', { name: '封面导出（4:3）' }).click()
+  await tab('外观').click()
+  await expect(panel.getByRole('button', { name: '暗场' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: '进入全屏' })).toBeInViewport()
+  await tab('导出').click()
+  await expect(panel.getByLabel('封面版式')).toBeHidden()
+
+  await tab('导出').press('Home')
+  await expect(lyrics).toHaveValue('未提交的歌词')
+  expect(await activePage.evaluate((el) => el.scrollTop)).toBe(offset)
+})
+
 test('draws a read-only vertical progress rail below the recording control and advances it with playback', async ({
   page,
 }) => {
@@ -284,6 +314,7 @@ test('toggles top meta, subtitle and lyrics from the drawer without shifting the
   expect(before).not.toBeNull()
 
   const panel = await openSettings(page)
+  await panel.getByRole('tab', { name: '外观' }).click()
   const topMeta = panel.getByRole('checkbox', { name: '顶部元信息与时间码' })
   const subtitle = panel.getByRole('checkbox', { name: '副标题' })
   const lyrics = panel.getByRole('checkbox', { name: '单语 LRC 歌词' })
@@ -324,6 +355,7 @@ test('keeps the ghost line hidden by default and draws a clock-driven wave when 
   expect((await readGhostCanvas(page)).alphaCount).toBe(0)
 
   const panel = await openSettings(page)
+  await panel.getByRole('tab', { name: '外观' }).click()
   const toggle = panel.getByRole('checkbox', { name: '底部 1px 幽灵呼吸线' })
   await expect(toggle).not.toBeChecked()
   await toggle.check()
@@ -357,6 +389,7 @@ test('pure mode hides UI controls, closes the drawer, and ignores H inside input
 }) => {
   await openSong(page, 'light-cover-song.mp3')
   const panel = await openSettings(page)
+  await panel.getByRole('tab', { name: '外观' }).click()
   const slider = panel.getByRole('slider', { name: '窗影浓度' })
   await slider.focus()
   await expect(slider).toBeFocused()
@@ -415,6 +448,7 @@ test('respects prefers-reduced-motion while playback and timecode still advance'
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openSong(page, 'long-tone.mp3')
   const panel = await openSettings(page)
+  await panel.getByRole('tab', { name: '外观' }).click()
   await expect(panel.getByText(/系统已启用「减少动态」/)).toBeVisible()
   await expect(panel.getByRole('checkbox', { name: /窗影自然光/ })).toBeDisabled()
   await expect(panel.getByRole('slider', { name: '颗粒强度' })).toBeDisabled()

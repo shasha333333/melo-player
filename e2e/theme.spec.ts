@@ -66,6 +66,7 @@ test('shows an embedded light cover and derives the follow-cover light-paper tin
   await expect.poll(() => computedStyle(stage, 'background-image')).toContain('rgb(238, 229, 212)')
 
   const panel = await openSettings(page)
+  await panel.getByRole('tab', { name: '外观' }).click()
   const followCover = panel.getByRole('button', { name: '跟随封面' })
   const lightPaper = panel.getByRole('button', { name: '亮纸' })
   const darkGallery = panel.getByRole('button', { name: '暗场' })
@@ -103,6 +104,7 @@ test('shows a neutral placeholder and a non-blocking missing-cover hint when the
 
   const panel = await openSettings(page)
   await expect(panel.getByText('未检测到内嵌封面，当前显示中性占位封面。')).toBeVisible()
+  await panel.getByRole('tab', { name: '外观' }).click()
   await expect(panel.getByRole('button', { name: '跟随封面' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -134,6 +136,7 @@ test('applies dark-gallery tokens for a dark cover and switches manual themes wi
   await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0, 0.647)')
 
   const panel = await openSettings(page)
+  await panel.getByRole('tab', { name: '外观' }).click()
   const followCover = panel.getByRole('button', { name: '跟随封面' })
   const lightPaper = panel.getByRole('button', { name: '亮纸' })
   const darkGallery = panel.getByRole('button', { name: '暗场' })
@@ -182,6 +185,7 @@ test('forces dark-gallery manually from a light cover and returns to the light d
   const coverFrame = page.getByRole('img', { name: 'Mosaic Morning 的封面' }).locator('..')
   const panel = await openSettings(page)
 
+  await panel.getByRole('tab', { name: '外观' }).click()
   await panel.getByRole('button', { name: '暗场' }).click()
   await expect(stage).toHaveAttribute('data-theme-strategy', 'dark-gallery')
   await expect(stage).toHaveAttribute('data-polarity', 'dark-gallery')

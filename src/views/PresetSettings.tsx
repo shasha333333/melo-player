@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import type { Preferences } from '../atmosphere/preferences'
 import type { Preset } from '../session/MeloPlayerSession'
 import { SettingsSection } from './SettingsSection'
 
@@ -8,8 +9,8 @@ export interface PresetSettingsProps {
   readonly presetNotice: string | null
   readonly presetError: string | null
   readonly onApplyPreset: (presetId: string) => void
-  readonly onSavePreset: () => void
-  readonly onSavePresetAs: (name: string) => void
+  readonly onSavePreset: (mix: Preferences) => void
+  readonly onSavePresetAs: (name: string, mix: Preferences) => void
   readonly onRenamePreset: (presetId: string, name: string) => boolean | void
   readonly onDeletePreset: (presetId: string) => void
   readonly onRestoreDefaultAppearance: () => void
@@ -22,6 +23,7 @@ function submitWithEnter(event: KeyboardEvent<HTMLInputElement>, submit: () => v
 }
 
 export const PresetSettings = memo(function PresetSettings({
+  mix,
   presets,
   associatedPresetId,
   presetNotice,
@@ -32,7 +34,7 @@ export const PresetSettings = memo(function PresetSettings({
   onRenamePreset,
   onDeletePreset,
   onRestoreDefaultAppearance,
-}: PresetSettingsProps) {
+}: PresetSettingsProps & { mix: Preferences }) {
   const [presetName, setPresetName] = useState('')
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
@@ -41,7 +43,7 @@ export const PresetSettings = memo(function PresetSettings({
     if (renameId) renameInput.current?.select()
   }, [renameId])
   const selected = presets.find((preset) => preset.id === associatedPresetId)
-  const saveAs = () => onSavePresetAs(presetName)
+  const saveAs = () => onSavePresetAs(presetName, mix)
   const rename = () => {
     if (renameId === null) return
     if (onRenamePreset(renameId, renameName) === false) {
@@ -51,7 +53,8 @@ export const PresetSettings = memo(function PresetSettings({
     setRenameId(null)
   }
   return (
-    <SettingsSection name="presets" title="命名预设" summary={selected?.name} error={presetError}>
+    <SettingsSection name="presets" title="预设管理" summary={selected?.name} error={presetError}>
+      <p className="panel-hint">保存画面、效果和歌词样式。歌曲内容与导出版式保持独立。</p>
       <div className="preset-list" aria-label="预设列表">
         {presets.map((preset) => (
           <div className="preset-row" key={preset.id}>
@@ -65,7 +68,7 @@ export const PresetSettings = memo(function PresetSettings({
               }}
             >
               {preset.name}
-              {preset.builtIn ? '（只读）' : ''}
+              {preset.builtIn ? '（只读）' : !preset.mix ? '（旧外观）' : ''}
             </button>
             {!preset.builtIn && (
               <>
@@ -138,11 +141,11 @@ export const PresetSettings = memo(function PresetSettings({
       </div>
 
       <div className="display-actions">
-        <button className="panel-btn" type="button" onClick={onSavePreset}>
+        <button className="panel-btn" type="button" onClick={() => onSavePreset(mix)}>
           保存预设
         </button>
         <button className="panel-btn" type="button" onClick={onRestoreDefaultAppearance}>
-          恢复默认外观
+          全部恢复默认
         </button>
       </div>
       {presetNotice !== null && (

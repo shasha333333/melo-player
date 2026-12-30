@@ -26,7 +26,7 @@ import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 import { buildObsFileName } from '../recording/recordingFile'
 import type { ResolvedTheme, ThemeTokens } from '../theme/posterTheme'
 import { TITLE_FONT } from '../theme/posterTheme'
-import { DESIGNS, needsArtwork, usesScene } from '../export/coverLayout'
+import { COVER_LAYOUT_DEFAULTS, DESIGNS, needsArtwork, usesScene } from '../export/coverLayout'
 import { CoverTuner } from './CoverTuner'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
@@ -39,7 +39,7 @@ import { useObsRecordingFlow } from './useObsRecordingFlow'
 import { VerticalProgressBar } from './VerticalProgressBar'
 
 interface PosterStageViewProps extends
-  Omit<AppearanceSettingsProps, 'atmosphere' | 'themeStrategy'>,
+  Omit<AppearanceSettingsProps, 'themeStrategy'>,
   PresetSettingsProps,
   Pick<CoverEditorProps, 'onReplaceCover' | 'onRestoreCover' | 'onClearCoverError' | 'onRetryCoverStorage' | 'coverError'> {
   readonly song: LoadedSong
@@ -212,6 +212,9 @@ export function PosterStageView({
   const previewArt = needsArtwork(coverLayout) ? cover : null
   const sceneKey = sceneExport && pinnedAt === null ? atmosphere.controls : null
   const previewLyric = coverLayout.design === 'still' && pinnedAt === null ? words.display.activeText : null
+  const resetExport = useCallback(() => handleCoverLayoutChange(COVER_LAYOUT_DEFAULTS), [handleCoverLayoutChange])
+  const exportDefault = useMemo(() => (Object.keys(COVER_LAYOUT_DEFAULTS) as (keyof typeof coverLayout)[])
+    .every((key) => coverLayout[key] === COVER_LAYOUT_DEFAULTS[key]), [coverLayout])
   const coverTuner = useMemo(() => openDrawer === 'settings' && (
     <CoverTuner
       layout={coverLayout}
@@ -229,6 +232,7 @@ export function PosterStageView({
     previewLyric, pinnedAt, togglePin, readCard, previewArt])
   const verse: VerseProps = {
     ...words,
+    entranceAmount: atmosphere.entranceAmount,
     seconds: playback.positionSeconds,
     duration: playback.durationSeconds,
     reducedMotion,
@@ -493,6 +497,8 @@ export function PosterStageView({
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
           coverTuner={coverTuner}
+          onResetExport={resetExport}
+          exportDefault={exportDefault}
           exportDesign={DESIGNS[coverLayout.design]}
           exportDisabled={exportMissing || sceneMissing}
           coverExportMessage={coverExportMessage}

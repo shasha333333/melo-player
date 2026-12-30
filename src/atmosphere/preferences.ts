@@ -5,19 +5,22 @@ import {
 
 import {
   ARRANGEMENTS, COLOR_SETS, TEMPERATURES, ENTRANCES, LINE_LAYOUTS,
-  lyricSelection, type LyricParts,
+  lyricSelection, lyricStyles, type LyricParts,
 } from './mixOptions'
 
 const KEY = 'melo.atmosphere'
 const DEFAULT_PERCENT = 72
 
+export type LyricLevels = Record<keyof LyricParts, number>
+
 export interface Preferences {
   background: Mode
   lyrics: LyricStyle
   detail: LyricParts | null
+  lyricLevels?: LyricLevels
   arrangement: keyof typeof ARRANGEMENTS
   colors: keyof typeof COLOR_SETS
-  temperature: keyof typeof TEMPERATURES
+  temperature: keyof typeof TEMPERATURES | number
   sound: Sound
   coating: Coating
   visualizer: Visualizer
@@ -27,13 +30,43 @@ export interface Preferences {
 
 const layers = ['background', 'lyrics', 'sound', 'coating', 'visualizer'] as const
 export type Layer = typeof layers[number]
-export type Option = Layer | 'arrangement' | 'colors' | 'temperature'
+export type Option = Exclude<Layer, 'lyrics'> | 'arrangement' | 'colors' | 'temperature'
 export const finishes = Object.keys(FINISHES) as Finish[]
 
 function percent(value: unknown, fallback = DEFAULT_PERCENT) {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0, Math.min(100, Math.round(value)))
     : fallback
+}
+
+// Older presets use a single amount. Expand it only when editing the individual controls.
+function legacyLevels(amount: number): LyricLevels {
+  return { lines: amount, entrance: amount, glow: amount, strip: Math.round(79 + 0.17 * amount) }
+}
+
+export const defaultLyricLevels = legacyLevels(DEFAULT_PERCENT)
+
+export function lyricSettings(value: Preferences) {
+  const amount = value.strength.lyrics
+  const parts = amount || value.lyricLevels ? value.detail ?? lyricStyles[value.lyrics] : lyricStyles.original
+  const levels = value.lyricLevels ?? legacyLevels(amount || DEFAULT_PERCENT)
+  return { parts, levels }
+}
+
+export function editLyrics(value: Preferences, patch: Partial<LyricParts>, amounts: Partial<LyricLevels> = {}) {
+  const { parts, levels } = lyricSettings(value)
+  const next = { ...levels, ...amounts }
+  const result: Preferences = {
+    ...value,
+    ...lyricSelection({ ...parts, ...patch }),
+    strength: { ...value.strength, lyrics: DEFAULT_PERCENT },
+  }
+  if ((Object.keys(next) as (keyof LyricLevels)[]).every((key) => next[key] === defaultLyricLevels[key])) {
+    delete result.lyricLevels
+  } else {
+    result.lyricLevels = next
+  }
+  return result
 }
 
 function mode(value: unknown): Mode {
@@ -66,7 +99,7 @@ export function preset(background: Mode, amount = DEFAULT_PERCENT): Preferences 
 }
 
 export function matchingPreset(value: Preferences): Mode | 'custom' {
-  if (value.detail || value.arrangement !== 'original' ||
+  if (value.detail || value.lyricLevels || value.arrangement !== 'original' ||
       value.colors !== 'original' || value.temperature !== 'original') return 'custom'
   const expected = preset(value.background)
   const matches = layers.every((layer) =>
@@ -89,7 +122,18 @@ export function decodePreferences(raw: string | null): Preferences {
       if (value.version === 4) {
         mix.arrangement = choice(ARRANGEMENTS, value.arrangement)
         mix.colors = choice(COLOR_SETS, value.colors)
-        mix.temperature = choice(TEMPERATURES, value.temperature)
+        mix.temperature = typeof value.temperature === 'number' && Number.isFinite(value.temperature)
+          ? Math.max(-100, Math.min(100, Math.round(value.temperature))) || 'original'
+          : choice(TEMPERATURES, value.temperature)
+        const levels = value.lyricLevels
+        if (levels && typeof levels === 'object' && !Array.isArray(levels)) {
+          mix.lyricLevels = {
+            lines: percent(levels.lines),
+            entrance: percent(levels.entrance),
+            glow: percent(levels.glow),
+            strip: percent(levels.strip, defaultLyricLevels.strip),
+          }
+        }
         const detail = value.detail
         if (detail && typeof detail === 'object') {
           Object.assign(mix, lyricSelection({

@@ -69,7 +69,7 @@ export function usePosterShortcuts({
     }
     if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR)) return
     if (isSpace || key === 'v') {
-      if (isSpace && (event.shiftKey || (target instanceof Element && target.closest('summary')))) return
+      if (isSpace && (event.shiftKey || (target instanceof Element && target.closest('summary, .settings-panel button')))) return
       event.preventDefault()
       if (key === 'v') onStartRecording()
       else if (status === 'playing') onPause()

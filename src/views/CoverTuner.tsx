@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import type { CoverCardInput } from '../export/coverCard'
 import { formatTimecode } from './formatTimecode'
 import {
-  CAPTIONS, COVER_LAYOUT_DEFAULTS, COVER_LAYOUT_FIELDS, DESIGNS, PAPERS, SOURCES, TYPEFACES,
+  CAPTIONS, COVER_LAYOUT_FIELDS, DESIGNS, PAPERS, SOURCES, TYPEFACES,
   needsArtwork, usesScene, type CoverLayout,
 } from '../export/coverLayout'
 import { coverToBlob } from '../media/coverBlob'
@@ -47,7 +47,7 @@ export const CoverTuner = memo(function CoverTuner({
     if (!canvas || typeof IntersectionObserver !== 'function') return
     const observer = new IntersectionObserver(
       ([entry]) => setVisible(entry.isIntersecting),
-      { root: canvas.closest('.control-panel'), rootMargin: '96px' },
+      { root: canvas.closest('.settings-scroll'), rootMargin: '96px' },
     )
     observer.observe(canvas)
     return () => observer.disconnect()
@@ -244,15 +244,6 @@ export const CoverTuner = memo(function CoverTuner({
           />
         </div>
       ))}
-      <button
-        className="panel-btn"
-        type="button"
-        onClick={() => {
-          onChange(COVER_LAYOUT_DEFAULTS)
-        }}
-      >
-        恢复默认版式
-      </button>
     </div>
   )
 })

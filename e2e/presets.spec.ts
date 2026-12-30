@@ -16,6 +16,7 @@ async function openSongAndSettings(page: Page) {
   await page.getByRole('button', { name: '设置' }).click()
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
+  await panel.getByRole('tab', { name: '外观' }).click()
   return panel
 }
 
@@ -51,6 +52,7 @@ test('saves as, applies and restores the default appearance', async ({ page }) =
   await page.getByRole('button', { name: '设置' }).click()
   const restoredPanel = page.getByRole('complementary', { name: '设置面板' })
   await expect(restoredPanel).toBeVisible()
+  await restoredPanel.getByRole('tab', { name: '外观' }).click()
   await expect(restoredPanel.getByRole('button', { name: '夜间海报', exact: true })).toBeVisible()
   await expect(restoredPanel.getByRole('button', { name: '暗场', exact: true })).toHaveAttribute(
     'aria-pressed',

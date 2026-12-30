@@ -29,6 +29,7 @@ async function openSongAndSettings(page: Page, fileName: string) {
 }
 
 async function selectCover(panel: ReturnType<Page['getByRole']>, name: string, buffer: Buffer) {
+  await panel.getByRole('tab', { name: '歌曲' }).click()
   await expect(panel.getByRole('button', { name: '选择本地图片' })).toBeVisible()
   await panel
     .locator('input[type="file"][accept^="image/"]')
@@ -52,9 +53,11 @@ test('fills or replaces the cover, updates follow-cover colours, and rejects bro
   await expect(panel.getByText('未检测到内嵌封面，当前显示中性占位封面。')).toHaveCount(0)
   await expect(stage).toHaveAttribute('data-polarity', 'dark-gallery')
 
+  await panel.getByRole('tab', { name: '外观' }).click()
   await panel.getByRole('button', { name: '亮纸', exact: true }).click()
   await selectCover(panel, 'light-pixel.png', LIGHT_PIXEL_PNG)
   await expect(stage).toHaveAttribute('data-polarity', 'light-paper')
+  await panel.getByRole('tab', { name: '外观' }).click()
   await panel.getByRole('button', { name: '跟随封面', exact: true }).click()
   await expect(stage).toHaveAttribute('data-polarity', 'light-paper')
 
@@ -75,11 +78,13 @@ test('keeps local effects independent through cover replacement, background chan
   const coating = panel.getByLabel('封面效果', { exact: true })
   const visualizer = panel.getByLabel('可视化', { exact: true })
   const lens = page.locator('.atmo-lens')
+  await panel.getByRole('tab', { name: '视听' }).click()
   await coating.selectOption('glass')
   await expect(panel.getByText('添加封面后自动应用折射。')).toBeVisible()
   await expect(lens).toHaveCount(0)
   await selectCover(panel, 'art.png', DARK_PIXEL_PNG)
   await expect(lens).toBeVisible()
+  await panel.getByRole('tab', { name: '视听' }).click()
   await visualizer.selectOption('wave')
   await expect(page.locator('.atmo-wave')).toBeVisible()
   await expect(page.locator('.atmo-layer')).toHaveCount(0)
@@ -88,6 +93,7 @@ test('keeps local effects independent through cover replacement, background chan
   await coating.selectOption('haze')
   await selectCover(panel, 'new-art.png', LIGHT_PIXEL_PNG)
   await expect(lens).toHaveCount(1)
+  await panel.getByRole('tab', { name: '视听' }).click()
   await visualizer.selectOption('vu')
   await expect(page.locator('.atmo-vu')).toBeVisible()
   await expect(page.locator('.atmo-wave')).toHaveCount(0)
@@ -99,6 +105,7 @@ test('keeps local effects independent through cover replacement, background chan
   await panel.getByRole('slider', { name: '封面效果强度' }).press('Home')
   await expect(lens).toHaveCount(0)
   await expect(page.locator('.atmo-vu')).toBeVisible()
+  await panel.getByRole('heading', { name: '光影与质感' }).click()
   await panel.getByRole('slider', { name: '宽银幕遮幅' }).press('End')
   await expect(page.locator('.atmo-matte')).toBeVisible()
   await panel.getByRole('button', { name: '还原', exact: true }).click()
@@ -107,6 +114,7 @@ test('keeps local effects independent through cover replacement, background chan
 
 test('exports art-free PNGs and preserves a pinned atmosphere across playback', async ({ page }) => {
   const panel = await openSongAndSettings(page, 'synthetic-dawn.mp3')
+  await panel.getByRole('tab', { name: '导出' }).click()
   const field = (name: string) => panel.getByLabel(name, { exact: true })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const download = async () => {
@@ -130,6 +138,11 @@ test('exports art-free PNGs and preserves a pinned atmosphere across playback', 
   await expect.poll(async () => (await pixels()) !== before).toBe(true)
   await page.keyboard.press('Escape')
   await expect(large).toHaveCount(0)
+  await thumbnail.dblclick()
+  await expect(large).toBeVisible()
+  await panel.getByRole('tab', { name: '歌曲' }).click()
+  await expect(large).toHaveCount(0)
+  await panel.getByRole('tab', { name: '导出' }).click()
   const png = await download()
   expect(png.toString('ascii', 1, 4)).toBe('PNG')
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1440, 1080])
@@ -137,7 +150,9 @@ test('exports art-free PNGs and preserves a pinned atmosphere across playback', 
   await field('封面版式').selectOption('still')
   await field('剧照来源').selectOption('scene')
   await expect(button('导出封面')).toBeDisabled()
+  await panel.getByRole('tab', { name: '视听' }).click()
   await field('背景').selectOption('ink')
+  await panel.getByRole('tab', { name: '导出' }).click()
   await button('固定当前画面').click()
   await expect(button('解除定格')).toBeVisible()
   const pinned = await download()
@@ -146,7 +161,9 @@ test('exports art-free PNGs and preserves a pinned atmosphere across playback', 
   await button('播放').click()
   await expect(page.locator('.top-meta__time')).toContainText('00:01 /')
   await button('设置').click()
+  await panel.getByRole('tab', { name: '视听' }).click()
   await field('背景').selectOption('original')
+  await panel.getByRole('tab', { name: '导出' }).click()
   expect((await download()).equals(pinned)).toBe(true)
   await button('解除定格').click()
   await expect(button('导出封面')).toBeDisabled()

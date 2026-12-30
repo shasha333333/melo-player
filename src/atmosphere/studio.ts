@@ -54,6 +54,7 @@ export interface InlineStamp {
 }
 
 export interface VerseProps {
+  entranceAmount?: number
   stamps?: readonly InlineStamp[]
   display: LyricDisplay
   lyrics: LyricsState

@@ -633,15 +633,15 @@
 
   to {
     opacity: 0;
-    transform: translateY(-5px);
+    transform: translateY(calc(-5px * var(--lyric-entrance, 0.72) / 0.72));
   }
 }
 
 @keyframes lyric-active-enter {
   from {
     opacity: 0;
-    filter: blur(1px);
-    transform: translateY(6px);
+    filter: blur(calc(1px * var(--lyric-entrance, 0.72) / 0.72));
+    transform: translateY(calc(6px * var(--lyric-entrance, 0.72) / 0.72));
   }
 
   to {
@@ -654,7 +654,7 @@
 @keyframes lyric-prev-settle {
   from {
     opacity: 0.64;
-    transform: translateY(5px);
+    transform: translateY(calc(5px * var(--lyric-entrance, 0.72) / 0.72));
   }
 
   to {

@@ -57,6 +57,7 @@ test('keeps core controls keyboard reachable with visible names and focus styles
 
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
+  await panel.getByRole('tab', { name: '外观' }).click()
   await expect(settings).toHaveAttribute('aria-expanded', 'true')
 
   const themeButton = panel.getByRole('button', { name: '暗场', exact: true })

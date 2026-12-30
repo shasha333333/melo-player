@@ -1,22 +1,23 @@
-import { memo, useId } from 'react'
-import { finishes, matchingPreset } from '../atmosphere/preferences'
+import { memo, useId, useState } from 'react'
+import { defaultLyricLevels, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
 import {
-  backgroundName, COATINGS, FINISHES, LYRIC_STYLES, MODES, MODE_GROUPS, SOUNDS, VISUALIZERS, type Mode,
+  backgroundName, COATINGS, FINISHES, LYRIC_STYLES, MODE_GROUPS, SOUNDS, VISUALIZERS, type LyricStyle, type Mode,
 } from '../atmosphere/modes'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
-import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
+import { DEFAULT_POSTER_LAYOUT, type LayoutToggleKey, type PosterLayoutSettings } from '../layout/posterLayout'
 import {
+  DEFAULT_POSTER_MOTION,
   MOTION_SLIDER_RANGES,
   motionPercent,
   type MotionLayerId,
   type PosterMotionSettings,
 } from '../motion/posterMotion'
 import type { ThemeStrategy } from '../theme/posterTheme'
-import { MixSettings } from './MixSettings'
+import { ARRANGEMENTS, COLOR_SETS, ENTRANCES, LINE_LAYOUTS, lyricStyles } from '../atmosphere/mixOptions'
+import { temperatureValue } from '../atmosphere/colorSet'
 import { SettingsSection } from './SettingsSection'
 
 export interface AppearanceSettingsProps {
-  readonly atmosphere: AtmosphereControls
   readonly themeStrategy: ThemeStrategy
   readonly motion: PosterMotionSettings
   readonly layout: PosterLayoutSettings
@@ -29,11 +30,27 @@ export interface AppearanceSettingsProps {
   readonly onSetLayoutVisibility: (key: LayoutToggleKey, visible: boolean) => void
 }
 
-const THEME_OPTIONS: ReadonlyArray<{ readonly strategy: ThemeStrategy; readonly label: string }> = [
-  { strategy: 'follow-cover', label: '跟随封面' },
-  { strategy: 'light-paper', label: '亮纸' },
-  { strategy: 'dark-gallery', label: '暗场' },
-]
+const THEMES = { 'follow-cover': '跟随封面', 'light-paper': '亮纸', 'dark-gallery': '暗场' }
+const defaults = preset('original')
+
+function Choice<K extends string>({ label, value, choices, onChange }: {
+  label: string
+  value: K
+  choices: Record<K, string>
+  onChange: (value: K) => void
+}) {
+  const id = useId()
+  return (
+    <div className="atmo-choice">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.currentTarget.value as K)}>
+        {(Object.keys(choices) as K[]).map((key) => (
+          <option value={key} key={key}>{choices[key]}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
 
 function ToggleRow({
   label,
@@ -102,89 +119,189 @@ function MotionSlider({
   )
 }
 
-const EFFECTS = [
-  { key: 'coating', label: '封面效果', power: '封面效果强度', choices: COATINGS },
-  { key: 'visualizer', label: '可视化', power: '可视化强度', choices: VISUALIZERS },
-  { key: 'lyrics', label: '歌词样式', power: '歌词效果强度', choices: LYRIC_STYLES },
-  { key: 'sound', label: '听感', power: '听感强度', choices: SOUNDS },
-] as const
+type VisualProps = AppearanceSettingsProps & { atmosphere: AtmosphereControls }
 
 export const AppearanceSettings = memo(function AppearanceSettings({
-  atmosphere,
-  themeStrategy,
-  motion,
-  layout,
-  reducedMotion,
-  onSelectTheme,
-  onSetMotionEnabled,
-  onSetWindowShadowOpacity,
-  onSetCoverShadowBreathAmplitude,
-  onSetPaperGrainOpacity,
-  onSetLayoutVisibility,
-}: AppearanceSettingsProps) {
-  const panelId = useId()
-  const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
-  const breathAmplitudePercent = motionPercent(motion.coverShadowBreath.amplitude)
-  const grainOpacityPercent = motionPercent(motion.paperGrain.opacity)
-  const { preferences, applyPreset, select, setPercent } = atmosphere
-  const { background, lyrics, sound, strength, coating, visualizer, finish } = preferences
-  const sharedVu = background === 'vu' && strength.background > 0 && visualizer === 'vu'
-  const combination = matchingPreset(preferences)
-  const modeSummary = combination === 'custom'
-    ? [backgroundName(background), coating !== 'original' && COATINGS[coating],
-      visualizer !== 'original' && VISUALIZERS[visualizer], preferences.detail ? '自定义歌词' : LYRIC_STYLES[lyrics], SOUNDS[sound]].filter(Boolean).join(' · ')
-    : MODES.find((option) => option.id === combination)?.name
-  const currentTheme = THEME_OPTIONS.find((option) => option.strategy === themeStrategy)
-  const layerCount = Object.values(motion).filter((layer) => layer.enabled).length
-  const visibleCount = Object.values(layout).filter(Boolean).length
+  atmosphere, themeStrategy, layout, onSelectTheme, onSetLayoutVisibility,
+}: VisualProps) {
+  const { preferences, select, applyMix } = atmosphere
+  const { arrangement, colors, temperature } = preferences
+  const warmth = temperatureValue(temperature)
+  const temperatureId = useId()
+  const keys = Object.keys(DEFAULT_POSTER_LAYOUT) as LayoutToggleKey[]
+  const visibleCount = keys.filter((key) => layout[key]).length
+  return (
+    <>
+      <SettingsSection name="palette" title="配色" summary={COLOR_SETS[colors]}
+        resetDisabled={themeStrategy === 'follow-cover' && colors === 'original' && !warmth}
+        onReset={() => {
+          onSelectTheme('follow-cover')
+          applyMix({ ...preferences, colors: 'original', temperature: 'original' })
+        }}>
+        <Choice label="明暗主题" choices={THEMES} value={themeStrategy} onChange={onSelectTheme} />
+        <Choice label="画面配色" choices={COLOR_SETS} value={colors}
+          onChange={(value) => select('colors', value)} />
+        <div className="slider-row settings-temperature">
+          <div className="slider-meta">
+            <label htmlFor={temperatureId}>色温</label>
+            <span>{warmth > 0 ? '+' : ''}{warmth}</span>
+          </div>
+          <input id={temperatureId} type="range" className="range-input" min={-100} max={100}
+            value={warmth} onChange={(event) => select('temperature', event.currentTarget.valueAsNumber || 'original')} />
+        </div>
+      </SettingsSection>
+      <SettingsSection name="layout" title="布局" summary={`${visibleCount} / 4`}
+        resetDisabled={arrangement === 'original' && keys.every((key) => layout[key] === DEFAULT_POSTER_LAYOUT[key])}
+        onReset={() => {
+          select('arrangement', 'original')
+          keys.forEach((key) => onSetLayoutVisibility(key, DEFAULT_POSTER_LAYOUT[key]))
+        }}>
+        <Choice label="舞台布局" choices={ARRANGEMENTS} value={arrangement}
+          onChange={(value) => select('arrangement', value)} />
+        {arrangement !== 'original' && (
+          <p className="panel-hint">没有同步歌词或隐藏歌词时，暂用经典海报。</p>
+        )}
+        <ToggleRow
+          label="顶部信息"
+          checked={layout.showTopMeta}
+          onChange={(visible) => {
+            onSetLayoutVisibility('showTopMeta', visible)
+          }}
+        />
+        <ToggleRow
+          label="副标题"
+          checked={layout.showSubtitle}
+          onChange={(visible) => {
+            onSetLayoutVisibility('showSubtitle', visible)
+          }}
+        />
+        <ToggleRow
+          label="同步歌词"
+          checked={layout.showLyrics}
+          onChange={(visible) => {
+            onSetLayoutVisibility('showLyrics', visible)
+          }}
+        />
+        <ToggleRow
+          label="底部呼吸线"
+          checked={layout.showGhostLine}
+          onChange={(visible) => {
+            onSetLayoutVisibility('showGhostLine', visible)
+          }}
+        />
+      </SettingsSection>
+    </>
+  )
+})
+
+function layerReset(atmosphere: AtmosphereControls, key: Exclude<Layer, 'lyrics'>) {
+  const { preferences: p, applyMix } = atmosphere
+  return {
+    resetDisabled: p[key] === 'original' &&
+      p.strength[key] === defaults.strength[key],
+    onReset: () => applyMix({
+      ...p, [key]: 'original',
+      strength: { ...p.strength, [key]: defaults.strength[key] },
+    }),
+  }
+}
+
+export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }) {
+  const { preferences, setLyrics } = atmosphere
+  const { parts, levels } = lyricSettings(preferences)
+  const [shortcut, setShortcut] = useState<LyricStyle>('original')
+  const id = useId()
+
+  function reset(key: keyof LyricLevels) {
+    const value = lyricStyles.original[key]
+    const amount = defaultLyricLevels[key]
+    return {
+      resetDisabled: parts[key] === value && levels[key] === amount,
+      onReset: () => setLyrics({ [key]: value }, { [key]: amount }),
+    }
+  }
+
+  function slider(key: keyof LyricLevels, label: string) {
+    return (
+      <MotionSlider id={id + key} label={label} min={0} max={100} percent={levels[key]}
+        onChange={(amount) => setLyrics({}, { [key]: amount })} />
+    )
+  }
 
   return (
     <>
-      <SettingsSection name="theme" title="主题色逻辑" summary={currentTheme?.label}>
-        <div className="mode-switch-grid" role="group" aria-label="主题策略">
-          {THEME_OPTIONS.map((option) => {
-            const isActive = themeStrategy === option.strategy
-            return (
-              <button
-                key={option.strategy}
-                className={isActive ? 'mode-btn active' : 'mode-btn'}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => {
-                  onSelectTheme(option.strategy)
-                }}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
+      <SettingsSection name="lyric-layout" title="排版" summary={LINE_LAYOUTS[parts.lines]} {...reset('lines')}>
+        <Choice label="歌词排版" choices={LINE_LAYOUTS} value={parts.lines}
+          onChange={(lines) => setLyrics({ lines })} />
+        {parts.lines === 'spring' && slider('lines', '邻句强度')}
+        {parts.lines === 'orbit' && slider('lines', '环绕强度')}
       </SettingsSection>
-      <SettingsSection name="atmosphere" title="画面与听感" summary={modeSummary} error={atmosphere.error}>
-        <div className="atmo-choice">
-          <label htmlFor={panelId + '-mix'}>整套搭配</label>
-          <select
-            id={panelId + '-mix'}
-            value={combination}
-            onChange={(event) => applyPreset(event.currentTarget.value as Mode)}
-          >
-            {combination === 'custom' && <option value="custom" disabled>自定义搭配</option>}
-            {MODE_GROUPS.map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.entries.map((item) => (
-                  <option key={item.id} value={item.id} title={item.hint}>{item.name}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <button type="button" className="panel-btn" aria-keyshortcuts="0"
-            onClick={() => applyPreset('original')}>还原</button>
-        </div>
-        <p className="panel-hint">整套搭配会更新画面、布局、配色和听感。</p>
-        <div className="atmo-parts" aria-busy={atmosphere.loading}>
+
+      <SettingsSection name="lyric-transition" title="动画" summary={ENTRANCES[parts.entrance]} {...reset('entrance')}>
+        <Choice label="切行动画" choices={ENTRANCES} value={parts.entrance}
+          onChange={(entrance) => setLyrics({ entrance })} />
+        {parts.entrance !== 'still' && slider('entrance', '动画强度')}
+      </SettingsSection>
+
+      <SettingsSection name="lyric-glow" title="逐字效果"
+        summary={parts.glow ? levels.glow + '%' : '关闭'} {...reset('glow')}>
+        <ToggleRow label="逐字柔光" checked={parts.glow} onChange={(glow) => setLyrics({ glow })} />
+        {parts.glow && slider('glow', '柔光强度')}
+      </SettingsSection>
+
+      <SettingsSection name="lyric-strip" title="字幕背景"
+        summary={parts.strip ? levels.strip + '%' : '关闭'} {...reset('strip')}>
+        <ToggleRow label="字幕底条" checked={parts.strip} onChange={(strip) => setLyrics({ strip })} />
+        {parts.strip && slider('strip', '底条不透明度')}
+      </SettingsSection>
+
+      <SettingsSection name="lyric-shortcuts" title="快捷组合">
+        <Choice label="歌词样式" choices={LYRIC_STYLES} value={shortcut} onChange={setShortcut} />
+        <p className="panel-hint">应用后会替换上方四项设置及强度。</p>
+        <button type="button" className="panel-btn"
+          onClick={() => setLyrics(lyricStyles[shortcut], defaultLyricLevels)}>
+          应用组合
+        </button>
+      </SettingsSection>
+    </>
+  )
+}
+
+const EFFECTS = [
+  { key: 'coating', label: '封面效果', choices: COATINGS },
+  { key: 'visualizer', label: '可视化', choices: VISUALIZERS },
+  { key: 'sound', label: '听感', choices: SOUNDS },
+] as const
+
+export const EffectsSettings = memo(function EffectsSettings({
+  atmosphere, motion, reducedMotion, onSetMotionEnabled, onSetWindowShadowOpacity,
+  onSetCoverShadowBreathAmplitude, onSetPaperGrainOpacity,
+}: VisualProps) {
+  const panelId = useId()
+  const { preferences, select, setPercent } = atmosphere
+  const { background, coating, visualizer, finish, strength } = preferences
+  const sharedVu = background === 'vu' && strength.background > 0 && visualizer === 'vu'
+  const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
+  const breathAmplitudePercent = motionPercent(motion.coverShadowBreath.amplitude)
+  const grainOpacityPercent = motionPercent(motion.paperGrain.opacity)
+  const layerCount = Object.values(motion).filter((layer) => layer.enabled).length
+
+  function resetMotion() {
+    for (const key of Object.keys(DEFAULT_POSTER_MOTION) as MotionLayerId[]) {
+      onSetMotionEnabled(key, DEFAULT_POSTER_MOTION[key].enabled)
+    }
+    onSetWindowShadowOpacity(DEFAULT_POSTER_MOTION.windowShadow.opacity)
+    onSetCoverShadowBreathAmplitude(DEFAULT_POSTER_MOTION.coverShadowBreath.amplitude)
+    onSetPaperGrainOpacity(DEFAULT_POSTER_MOTION.paperGrain.opacity)
+  }
+
+  return (
+    <>
+      <SettingsSection name="background" title="背景" summary={backgroundName(background)}
+        {...layerReset(atmosphere, 'background')}>
           <div className="atmo-choice">
-            <label htmlFor={panelId + '-scene'}>背景</label>
-            <select id={panelId + '-scene'} value={background} aria-keyshortcuts="M Shift+M"
+            <label htmlFor={panelId + '-scene'}>背景样式</label>
+            <select id={panelId + '-scene'} value={background} aria-label="背景" aria-keyshortcuts="M Shift+M"
               onChange={(event) => select('background', event.currentTarget.value as Mode)}>
               {MODE_GROUPS.map((group, index) => (
                 <optgroup key={group.label} label={index === 6 ? 'VI · 舞台与场景' : group.label}>
@@ -194,53 +311,41 @@ export const AppearanceSettings = memo(function AppearanceSettings({
                 </optgroup>
               ))}
             </select>
-            <button type="button" className="panel-btn" aria-label="随机背景" disabled={atmosphere.locks.includes('background')}
-              aria-keyshortcuts="N" onClick={atmosphere.randomize}>{atmosphere.locks.includes('background') ? '已锁定' : '随机'}</button>
           </div>
           {background !== 'original' && (
             <MotionSlider id={panelId + '-scene-power'} label="背景强度" min={0} max={100}
               percent={strength.background} onChange={(value) => setPercent('background', value)} />
           )}
-          {EFFECTS.map(({ key, label, power, choices }) => (
-            <div key={key}>
-              <div className="atmo-choice">
-                <label htmlFor={panelId + '-' + key}>{label}</label>
-                <select
-                  id={panelId + '-' + key}
-                  value={key === 'lyrics' && preferences.detail ? 'custom' : preferences[key]}
-                  onChange={(event) => select(key, event.currentTarget.value as typeof preferences[typeof key])}
-                >
-                  {key === 'lyrics' && preferences.detail && <option disabled value="custom">自定义歌词</option>}
-                  {Object.entries(choices).map(([id, name]) => (
-                    <option key={id} value={id}>{name}</option>
-                  ))}
-                </select>
-              </div>
-              {key === 'visualizer' && sharedVu ? (
-                <p className="panel-hint">背景已包含 VU，请用背景强度调节。切换背景后恢复独立仪表。</p>
-              ) : (preferences[key] !== 'original' || (key === 'lyrics' && preferences.detail)) && (
-                <MotionSlider id={panelId + '-' + key + '-power'} label={power} min={0} max={100}
-                  percent={strength[key]} onChange={(value) => setPercent(key, value)} />
-              )}
-              {key === 'coating' && coating !== 'original' && !atmosphere.hasCover && (
-                <p className="panel-hint">添加封面后自动应用折射。</p>
-              )}
-              {key === 'visualizer' && visualizer === 'wave' && strength.visualizer > 0 && (
-                <p className="panel-hint">波形使用底部幽灵线的位置。</p>
-              )}
-            </div>
-          ))}
-        </div>
-        {atmosphere.error && <p className="panel-hint" role="alert">{atmosphere.error}</p>}
-        {atmosphere.bypassed && (
-          <p className="panel-hint" role="status">当前无法使用音效，保留原声和画面。</p>
-        )}
-        <p className="panel-hint panel-hint--muted atmo-keys">
-          {atmosphere.loading ? '正在载入…' : 'M / Shift+M 切换背景 · N 随机背景 · 0 全部还原'}
-        </p>
       </SettingsSection>
-      <MixSettings controls={atmosphere} />
+      {EFFECTS.map(({ key, label, choices }) => (
+        <SettingsSection key={key} name={key} title={label} {...layerReset(atmosphere, key)}>
+          <div className="atmo-choice">
+            <label htmlFor={panelId + key}>{key === 'sound' ? '音效' : '样式'}</label>
+            <select id={panelId + key} aria-label={label} value={preferences[key]}
+              onChange={(event) => select(key, event.currentTarget.value as typeof preferences[typeof key])}>
+              {Object.entries(choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </div>
+          {key === 'visualizer' && sharedVu ? (
+            <p className="panel-hint">背景已包含 VU，请用背景强度调节。</p>
+          ) : preferences[key] !== 'original' && (
+            <MotionSlider id={panelId + key + '-power'} label={label + '强度'} min={0} max={100}
+              percent={strength[key]} onChange={(value) => setPercent(key, value)} />
+          )}
+          {key === 'coating' && coating !== 'original' && !atmosphere.hasCover && (
+            <p className="panel-hint">添加封面后自动应用折射。</p>
+          )}
+          {key === 'visualizer' && visualizer === 'wave' && strength.visualizer > 0 && (
+            <p className="panel-hint">波形使用底部呼吸线的位置。</p>
+          )}
+          {key === 'sound' && atmosphere.bypassed && (
+            <p className="panel-hint" role="status">当前无法使用音效，保留原声和画面。</p>
+          )}
+        </SettingsSection>
+      ))}
       <SettingsSection name="finish" title="光影与质感"
+        onReset={() => atmosphere.applyMix({ ...preferences, finish: { ...defaults.finish } })}
+        resetDisabled={finishes.every((key) => finish[key] === defaults.finish[key])}
         summary={finishes.filter((key) => finish[key] > 0).map((key) => FINISHES[key]).join(' · ') || '关闭'}>
         {finishes.map((key) => (
           <MotionSlider key={key} id={panelId + '-' + key} label={FINISHES[key]} min={0} max={100}
@@ -248,7 +353,8 @@ export const AppearanceSettings = memo(function AppearanceSettings({
         ))}
         <p className="panel-hint panel-hint--muted">可叠加使用，调至 0 关闭对应效果。</p>
       </SettingsSection>
-      <SettingsSection name="motion" title="模块化呼吸动效层" summary={reducedMotion ? '静态' : `${layerCount} / 4`}>
+      <SettingsSection name="motion" title="呼吸动效" summary={reducedMotion ? '静态' : `${layerCount} / 4`}
+        onReset={resetMotion} resetDisabled={JSON.stringify(motion) === JSON.stringify(DEFAULT_POSTER_MOTION)}>
         {reducedMotion && (
           <p className="panel-hint" role="status">
             系统已启用「减少动态」，动效暂时静止，设置会保留。
@@ -321,36 +427,6 @@ export const AppearanceSettings = memo(function AppearanceSettings({
           disabled={reducedMotion}
           onChange={(enabled) => {
             onSetMotionEnabled('embossedSheen', enabled)
-          }}
-        />
-      </SettingsSection>
-      <SettingsSection name="layout" title="排版元素" summary={`${visibleCount} / 4`}>
-        <ToggleRow
-          label="顶部元信息与时间码"
-          checked={layout.showTopMeta}
-          onChange={(visible) => {
-            onSetLayoutVisibility('showTopMeta', visible)
-          }}
-        />
-        <ToggleRow
-          label="副标题"
-          checked={layout.showSubtitle}
-          onChange={(visible) => {
-            onSetLayoutVisibility('showSubtitle', visible)
-          }}
-        />
-        <ToggleRow
-          label="单语 LRC 歌词"
-          checked={layout.showLyrics}
-          onChange={(visible) => {
-            onSetLayoutVisibility('showLyrics', visible)
-          }}
-        />
-        <ToggleRow
-          label="底部 1px 幽灵呼吸线"
-          checked={layout.showGhostLine}
-          onChange={(visible) => {
-            onSetLayoutVisibility('showGhostLine', visible)
           }}
         />
       </SettingsSection>

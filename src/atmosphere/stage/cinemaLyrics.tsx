@@ -14,7 +14,7 @@ export function InlineVerse(props: VerseProps & { children?: React.ReactNode }) 
   const edge = Math.min(0.17 * length, defaults.fadeIn)
   const exit = Math.min(0.143 * length, defaults.fadeOut)
   const finalCaption = props.seconds + remaining >= props.duration - 0.001
-  const minimum = 0.83
+  const minimum = 1 - 0.17 * (props.entranceAmount ?? 0.72) / 0.72
   const opacity = props.reducedMotion || !length
     ? 1
     : minimum + (1 - minimum) * smooth(0, edge, age) * (finalCaption ? 1 : smooth(0, exit, remaining))

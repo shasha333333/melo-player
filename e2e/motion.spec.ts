@@ -120,6 +120,7 @@ test('toggles each motion layer off into its static state and re-enables it from
   await page.getByRole('button', { name: '设置' }).click()
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
+  await panel.getByRole('tab', { name: '外观' }).click()
   const enabled = await readMotionStyles(page)
   expect(Number(enabled.windowOpacity)).toBeGreaterThan(0)
   expect(Number(enabled.sheenOpacity)).toBeGreaterThan(0.05)
@@ -173,6 +174,7 @@ test('updates slider readouts and live layer styles from the motion drawer', asy
   await page.getByRole('button', { name: '设置' }).click()
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
+  await panel.getByRole('tab', { name: '外观' }).click()
 
   const shadowOpacity = panel.getByRole('slider', { name: '窗影浓度' })
   await expect(shadowOpacity).toHaveAttribute('min', '2')

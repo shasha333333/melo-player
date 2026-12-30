@@ -1,10 +1,13 @@
-import { memo, useId, type ReactNode } from 'react'
+import { memo, useEffect, useId, useRef, type ReactNode } from 'react'
+import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import type { LyricsState } from '../lyrics/lyrics'
 import type { TrackInfo, TrackInfoField } from '../session/MeloPlayerSession'
-import { AppearanceSettings, type AppearanceSettingsProps } from './AppearanceSettings'
+import { AppearanceSettings, EffectsSettings, LyricSettings, type AppearanceSettingsProps } from './AppearanceSettings'
 import { CoverEditor, type CoverEditorProps } from './CoverEditor'
 import { LyricsEditor } from './LyricsEditor'
-import { PresetSettings, type PresetSettingsProps } from './PresetSettings'
+import type { PresetSettingsProps } from './PresetSettings'
+import { SettingsIcon } from './SettingsIcon'
+import { SettingsBody } from './SettingsBody'
 import { SettingsSection } from './SettingsSection'
 import { TrackInfoEditor } from './TrackInfoEditor'
 import './settings.css'
@@ -19,6 +22,7 @@ interface SettingsDrawerProps extends SettingsFormProps {
 }
 
 interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps, Omit<CoverEditorProps, 'locked'> {
+  readonly atmosphere: AtmosphereControls
   readonly coverTrack: string
   readonly changingTrack: boolean
   readonly controlsLocked: boolean
@@ -32,6 +36,8 @@ interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
   readonly coverTuner: ReactNode
+  readonly onResetExport: () => void
+  readonly exportDefault: boolean
   readonly exportDesign: string
   readonly exportDisabled: boolean
   readonly coverExportMessage: string | null
@@ -41,12 +47,62 @@ interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps
   readonly onHideUi: () => void
 }
 
+function useSelectWheel() {
+  const panelRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    let previous: HTMLSelectElement | null = null
+    let distance = 0
+    let lastTime = 0
+
+    function onWheel(event: WheelEvent) {
+      if (event.defaultPrevented || !event.cancelable || event.ctrlKey || event.metaKey ||
+          event.shiftKey || event.altKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+
+      const target = event.target
+      const select = target instanceof HTMLSelectElement ? target
+        : target instanceof Element ? target.closest('.settings-selector')?.querySelector('select') : null
+      if (!select || select.multiple || select.matches(':disabled') || select.closest('[inert]')
+          || (CSS.supports('selector(select:open)') && select.matches(':open'))) return
+
+      // Keep the pointer over the same field, including at the ends of its option list.
+      event.preventDefault()
+      const direction = Math.sign(event.deltaY)
+      if (select !== previous || event.timeStamp - lastTime > 180 || distance * direction < 0) {
+        distance = 0
+      }
+      previous = select
+      lastTime = event.timeStamp
+      // Accumulate small trackpad deltas, but move at most one option per wheel event.
+      distance += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : direction * 40
+      if (Math.abs(distance) < 40) return
+      distance = 0
+
+      const options = select.options
+      let index = select.selectedIndex + direction
+      while (options[index]?.matches(':disabled')) index += direction
+      if (!options[index]) return
+      select.selectedIndex = index
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+
+    // React's delegated wheel listener is passive, so cancel panel scrolling here.
+    panel.addEventListener('wheel', onWheel, { passive: false })
+    return () => panel.removeEventListener('wheel', onWheel)
+  }, [])
+
+  return panelRef
+}
+
 export function SettingsDrawer(props: SettingsDrawerProps) {
   const {
     isOpen, onToggleOpen, queueDrawer, playbackControl, recordingControl, progressControl,
     ...settings
   } = props
   const panelId = useId()
+  const panelRef = useSelectWheel()
   return (
     <div className="ui-control-anchor">
       <button
@@ -80,6 +136,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
       {queueDrawer}
 
       <aside
+        ref={panelRef}
         id={panelId}
         className="control-panel settings-panel"
         aria-label="设置面板"
@@ -99,94 +156,103 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
     onExportCover, onChooseCoverFolder, lyrics, lyricsError, onApplyLyricsText, onReplaceLyricsFile,
     onClearLyricsError, isFullscreen, fullscreenError, onToggleFullscreen, onHideUi,
   } = props
+  const visual = {
+    atmosphere: props.atmosphere,
+    themeStrategy: props.themeStrategy,
+    motion: props.motion,
+    layout: props.layout,
+    reducedMotion: props.reducedMotion,
+    onSelectTheme: props.onSelectTheme,
+    onSetMotionEnabled: props.onSetMotionEnabled,
+    onSetWindowShadowOpacity: props.onSetWindowShadowOpacity,
+    onSetCoverShadowBreathAmplitude: props.onSetCoverShadowBreathAmplitude,
+    onSetPaperGrainOpacity: props.onSetPaperGrainOpacity,
+    onSetLayoutVisibility: props.onSetLayoutVisibility,
+  }
   return (
     <>
-      <TrackInfoEditor
-        key={`track-${props.coverTrack}`}
-        trackInfo={trackInfo}
-        onSetField={onSetTrackInfoField}
-      />
+      <SettingsBody
+        settings={props}
+        song={
+          <>
+            <TrackInfoEditor
+              key={`track-${props.coverTrack}`}
+              trackInfo={trackInfo}
+              onSetField={onSetTrackInfoField}
+            />
 
-      <AppearanceSettings
-        atmosphere={props.atmosphere}
-        themeStrategy={props.themeStrategy}
-        motion={props.motion}
-        layout={props.layout}
-        reducedMotion={props.reducedMotion}
-        onSelectTheme={props.onSelectTheme}
-        onSetMotionEnabled={props.onSetMotionEnabled}
-        onSetWindowShadowOpacity={props.onSetWindowShadowOpacity}
-        onSetCoverShadowBreathAmplitude={props.onSetCoverShadowBreathAmplitude}
-        onSetPaperGrainOpacity={props.onSetPaperGrainOpacity}
-        onSetLayoutVisibility={props.onSetLayoutVisibility}
-      />
-      <PresetSettings
-        presets={props.presets}
-        associatedPresetId={props.associatedPresetId}
-        presetNotice={props.presetNotice}
-        presetError={props.presetError}
-        onApplyPreset={props.onApplyPreset}
-        onSavePreset={props.onSavePreset}
-        onSavePresetAs={props.onSavePresetAs}
-        onRenamePreset={props.onRenamePreset}
-        onDeletePreset={props.onDeletePreset}
-        onRestoreDefaultAppearance={props.onRestoreDefaultAppearance}
-      />
-      <CoverEditor
-        key={props.coverTrack}
-        coverMissing={coverMissing}
-        coverColorUnavailable={props.coverColorUnavailable}
-        coverError={props.coverError}
-        coverLink={props.coverLink}
-        coverStorage={props.coverStorage}
-        onClearCoverError={props.onClearCoverError}
-        onRetryCoverStorage={props.onRetryCoverStorage}
-        locked={controlsLocked || props.changingTrack}
-        onReplaceCover={props.onReplaceCover}
-        onRestoreCover={props.onRestoreCover}
-      />
+            <CoverEditor
+              key={props.coverTrack}
+              coverMissing={coverMissing}
+              coverColorUnavailable={props.coverColorUnavailable}
+              coverError={props.coverError}
+              coverLink={props.coverLink}
+              coverStorage={props.coverStorage}
+              onClearCoverError={props.onClearCoverError}
+              onRetryCoverStorage={props.onRetryCoverStorage}
+              locked={controlsLocked || props.changingTrack}
+              onReplaceCover={props.onReplaceCover}
+              onRestoreCover={props.onRestoreCover}
+            />
 
-      <SettingsSection name="export" title="封面导出（4:3）" summary={coverExportMessage ?? props.exportDesign}>
-        {coverTuner}
-        <div className="display-actions">
-          <button
-            className="panel-btn"
-            type="button"
-            disabled={props.exportDisabled}
-            onClick={onExportCover}
+            <LyricsEditor
+              key={`lyrics-${props.coverTrack}`}
+              lyrics={lyrics}
+              lyricsError={lyricsError}
+              onApplyLyricsText={onApplyLyricsText}
+              onReplaceLyricsFile={onReplaceLyricsFile}
+              onClearLyricsError={onClearLyricsError}
+            />
+          </>
+        }
+        appearance={<AppearanceSettings {...visual} />}
+        effects={<EffectsSettings {...visual} />}
+        lyrics={<LyricSettings atmosphere={props.atmosphere} />}
+        output={(active) => (
+          <SettingsSection
+            name="export"
+            onReset={props.onResetExport}
+            resetDisabled={props.exportDefault}
+            title="封面导出（4:3）"
+            summary={coverExportMessage ?? props.exportDesign}
           >
-            导出封面
-          </button>
-          <button className="panel-btn" type="button" onClick={onChooseCoverFolder}>
-            选择保存文件夹
-          </button>
-        </div>
-        <p className="panel-hint panel-hint--muted">
-          录制成功后自动导出同名封面，建议选 OBS 录制目录。
-        </p>
-        {coverExportMessage !== null && (
-          <p className="panel-hint" role="status">
-            {coverExportMessage}
-          </p>
+            {active && coverTuner}
+            <div className="display-actions settings-export-actions">
+              <button
+                className="panel-btn"
+                type="button"
+                disabled={props.exportDisabled}
+                onClick={onExportCover}
+              >
+                导出封面
+              </button>
+              <button className="panel-btn" type="button" onClick={onChooseCoverFolder}>
+                选择保存文件夹
+              </button>
+            </div>
+            <p className="panel-hint panel-hint--muted">
+              录制成功后自动导出同名封面，建议选 OBS 录制目录。
+            </p>
+            {coverExportMessage !== null && (
+              <p className="panel-hint" role="status">
+                {coverExportMessage}
+              </p>
+            )}
+          </SettingsSection>
         )}
-      </SettingsSection>
-
-      <LyricsEditor
-        key={`lyrics-${props.coverTrack}`}
-        lyrics={lyrics}
-        lyricsError={lyricsError}
-        onApplyLyricsText={onApplyLyricsText}
-        onReplaceLyricsFile={onReplaceLyricsFile}
-        onClearLyricsError={onClearLyricsError}
       />
 
-      <SettingsSection name="display" title="展示控制" error={fullscreenError}>
+      <div className="settings-display" role="group" aria-label="展示控制">
         <div className="display-actions">
-          <button className="panel-btn" type="button" onClick={onToggleFullscreen}>
-            {isFullscreen ? '退出全屏' : '进入全屏'}
+          <button className="panel-btn" type="button" onClick={onToggleFullscreen}
+            aria-label={isFullscreen ? '退出全屏' : '进入全屏'}>
+            <SettingsIcon name={isFullscreen ? 'exit' : 'fullscreen'} />
+            {isFullscreen ? '退出全屏' : '全屏'}
           </button>
-          <button className="panel-btn" type="button" onClick={onHideUi}>
-            隐藏 UI (H)
+          <button className="panel-btn" type="button" onClick={onHideUi}
+            title="隐藏界面 (H)" aria-keyshortcuts="H">
+            <SettingsIcon name="hide" />
+            隐藏界面
           </button>
         </div>
         {fullscreenError !== null && (
@@ -194,7 +260,7 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
             {fullscreenError}
           </p>
         )}
-      </SettingsSection>
+      </div>
     </>
   )
 })
