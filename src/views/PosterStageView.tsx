@@ -205,9 +205,9 @@ export function PosterStageView({
   const atmosphere = useAtmosphere(
     song, theme.polarity, atmosphereAudio, recordingLocked, TYPING_SHORTCUT_IGNORE_SELECTOR,
   )
-  const { HeroVerse, InlineVerse, NeighbourVerse } = atmosphere.active?.definition ?? {}
+  const { HeroVerse, InlineVerse, NeighbourVerse } = atmosphere.verse?.definition ?? {}
   const words = useInlineTiming(
-    !!(HeroVerse || InlineVerse || NeighbourVerse), lyrics, lyricDisplay, playback.durationSeconds,
+    lyrics, lyricDisplay, playback.durationSeconds,
   )
   const verse: VerseProps = {
     ...words,
@@ -234,6 +234,7 @@ export function PosterStageView({
         className={`poster-stage ${theme.polarity}`}
         data-screen="poster"
         data-atmosphere={atmosphere.active?.id}
+        data-lyric-style={atmosphere.verse?.id}
         style={atmosphere.style}
         data-polarity={theme.polarity}
         data-theme-strategy={theme.strategy}

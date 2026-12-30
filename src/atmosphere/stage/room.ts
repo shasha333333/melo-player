@@ -1,12 +1,13 @@
-import { blend, random, rule, tint, wash, type Palette } from '../painting'
-import { SoundNodes } from '../soundNodes'
+import { blend, rule, tint, wash, type Palette } from '../painting'
 import { Plate } from '../surfaces'
-import type { Renderer, SoundFactory, Studio } from '../studio'
+import type { Renderer, Studio } from '../studio'
+import { arrival, taps, roomDecay } from './timing'
 
 export const defaults = {
-  decay: 1.58, predelay: 0.017, earlyGain: 0.34, diffusion: 3.16,
-  dry: 0.922, send: 0.28, lowCut: 153, airLoss: 4510, seed: 5551,
-  depth: 9, ceiling: 238, width: 664, pulse: 0.097,
+  depth: 9,
+  ceiling: 238,
+  width: 664,
+  pulse: 0.097,
 }
 
 export function mapPalette(p: Palette): Palette {
@@ -17,69 +18,6 @@ export function mapPalette(p: Palette): Palette {
     shade: blend(p.shade, '#24272c', 0.21),
     light: blend(p.light, '#f9eed8', 0.26),
     ground: blend(p.ground, p.accent, 0.067),
-  }
-}
-
-const taps = [defaults.predelay, 0.023, 0.034, 0.047, 0.061, 0.083]
-
-function arrival(i: number, channel: number) {
-  return taps[i] + channel * (i % 2 ? -0.0019 : 0.0027)
-}
-
-function impulse(ctx: AudioContext) {
-  const rate = ctx.sampleRate
-  const buffer = ctx.createBuffer(2, Math.round(rate * defaults.decay), rate)
-  for (let ch = 0; ch < 2; ch++) {
-    const field = buffer.getChannelData(ch)
-    const rnd = random(defaults.seed + ch * 1777)
-    const onset = 0.032 + ch * 0.003
-    const amp = defaults.diffusion / Math.sqrt(rate)
-    let previous = 0
-    for (let i = Math.round(onset * rate); i < field.length; i++) {
-      const t = Math.max(0, i / rate - onset)
-      const absorption = 0.065 + 0.82 * (1 - Math.exp(-2.4 * t))
-      const white = rnd() * 2 - 1
-      const damped = absorption * previous + (1 - absorption) * white
-      previous = damped
-      const envelope = Math.min(1, t * 118) * Math.exp(-t * 6.91 / defaults.decay)
-      field[i] = damped * amp * envelope
-    }
-    for (let i = 0; i < taps.length; i++) {
-      field[Math.round(arrival(i, ch) * rate)] += (i % 2 ? -1 : 1) * (defaults.earlyGain - i * 0.047)
-    }
-  }
-  return buffer
-}
-
-export const prepareSound = true
-
-export const createSound: SoundFactory = (ctx, source, output, _position, buffer) => {
-  const patch = new SoundNodes(ctx)
-  try {
-    const walls = patch.filter('highpass', defaults.lowCut)
-    const air = patch.filter('lowpass', defaults.airLoss)
-    patch.input.gain.value = defaults.send
-    patch.input.connect(walls)
-    if (typeof ctx.createConvolver === 'function') {
-      const convolver = patch.own(ctx.createConvolver())
-      convolver.normalize = false
-      convolver.buffer = buffer?.('room', () => impulse(ctx)) ?? impulse(ctx)
-      walls.connect(convolver).connect(air)
-    } else {
-      // Finite early reflections only. No feedback loop, even on a reduced Web Audio implementation.
-      for (const [i, seconds] of [0.019, 0.039, 0.068].entries()) {
-        const delay = patch.own(ctx.createDelay(0.1))
-        const gain = patch.own(ctx.createGain())
-        gain.gain.value = 0.34 / (1 + i)
-        delay.delayTime.value = seconds
-        walls.connect(delay).connect(gain).connect(air)
-      }
-    }
-    air.connect(output)
-    return { ...patch.mount(source, defaults.dry), resetOnSeek: true }
-  } catch (error) {
-    patch.dispose()
-    throw error
   }
 }
 
@@ -120,7 +58,7 @@ export function create(s: Studio): Renderer {
   }
   return {
     draw(f) {
-      tail = f.jump ? f.level : Math.max(f.level, tail * Math.exp(-f.dt / defaults.decay))
+      tail = f.jump ? f.level : Math.max(f.level, tail * Math.exp(-f.dt / roomDecay))
       wash(ctx, 800, 159, 878, 436, p.accent, 0.121 + tail * defaults.pulse)
       hall.print(ctx)
       if (!low) {

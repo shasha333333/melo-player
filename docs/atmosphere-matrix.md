@@ -1,6 +1,6 @@
 # Melo 氛围模式规格矩阵
 
-采用六卷、33 个可选模式。原版单独保留。每个模式由一份文件独立提供预设、封面色映射、完整绘制、降级路径与资源释放。表中的视觉描述是设计规格，运行结果未做测试或验收。
+下表列出六卷 33 套官方搭配。原版单独保留。每套都有独立背景，卷 VI 还包含可单独选择的歌词样式或听感。选背景只会应用表中的画面部分。详见[操作说明](atmosphere.md)。
 
 | 卷 | 模式 | 独立模块 | 表现 | 驱动 | 降级 |
 | --- | --- | --- | --- | --- | --- |
@@ -29,19 +29,19 @@
 | V | CRT 示波器 | [crt](../src/atmosphere/instruments/crt.ts) | 亚采样过零触发、束流驻留与荧光余辉 | 时域样本、响度 | 确定性复合波形 |
 | V | 双针 VU 装置 | [vu](../src/atmosphere/instruments/vu.ts) | 双表盘、机械阻尼、过冲与峰值保持 | 左右 RMS | 合成双通道摆幅 |
 | V | 激光向量雕塑 | [vector](../src/atmosphere/instruments/vector.ts) | 按投影线长扫描，沿线段分配七层衰减余辉 | 频带、节拍 | 稀疏矢量轮廓 |
-| VI | 弹簧景深歌词 | [spring](../src/atmosphere/stage/spring.tsx) | 邻句焦外、主句弹性回正与柔光 | 前后歌词、行时间 | 静态焦平面 |
-| VI | 径向环绕歌词 | [orbit](../src/atmosphere/stage/orbit.tsx) | 环形字带、切线刻度与逐行过渡 | 当前句、上句 | 无字轨道 |
-| VI | 电影宽银幕字幕 | [cinema](../src/atmosphere/stage/cinema.tsx) | 上下遮幅、字幕底条与光圈进出 | 行级时间轴 | 静态宽银幕 |
-| VI | 逐字柔光 | [bloom](../src/atmosphere/stage/bloom.tsx) | 逐词起光、字素插值与词间停顿 | 增强 LRC、行时间 | 普通行估时或完整静态歌词 |
-| VI | 黑胶底噪 | [vinyl](../src/atmosphere/stage/vinyl.ts) | 唱针沿唱纹内移、立体声表面噪声 | 播放态、进度 | 稀疏唱纹与原声 |
-| VI | 磁带暖色 | [tape](../src/atmosphere/stage/tape.ts) | 卷径联动、外切带路、饱和与高频柔化 | 播放态、进度 | 静态卷盘与原声 |
-| VI | 房间混响 | [room](../src/atmosphere/stage/room.ts) | 灯带跟随左右早期反射，混响尾音渐暗 | 播放态、响度 | 短反射与原声旁路 |
-| VI | 午夜降噪 | [midnight](../src/atmosphere/stage/midnight.ts) | 月晕、低频净化、嘶声和峰值柔化 | 播放态、音量包络 | 夜色静帧与原声 |
+| VI | 弹簧景深歌词 | [背景](../src/atmosphere/stage/spring.tsx) · [歌词](../src/atmosphere/stage/springLyrics.tsx) | 邻句焦外、主句弹性回正与柔光 | 前后歌词、行时间 | 静态焦平面 |
+| VI | 径向环绕歌词 | [背景](../src/atmosphere/stage/orbit.tsx) · [歌词](../src/atmosphere/stage/orbitLyrics.tsx) | 环形字带、切线刻度与逐行过渡 | 当前句、上句 | 无字轨道 |
+| VI | 电影宽银幕字幕 | [背景](../src/atmosphere/stage/cinema.tsx) · [歌词](../src/atmosphere/stage/cinemaLyrics.tsx) | 上下遮幅、字幕底条与光圈进出 | 行级时间轴 | 静态宽银幕 |
+| VI | 逐字柔光 | [背景](../src/atmosphere/stage/bloom.tsx) · [歌词](../src/atmosphere/stage/bloomLyrics.tsx) | 逐词起光、字素插值与词间停顿 | 增强 LRC、行时间 | 普通行估时或完整静态歌词 |
+| VI | 黑胶底噪 | [背景](../src/atmosphere/stage/vinyl.ts) · [听感](../src/atmosphere/stage/vinylSound.ts) | 唱针沿唱纹内移、立体声表面噪声 | 播放态、进度 | 稀疏唱纹与原声 |
+| VI | 磁带暖色 | [背景](../src/atmosphere/stage/tape.ts) · [听感](../src/atmosphere/stage/tapeSound.ts) | 卷径联动、外切带路、饱和与高频柔化 | 播放态、进度 | 静态卷盘与原声 |
+| VI | 房间混响 | [背景](../src/atmosphere/stage/room.ts) · [听感](../src/atmosphere/stage/roomSound.ts) | 灯带跟随左右早期反射，混响尾音渐暗 | 播放态、响度 | 短反射与原声旁路 |
+| VI | 午夜降噪 | [背景](../src/atmosphere/stage/midnight.ts) · [听感](../src/atmosphere/stage/midnightSound.ts) | 月晕、低频净化、嘶声和峰值柔化 | 播放态、音量包络 | 夜色静帧与原声 |
 
 ## 统一约定
 
 - 只使用本地封面的主色、辅色、高光与阴影作为配色依据。无封面时用灰蓝与陶土色，文件名决定纹理种子。真实静音保留静音，分析不可用时才模拟节拍。
 - 舞台使用逻辑坐标 1600 × 900，按实际舞台像素和设备像素比决定采样。文字区保留净空，边角压暗，静态细颗粒抑制色带。
 - 使用原有媒体时间和歌词时间轴。暂停保留当前画面，定位、换曲、切模式都能重置有记忆的物理状态。减少动态时采用静态构图。
-- 每次只挂载一个模式。切换、取消和卸载必须释放计算资源和音频支路。图形降级不得中断原声。
-- 沿用设置内的列表、随机和强度。M 顺切，Shift+M 逆切，N 随机，0 还原。V 始终用于录制。
+- 同时最多挂载一个背景、一种增强歌词样式和一种听感。切换、取消和卸载必须释放计算资源和音频支路。图形降级不得中断原声。
+- 设置中可整套选择或分项调整。M、Shift+M 和 N 只切换背景，0 还原三项。V 始终用于录制。

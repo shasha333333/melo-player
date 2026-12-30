@@ -1,13 +1,13 @@
 import { blend, ellipse, random, rule, TAU, tint, wash, type Palette } from '../painting'
-import { SoundNodes } from '../soundNodes'
-import type { Renderer, SoundFactory, Studio } from '../studio'
+import type { Renderer, Studio } from '../studio'
 import { Plate } from '../surfaces'
+import { vinylSpeed } from './timing'
 
 export const defaults = {
-  speed: 33 + 1 / 3, grooves: 93, radius: 241, timeScale: 0.16,
-  seed: 8189, floor: 0.0064, click: 0.023, grainSeconds: 10.8,
   arm: 304, outside: 220, inside: 92, pivotX: 1154, pivotY: 162,
-  fleckSeconds: 16.11, crackles: 187, rumble: 0.0013, dry: 0.977,
+  grooves: 93,
+  radius: 241,
+  timeScale: 0.16,
 }
 
 export function mapPalette(p: Palette): Palette {
@@ -18,61 +18,6 @@ export function mapPalette(p: Palette): Palette {
     shade: blend(p.shade, '#171616', 0.44),
     light: blend(p.light, p.main, 0.15),
     ground: blend(p.ground, p.shade, 0.028),
-  }
-}
-
-function pressing(ctx: AudioContext, clicks: boolean) {
-  // The top cut is below 6 kHz. A bounded noise rate also keeps 192 kHz devices light.
-  const rate = Math.min(ctx.sampleRate, 32000)
-  const length = Math.floor(rate * (clicks ? defaults.fleckSeconds : defaults.grainSeconds))
-  const buffer = ctx.createBuffer(2, length, rate)
-  const l = buffer.getChannelData(0), r = buffer.getChannelData(1)
-  const rnd = random(defaults.seed + (clicks ? 34 : 0))
-  if (clicks) {
-    for (let n = 0; n < defaults.crackles; n++) {
-      const onset = Math.floor(rnd() * (length - rate * 0.033))
-      const level = 0.0025 + rnd() ** 3 * defaults.click
-      const balance = 0.24 + rnd() * 0.52
-      const decay = 0.00036 + rnd() * 0.0015
-      const strike = 1900 + rnd() * 1740
-      for (let i = 0; i < rate * 0.016; i++) {
-        const t = i / rate
-        const transient = level * Math.exp(-t / decay) *
-          (0.64 * (rnd() - 0.5) * 2 + 0.36 * Math.sin(TAU * strike * t))
-        l[onset + i] += transient * balance
-        r[onset + i] += transient * (1 - balance)
-      }
-    }
-  } else {
-    let rumble = 0
-    const memory = Math.exp(-TAU * 228 / rate)
-    for (let i = 0; i < length; i++) {
-      rumble = memory * rumble + (rnd() - 0.5) * defaults.rumble
-      const edge = Math.min(1, i / 153, (length - i - 1) / 153)
-      const grain = edge * (0.87 + 0.13 * Math.cos(TAU * i / rate * defaults.speed / 60))
-      l[i] = grain * (rumble + (rnd() - 0.5) * defaults.floor)
-      r[i] = grain * (rumble + (rnd() - 0.5) * defaults.floor)
-    }
-  }
-  return buffer
-}
-
-export const createSound: SoundFactory = (ctx, _source, output, position, buffer) => {
-  const patch = new SoundNodes(ctx)
-  try {
-    const rumble = patch.filter('highpass', 92)
-    rumble.connect(patch.filter('lowpass', 5810)).connect(output)
-    for (const clicks of [false, true]) {
-      const loop = patch.own(ctx.createBufferSource())
-      const make = () => pressing(ctx, clicks)
-      loop.buffer = buffer?.(clicks ? 'flecks' : 'grooves', make) ?? make()
-      loop.connect(rumble)
-      patch.startLoop(loop, position)
-    }
-    return { ...patch.mount(null, defaults.dry), resetOnSeek: true }
-  } catch (error) {
-    patch.dispose()
-    throw error
   }
 }
 
@@ -156,7 +101,7 @@ export function create(s: Studio): Renderer {
   c.fill()
   return {
     draw(f) {
-      const a = f.t * TAU * defaults.speed / 60 * defaults.timeScale
+      const a = f.t * TAU * vinylSpeed / 60 * defaults.timeScale
       for (const side of [-1, 1]) {
         const x = 800 + side * 607
         ctx.save()

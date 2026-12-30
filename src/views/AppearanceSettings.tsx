@@ -1,5 +1,6 @@
 import { memo, useId } from 'react'
-import { MODES, MODE_GROUPS, type Mode } from '../atmosphere/modes'
+import { matchingPreset } from '../atmosphere/preferences'
+import { backgroundName, LYRIC_STYLES, MODES, MODE_GROUPS, SOUNDS, type Mode, type LyricStyle, type Sound } from '../atmosphere/modes'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
 import {
@@ -115,9 +116,12 @@ export const AppearanceSettings = memo(function AppearanceSettings({
   const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
   const breathAmplitudePercent = motionPercent(motion.coverShadowBreath.amplitude)
   const grainOpacityPercent = motionPercent(motion.paperGrain.opacity)
-  const currentMode = MODES.find((option) => option.id === atmosphere.mode)
-  const modeSummary = atmosphere.mode === 'original' ? currentMode?.name
-    : `${currentMode?.name} · ${atmosphere.percent}%`
+  const { preferences, applyPreset, select, setPercent } = atmosphere
+  const { background, lyrics, sound, strength } = preferences
+  const combination = matchingPreset(preferences)
+  const modeSummary = combination === 'custom'
+    ? [backgroundName(background), LYRIC_STYLES[lyrics], SOUNDS[sound]].join(' · ')
+    : MODES.find((option) => option.id === combination)?.name
   const currentTheme = THEME_OPTIONS.find((option) => option.strategy === themeStrategy)
   const layerCount = Object.values(motion).filter((layer) => layer.enabled).length
   const visibleCount = Object.values(layout).filter(Boolean).length
@@ -146,15 +150,13 @@ export const AppearanceSettings = memo(function AppearanceSettings({
       </SettingsSection>
       <SettingsSection name="atmosphere" title="画面与听感" summary={modeSummary} error={atmosphere.error}>
         <div className="atmo-choice">
+          <label htmlFor={panelId + '-mix'}>整套搭配</label>
           <select
-            aria-label="氛围模式"
-            title={currentMode?.hint}
-            aria-busy={atmosphere.loading}
-            aria-describedby={`${panelId}-atmo-note`}
-            aria-keyshortcuts="M Shift+M 0"
-            value={atmosphere.mode}
-            onChange={(event) => atmosphere.select(event.currentTarget.value as Mode)}
+            id={panelId + '-mix'}
+            value={combination}
+            onChange={(event) => applyPreset(event.currentTarget.value as Mode)}
           >
+            {combination === 'custom' && <option value="custom" disabled>自定义搭配</option>}
             {MODE_GROUPS.map((group) => (
               <optgroup key={group.label} label={group.label}>
                 {group.entries.map((item) => (
@@ -163,31 +165,63 @@ export const AppearanceSettings = memo(function AppearanceSettings({
               </optgroup>
             ))}
           </select>
-          <button
-            type="button"
-            className="panel-btn"
-            aria-keyshortcuts="N"
-            onClick={atmosphere.randomize}
-          >
-            随机
-          </button>
+          <button type="button" className="panel-btn" aria-keyshortcuts="0"
+            onClick={() => applyPreset('original')}>还原</button>
         </div>
-        <span className="visually-hidden" id={`${panelId}-atmo-note`}>{currentMode?.hint}</span>
-        <MotionSlider
-          id={`${panelId}-atmo-strength`}
-          label={atmosphere.sound === 'linked' ? '画面与听感强度' : '氛围强度'}
-          min={0}
-          max={100}
-          percent={atmosphere.percent}
-          disabled={atmosphere.mode === 'original'}
-          onChange={atmosphere.setPercent}
-        />
+        <p className="panel-hint">整套搭配会同时设置背景、歌词样式和听感。</p>
+        <div className="atmo-parts" aria-busy={atmosphere.loading}>
+          <div className="atmo-choice">
+            <label htmlFor={panelId + '-scene'}>背景</label>
+            <select id={panelId + '-scene'} value={background} aria-keyshortcuts="M Shift+M"
+              onChange={(event) => select('background', event.currentTarget.value as Mode)}>
+              {MODE_GROUPS.map((group, index) => (
+                <optgroup key={group.label} label={index === 6 ? 'VI · 舞台与场景' : group.label}>
+                  {group.entries.map(({ id }) => (
+                    <option key={id} value={id}>{backgroundName(id)}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <button type="button" className="panel-btn" aria-label="随机背景"
+              aria-keyshortcuts="N" onClick={atmosphere.randomize}>随机</button>
+          </div>
+          {background !== 'original' && (
+            <MotionSlider id={panelId + '-scene-power'} label="背景强度" min={0} max={100}
+              percent={strength.background} onChange={(value) => setPercent('background', value)} />
+          )}
+          <div className="atmo-choice">
+            <label htmlFor={panelId + '-lyrics'}>歌词样式</label>
+            <select id={panelId + '-lyrics'} value={lyrics}
+              onChange={(event) => select('lyrics', event.currentTarget.value as LyricStyle)}>
+              {Object.entries(LYRIC_STYLES).map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          </div>
+          {lyrics !== 'original' && (
+            <MotionSlider id={panelId + '-lyrics-power'} label="歌词效果强度" min={0} max={100}
+              percent={strength.lyrics} onChange={(value) => setPercent('lyrics', value)} />
+          )}
+          <div className="atmo-choice">
+            <label htmlFor={panelId + '-sound'}>听感</label>
+            <select id={panelId + '-sound'} value={sound}
+              onChange={(event) => select('sound', event.currentTarget.value as Sound)}>
+              {Object.entries(SOUNDS).map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          </div>
+          {sound !== 'original' && (
+            <MotionSlider id={panelId + '-sound-power'} label="听感强度" min={0} max={100}
+              percent={strength.sound} onChange={(value) => setPercent('sound', value)} />
+          )}
+        </div>
         {atmosphere.error && <p className="panel-hint" role="alert">{atmosphere.error}</p>}
-        {atmosphere.sound === 'bypassed' && (
+        {atmosphere.bypassed && (
           <p className="panel-hint" role="status">当前无法使用音效，保留原声和画面。</p>
         )}
         <p className="panel-hint panel-hint--muted atmo-keys">
-          {atmosphere.loading ? '正在载入画面…' : 'M 下一项 · Shift+M 上一项 · N 随机 · 0 原版'}
+          {atmosphere.loading ? '正在载入…' : 'M / Shift+M 切换背景 · N 随机背景 · 0 全部还原'}
         </p>
       </SettingsSection>
       <SettingsSection name="motion" title="模块化呼吸动效层" summary={reducedMotion ? '静态' : `${layerCount} / 4`}>

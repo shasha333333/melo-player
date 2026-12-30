@@ -1,11 +1,14 @@
-import { blend, random, rule, smooth, tint, wash, type Palette } from '../painting'
+import { blend, random, rule, tint, wash, type Palette } from '../painting'
 import { Plate } from '../surfaces'
-import type { Renderer, Studio, VerseProps } from '../studio'
-import { verseTiming } from '../verseTiming'
+import type { Renderer, Studio } from '../studio'
 
 export const defaults = {
-  matte: 38, fadeIn: 0.26, fadeOut: 0.21, flare: 0.13,
-  drift: 0.091, edge: 1.25, flareWidth: 683, gate: 0.92,
+  matte: 38,
+  flare: 0.13,
+  drift: 0.091,
+  edge: 1.25,
+  flareWidth: 683,
+  gate: 0.92,
 }
 
 export function mapPalette(p: Palette): Palette {
@@ -17,19 +20,6 @@ export function mapPalette(p: Palette): Palette {
     shade: blend(p.shade, '#08090a', 0.62),
     ground: blend(p.ground, p.shade, 0.093),
   }
-}
-
-export function InlineVerse(props: VerseProps) {
-  const { age, length, remaining } = verseTiming(props)
-  const text = props.display.activeText
-  if (!text?.trim()) return null
-  const edge = Math.min(0.17 * length, defaults.fadeIn)
-  const exit = Math.min(0.143 * length, defaults.fadeOut)
-  const finalCaption = props.seconds + remaining >= props.duration - 0.001
-  const opacity = props.reducedMotion || !length
-    ? 1
-    : 0.58 + 0.42 * smooth(0, edge, age) * (finalCaption ? 1 : smooth(0, exit, remaining))
-  return <span className="verse-caption" style={{ opacity }}>{text}</span>
 }
 
 export function create(s: Studio): Renderer {

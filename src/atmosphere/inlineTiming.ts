@@ -31,17 +31,17 @@ function readLine(line: TimedLyricLine, endMs: number) {
   return { line: { ...line, text }, stamps: anchors }
 }
 
-/** This projection is private to the four lyric modes. The editor and sidecar keep the raw file. */
+/** All displayed styles share the same projection. The editor and sidecar keep the raw file. */
 export function useInlineTiming(
-  enabled: boolean, lyrics: LyricsState, display: LyricDisplay, duration: number,
+  lyrics: LyricsState, display: LyricDisplay, duration: number,
 ) {
   const projection = useMemo(() => {
-    if (!enabled || lyrics.kind !== 'timed' || !lyrics.rawText.includes('<')) return null
+    if (lyrics.kind !== 'timed' || !lyrics.rawText.includes('<')) return null
     const parsed = lyrics.lines.map((line, index) =>
       readLine(line, lyrics.lines[index + 1]?.timeMs ?? duration * 1000))
     const lines = parsed.map((entry) => entry.line)
     return { lyrics: { ...lyrics, lines }, stamps: parsed.map((entry) => entry.stamps) }
-  }, [duration, enabled, lyrics])
+  }, [duration, lyrics])
   if (!projection) return { lyrics, display, stamps: undefined }
   const { activeIndex } = display
   return {

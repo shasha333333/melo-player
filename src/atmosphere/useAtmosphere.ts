@@ -1,32 +1,51 @@
 import {
-  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState,
+  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, useSyncExternalStore,
   type CSSProperties,
 } from 'react'
 import type { LoadedSong } from '../session/MeloPlayerSession'
 import type { Polarity } from '../theme/posterTheme'
 import type { AtmosphereAudio } from './AtmosphereAudio'
-import { MODES, type Mode, type Scene } from './modes'
+import { backgroundName, MODES, type Mode } from './modes'
 import { paletteFor } from './painting'
 import { useDeferredPreference } from '../storage/useDeferredPreference'
-import { rememberPreferences, restorePreferences } from './preferences'
-import { registry } from './registry'
-import type { ModeModule } from './studio'
+import { preset, rememberPreferences, restorePreferences, type Layer, type Preferences } from './preferences'
+import { lyricRegistry, registry, soundRegistry } from './registry'
 import './atmosphere.css'
 
 export interface AtmosphereControls {
-  sound: 'linked' | 'bypassed' | null
+  preferences: Preferences
   loading: boolean
+  bypassed: boolean
   error: string | null
-  mode: Mode
-  percent: number
-  select: (mode: Mode) => void
+  applyPreset: (mode: Mode) => void
+  select: <K extends Layer>(layer: K, id: Preferences[K]) => void
   randomize: () => void
-  setPercent: (value: number) => void
+  setPercent: (layer: Layer, value: number) => void
 }
 
-interface MountedMode {
-  id: Scene
-  definition: ModeModule
+// Only the background keeps its last frame during import. Sound and lyrics
+// bypass immediately, including when an old import completes out of order.
+function useLayer<Id extends string, Definition>(
+  modules: Record<Id, () => Promise<Definition>>,
+  requested: Id | null,
+  onFailure: () => void,
+  retainPrevious = false,
+) {
+  const [loaded, setLoaded] = useState<{ id: Id; definition: Definition } | null>(null)
+  const fail = useEffectEvent(onFailure)
+  if (!requested && loaded) setLoaded(null)
+  useLayoutEffect(() => {
+    if (!requested || loaded?.id === requested) return
+    let live = true
+    void modules[requested]().then((definition) => {
+      if (live) setLoaded({ id: requested, definition })
+    }, () => {
+      if (live) fail()
+    })
+    return () => { live = false }
+  }, [modules, requested, loaded])
+  const loading = requested !== null && loaded?.id !== requested
+  return { active: requested && (!loading || retainPrevious) ? loaded : null, loading }
 }
 
 export function useAtmosphere(
@@ -37,64 +56,61 @@ export function useAtmosphere(
   typingSelector: string,
 ) {
   const [preferences, update] = useState(restorePreferences)
-  const { mode, percent } = preferences
-  const [mounted, setMounted] = useState<MountedMode | null>(null)
+  const { background, lyrics, sound, strength } = preferences
   const [cue, setCue] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const amount = percent / 100
-  const requested = mode === 'original' || percent === 0 ? null : mode
-  // Keep the last print visible until the next module is available. 0 bypasses synchronously.
-  const active = requested ? mounted : null
+  const amount = strength.background / 100
+  const soundAmount = strength.sound / 100
+  useDeferredPreference(preferences, rememberPreferences, [background, lyrics, sound].join('/'))
+
+  const applyPreset = useCallback((id: Mode) => {
+    setError(null)
+    update(preset(id))
+  }, [])
+  const select = useCallback(<K extends Layer>(layer: K, id: Preferences[K]) => {
+    setError(null)
+    update((current) => current[layer] === id ? current : { ...current, [layer]: id })
+  }, [])
+  const setPercent = useCallback((layer: Layer, value: number) => {
+    if (!Number.isFinite(value)) return
+    const next = Math.max(0, Math.min(100, Math.round(value)))
+    update((current) => current.strength[layer] === next ? current : {
+      ...current, strength: { ...current.strength, [layer]: next },
+    })
+  }, [])
+  const randomize = useCallback(() => {
+    const choices = MODES.filter((entry) => entry.id !== 'original' && entry.id !== background)
+    const choice = choices[Math.floor(Math.random() * choices.length)]
+    select('background', choice.id)
+    return choice.id
+  }, [background, select])
+
+  function failed(layer: Layer, message: string) {
+    update((current) => ({ ...current, [layer]: 'original' }))
+    setError(message)
+    setCue(message)
+  }
+  const scene = useLayer(registry, background === 'original' || !amount ? null : background,
+    () => failed('background', '背景加载失败，已恢复原版背景。'), true)
+  const verse = useLayer(lyricRegistry, lyrics === 'original' || !strength.lyrics ? null : lyrics,
+    () => failed('lyrics', '歌词样式加载失败，已恢复原版歌词。'))
+  const audioLayer = useLayer(soundRegistry, sound === 'original' || !soundAmount ? null : sound,
+    () => failed('sound', '听感加载失败，已恢复原声。'))
+
+  const active = scene.active
   const definition = active?.definition
   const palette = useMemo(() => {
     const source = paletteFor(song.coverAnalysis, polarity, song.fileName)
     return definition?.mapPalette(source) ?? source
   }, [definition, song.coverAnalysis, polarity, song.fileName])
 
-  const select = useCallback((mode: Mode) => {
-    setError(null)
-    update((current) => current.mode === mode ? current : { ...current, mode })
-  }, [])
-  const setPercent = useCallback((percent: number) => {
-    if (!Number.isFinite(percent)) return
-    const next = Math.max(0, Math.min(100, Math.round(percent)))
-    update((current) => current.percent === next ? current : { ...current, percent: next })
-  }, [])
-  const randomMode = useCallback(() => {
-    const choices = MODES.filter((entry) => entry.id !== 'original' && entry.id !== mode)
-    return choices[Math.floor(Math.random() * choices.length)]
-  }, [mode])
-
-  useDeferredPreference(preferences, rememberPreferences, mode)
-
-  // Invalidate a pending import during commit, before a late promise can replace a newer choice.
-  useLayoutEffect(() => {
-    if (!requested) {
-      if (mounted) setMounted(null)
-      return
-    }
-    if (mounted?.id === requested) return
-    let live = true
-    void registry[requested]().then((definition) => {
-      if (live) setMounted({ id: requested, definition })
-    }, () => {
-      if (!live) return
-      select('original')
-      const message = '模式未能载入，已恢复原版。'
-      setError(message)
-      setCue(message)
-    })
-    return () => { live = false }
-  }, [requested, mounted, select])
-
-  const [soundAvailable, setSoundAvailable] = useState(true)
-  const effect = requested === active?.id ? definition?.createSound ?? null : null
-  const prepare = !!definition?.prepareSound
+  const soundBypassed = useSyncExternalStore(audio.subscribe, audio.isBypassed)
+  const effect = audioLayer.active?.definition.createSound ?? null
+  const prepare = !!audioLayer.active?.definition.prepareSound
   const status = song.playback.status
   useLayoutEffect(() => {
-    const connected = audio.setSound(effect, amount, status === 'playing', prepare)
-    setSoundAvailable(connected)
-  }, [audio, effect, amount, status, prepare, song.fileName])
+    audio.setSound(effect, soundAmount, status === 'playing', prepare)
+  }, [audio, effect, soundAmount, status, prepare, song.fileName])
   useLayoutEffect(() => () => { audio.setSound(null, 0) }, [audio])
 
   useEffect(() => {
@@ -111,12 +127,16 @@ export function useAtmosphere(
     if (event.target instanceof Element && event.target.closest(typingSelector)) return
     if (event.shiftKey && key !== 'm') return
     event.preventDefault()
-    const index = MODES.findIndex((option) => option.id === mode)
+    if (key === '0') {
+      applyPreset('original')
+      setCue('已恢复原版画面、歌词和原声')
+      return
+    }
+    const index = MODES.findIndex((option) => option.id === background)
     const step = event.shiftKey ? -1 : 1
-    const choice = key === '0' ? MODES[0] : key === 'n' ? randomMode() :
-      MODES[(index + step + MODES.length) % MODES.length]
-    select(choice.id)
-    setCue(choice.id !== 'original' && percent === 0 ? choice.name + ' · 0%' : choice.name)
+    const id = key === 'n' ? randomize() : MODES[(index + step + MODES.length) % MODES.length].id
+    if (key !== 'n') select('background', id)
+    setCue(backgroundName(id) + (id !== 'original' && !amount ? ' · 0%' : ''))
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onKey(event)
@@ -124,21 +144,21 @@ export function useAtmosphere(
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
-  const style = useMemo(() => active ? {
+  const style = useMemo(() => active || verse.active ? {
     '--atmo-mix': amount,
+    '--lyric-mix': strength.lyrics / 100,
     '--atmo-main': palette.main,
     '--atmo-accent': palette.accent,
     '--atmo-shade': palette.shade,
     '--atmo-light': palette.light,
     '--atmo-ink': palette.ink,
     '--atmo-ground': palette.ground,
-  } as CSSProperties : undefined, [active, amount, palette])
+  } as CSSProperties : undefined, [active, verse.active, amount, strength.lyrics, palette])
 
+  const loading = scene.loading || verse.loading || audioLayer.loading
+  const bypassed = !!effect && soundBypassed
   const controls = useMemo<AtmosphereControls>(() => ({
-    mode, percent, select, setPercent, error,
-    loading: requested !== null && requested !== active?.id,
-    sound: effect ? (soundAvailable ? 'linked' : 'bypassed') : null,
-    randomize: () => select(randomMode().id),
-  }), [mode, percent, select, setPercent, randomMode, soundAvailable, effect, error, requested, active?.id])
-  return { active, style, palette, controls, cue, amount }
+    preferences, applyPreset, select, setPercent, randomize, error, loading, bypassed,
+  }), [preferences, applyPreset, select, setPercent, randomize, error, loading, bypassed])
+  return { active, verse: verse.active, style, palette, controls, cue, amount }
 }

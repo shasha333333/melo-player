@@ -70,3 +70,40 @@ export type Mode = Entry['id']
 export type Scene = Exclude<Mode, 'original'>
 export const MODES: readonly Entry[] = MODE_GROUPS.flatMap<Entry>((group) => group.entries)
 
+
+export const LYRIC_STYLES = {
+  original: '原版歌词',
+  spring: '弹簧景深',
+  orbit: '径向环绕',
+  cinema: '电影字幕',
+  bloom: '逐字柔光',
+} as const
+export const SOUNDS = {
+  original: '原声',
+  vinyl: '黑胶底噪',
+  tape: '磁带暖色',
+  room: '房间混响',
+  midnight: '午夜降噪',
+} as const
+
+export type LyricStyle = keyof typeof LYRIC_STYLES
+export type Sound = keyof typeof SOUNDS
+
+// A background choice describes only what will be drawn.
+const sceneNames: Record<LyricStyle | Sound, string> = {
+  original: '原版背景',
+  spring: '景深光斑',
+  orbit: '环形轨道',
+  cinema: '宽银幕光晕',
+  bloom: '柔光灯带',
+  vinyl: '黑胶唱片',
+  tape: '磁带卷盘',
+  room: '房间灯带',
+  midnight: '午夜月晕',
+}
+
+export function backgroundName(id: Mode) {
+  return Object.hasOwn(sceneNames, id)
+    ? sceneNames[id as keyof typeof sceneNames]
+    : MODES.find((entry) => entry.id === id)!.name
+}

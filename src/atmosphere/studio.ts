@@ -88,9 +88,15 @@ export interface ModeModule {
   readonly defaults: Readonly<Record<string, number>>
   mapPalette(input: Palette): Palette
   create(studio: Studio): Renderer
-  createSound?: SoundFactory
+}
+
+export interface SoundModule {
+  createSound: SoundFactory
   /** Only effects that are silent with a silent input may be prepared before playback. */
   readonly prepareSound?: boolean
+}
+
+export interface LyricModule {
   HeroVerse?: ComponentType<VerseProps>
   InlineVerse?: ComponentType<VerseProps>
   NeighbourVerse?: ComponentType<VerseProps>

@@ -40,6 +40,15 @@ function disconnect(effect: Effect) {
 
 /** Optional returns from the player's single source. The dry path is never disconnected. */
 export class AtmosphereAudio {
+  private bypassed = false
+  private readonly listeners = new Set<() => void>()
+
+  readonly isBypassed = () => this.bypassed
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
   private revision = 0
   private bus: Bus | null = null
   private effect: Effect | null = null
@@ -96,7 +105,7 @@ export class AtmosphereAudio {
   setSound(factory: SoundFactory | null, amount: number, playing = true, prepare = false) {
     this.selectBuffers(amount > 0 ? factory : null)
     this.prepared = prepare && factory && amount > 0 ? { factory, amount } : null
-    return this.route(playing && amount > 0 ? factory : null, amount)
+    this.route(playing && amount > 0 ? factory : null, amount)
   }
 
   /** Set the mix before the first audio quantum. Never start free-running noise here. */
@@ -107,6 +116,13 @@ export class AtmosphereAudio {
   }
 
   private route(factory: SoundFactory | null, amount: number, immediate = false) {
+    const bypassed = !this.connect(factory, amount, immediate)
+    if (bypassed === this.bypassed) return
+    this.bypassed = bypassed
+    for (const notify of this.listeners) notify()
+  }
+
+  private connect(factory: SoundFactory | null, amount: number, immediate: boolean) {
     const bus = this.bus
     if (!bus || bus.ctx.state === 'closed') return !factory
     if (!factory && !this.effect) return true

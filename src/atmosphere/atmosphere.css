@@ -94,6 +94,42 @@
   margin-bottom: 7px;
 }
 
+.atmo-choice > label {
+  align-self: center;
+  flex: 0 0 4.5em;
+  font-size: 11px;
+}
+
+.atmo-parts {
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.atmo-parts .slider-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin: -3px 0 9px;
+  gap: 8px;
+}
+
+.atmo-parts .slider-meta {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 3em;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.atmo-parts .slider-meta label {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 .atmo-choice select {
   min-width: 0;
   flex: 1;
@@ -127,19 +163,19 @@
   pointer-events: none;
 }
 
-[data-atmosphere='spring'] .lyric-slot {
+[data-lyric-style='spring'] .lyric-slot {
   position: relative;
   mask-image: none;
 }
 
-[data-atmosphere='spring'] .lyric-prev {
+[data-lyric-style='spring'] .lyric-prev {
   /* Keep the old line's intrinsic height, including when it wraps. */
   opacity: 0;
 }
 
-[data-atmosphere='spring'] .lyric-active__line--incoming,
-[data-atmosphere='bloom'] .lyric-active__line--incoming,
-[data-atmosphere='cinema'] .lyric-active__line--incoming {
+[data-lyric-style='spring'] .lyric-active__line--incoming,
+[data-lyric-style='bloom'] .lyric-active__line--incoming,
+[data-lyric-style='cinema'] .lyric-active__line--incoming {
   animation: none;
 }
 
@@ -162,30 +198,30 @@
 .verse-neighbours > span {
   min-width: 0;
   overflow: hidden;
-  opacity: calc(0.59 * var(--atmo-mix));
-  filter: blur(calc((var(--defocus) + var(--neighbour-blur)) * var(--atmo-mix)));
-  transform: translateX(calc(var(--neighbour-drift) * var(--parallax) * var(--atmo-mix)));
+  opacity: calc(0.59 * var(--lyric-mix));
+  filter: blur(calc((var(--defocus) + var(--neighbour-blur)) * var(--lyric-mix)));
+  transform: translateX(calc(var(--neighbour-drift) * var(--parallax) * var(--lyric-mix)));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .verse-neighbours [data-depth='far'] {
-  opacity: calc(0.33 * var(--atmo-mix));
+  opacity: calc(0.33 * var(--lyric-mix));
   font-size: 0.89em;
 }
 
 .verse-focus {
   display: block;
   color: var(--atmo-ink);
-  filter: blur(calc(var(--spring-depth, 0px) * var(--atmo-mix)));
+  filter: blur(calc(var(--spring-depth, 0px) * var(--lyric-mix)));
   transform:
-    translateY(calc(var(--spring-lift, 0em) * var(--atmo-mix)))
-    scale(calc(1 + var(--spring-focus, 0) * var(--atmo-mix)));
+    translateY(calc(var(--spring-lift, 0em) * var(--lyric-mix)))
+    scale(calc(1 + var(--spring-focus, 0) * var(--lyric-mix)));
   text-shadow: 0 0 0.6em color-mix(in srgb, var(--atmo-main)
-    calc(100% * var(--spring-glow, 0.2) * var(--atmo-mix)), transparent);
+    calc(100% * var(--spring-glow, 0.2) * var(--lyric-mix)), transparent);
 }
 
-[data-atmosphere='orbit'] .center-hero {
+[data-lyric-style='orbit'] .center-hero {
   position: relative;
 }
 
@@ -198,7 +234,7 @@
   overflow: visible;
   pointer-events: none;
   transform: translateX(-50%);
-  opacity: var(--atmo-mix);
+  opacity: var(--lyric-mix);
   fill: var(--atmo-ink);
   font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
 }
@@ -208,11 +244,11 @@
     #000 55%, rgb(0 0 0 / 14%) 76%, rgb(0 0 0 / 10%) 92%, #000 96%);
 }
 
-[data-atmosphere='cinema'] .lyric-slot {
+[data-lyric-style='cinema'] .lyric-slot {
   mask-image: none;
 }
 
-[data-atmosphere='cinema'] .lyric-active__line {
+[data-lyric-style='cinema'] .lyric-active__line {
   text-wrap: balance;
   font-family: 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   font-weight: 500;
@@ -221,7 +257,7 @@
 }
 
 .verse-caption {
-  --strip: color-mix(in srgb, var(--atmo-shade) calc(79% + 17% * var(--atmo-mix)), transparent);
+  --strip: color-mix(in srgb, var(--atmo-shade) calc(79% + 17% * var(--lyric-mix)), transparent);
   background: var(--strip);
   color: var(--atmo-light);
   border-radius: 1px;
@@ -230,16 +266,16 @@
   -webkit-box-decoration-break: clone;
 }
 
-[data-atmosphere='bloom'] .lyric-active {
-  text-shadow: 0 0 0.58em color-mix(in srgb, var(--atmo-main) calc(32% * var(--atmo-mix)), transparent);
+[data-lyric-style='bloom'] .lyric-active {
+  text-shadow: 0 0 0.58em color-mix(in srgb, var(--atmo-main) calc(32% * var(--lyric-mix)), transparent);
 }
 
 .melo-glyphs > span {
   --lit: clamp(0, (var(--sweep) - var(--at)) / var(--halo-width), 1);
-  --halo: calc(2 * min(var(--lit), 1 - var(--lit)) * var(--atmo-mix));
+  --halo: calc(2 * min(var(--lit), 1 - var(--lit)) * var(--lyric-mix));
   position: relative;
-  top: calc((1 - var(--lit)) * 0.12em * var(--atmo-mix));
-  opacity: calc(1 - (1 - var(--lit)) * 0.64 * var(--atmo-mix));
+  top: calc((1 - var(--lit)) * 0.12em * var(--lyric-mix));
+  opacity: calc(1 - (1 - var(--lit)) * 0.64 * var(--lyric-mix));
   text-shadow:
     0 0 0.22em color-mix(in srgb, var(--atmo-accent) calc(72% * var(--halo)), transparent),
     0 0 0.67em color-mix(in srgb, var(--atmo-main) calc(96% * var(--halo)), transparent);
