@@ -179,6 +179,7 @@ function drawWindowShadow(
   }
 
   const { width, height } = COVER_CARD
+  const density = context.canvas.width / width
   const tile = document.createElement('canvas')
   tile.width = 168
   tile.height = 168
@@ -190,9 +191,10 @@ function drawWindowShadow(
   const layerWidth = Math.round(width * 1.5)
   const layerHeight = Math.round(height * 1.5)
   const layer = document.createElement('canvas')
-  layer.width = layerWidth
-  layer.height = layerHeight
+  layer.width = Math.round(layerWidth * density)
+  layer.height = Math.round(layerHeight * density)
   const layerContext = context2d(layer)
+  layerContext.scale(density, density)
   const pattern = layerContext.createPattern(tile, 'repeat')
   if (pattern === null) {
     return
@@ -206,37 +208,32 @@ function drawWindowShadow(
     (frame.translateYPercent / 100) * layerHeight,
   )
   layerContext.scale(frame.scale, frame.scale)
-  layerContext.filter = 'blur(28px)'
+  layerContext.filter = `blur(${28 * density}px)`
   layerContext.fillStyle = pattern
   layerContext.fillRect(-layerWidth, -layerHeight, layerWidth * 2, layerHeight * 2)
   layerContext.restore()
 
   // CSS mask: ellipse 75% 70% at 48% 46%, 20% → 68% → 100% 渐隐。
-  const mask = document.createElement('canvas')
-  mask.width = layerWidth
-  mask.height = layerHeight
-  const maskContext = context2d(mask)
-  maskContext.save()
-  maskContext.translate(layerWidth * 0.48, layerHeight * 0.46)
-  maskContext.scale(layerWidth * 0.75, layerHeight * 0.70)
-  const gradient = maskContext.createRadialGradient(0, 0, 0, 0, 0, 1)
+  // 直接在窗影上做椭圆遮罩，避免再分配一个 150% 的透明画板。
+  layerContext.save()
+  layerContext.globalCompositeOperation = 'destination-in'
+  layerContext.translate(layerWidth * 0.48, layerHeight * 0.46)
+  layerContext.scale(layerWidth * 0.75, layerHeight * 0.70)
+  const gradient = layerContext.createRadialGradient(0, 0, 0, 0, 0, 1)
   gradient.addColorStop(0, 'rgba(0, 0, 0, 1)')
   gradient.addColorStop(0.20, 'rgba(0, 0, 0, 1)')
   gradient.addColorStop(0.68, 'rgba(0, 0, 0, 0.35)')
   gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
-  maskContext.fillStyle = gradient
-  maskContext.fillRect(-1, -1, 2, 2)
-  maskContext.restore()
-
-  layerContext.save()
-  layerContext.globalCompositeOperation = 'destination-in'
-  layerContext.drawImage(mask, 0, 0)
+  layerContext.fillStyle = gradient
+  layerContext.fillRect(-1, -1, 2, 2)
   layerContext.restore()
 
   context.save()
   context.globalAlpha = frame.opacity
-  context.drawImage(layer, -width * 0.25, -height * 0.25)
+  context.drawImage(layer, -width * 0.25, -height * 0.25, layerWidth, layerHeight)
   context.restore()
+  tile.width = tile.height = 0
+  layer.width = layer.height = 0
 }
 
 /** 对应播放器 .vignette-overlay 的 ellipse at center 渐变。 */
@@ -302,6 +299,8 @@ function drawArtwork(
   const { width } = COVER_CARD
   const x = (width - artSize) / 2
   const scale = artSize / STAGE_ART_SIZE
+  // Canvas 的阴影偏移与模糊半径使用设备像素，不随坐标变换缩放。
+  const shadowScale = scale * context.canvas.width / width
   const radius = 3 * scale
   const isDark = theme.polarity === 'dark-gallery'
   const shadowRgb = theme.tokens['--shadow-rgb']
@@ -330,9 +329,9 @@ function drawArtwork(
   for (const shadow of [...shadows].reverse()) {
     context.save()
     context.shadowColor = shadow.color
-    context.shadowBlur = shadow.blur * scale
-    context.shadowOffsetX = shadow.offsetX * scale
-    context.shadowOffsetY = shadow.offsetY * scale
+    context.shadowBlur = shadow.blur * shadowScale
+    context.shadowOffsetX = shadow.offsetX * shadowScale
+    context.shadowOffsetY = shadow.offsetY * shadowScale
     context.fillStyle = theme.tokens['--bg-edge']
     outline()
     context.fill()
@@ -511,62 +510,77 @@ function drawGrain(
   context.globalCompositeOperation = isDark ? 'overlay' : 'multiply'
   context.drawImage(grain, 0, 0, COVER_CARD.width, COVER_CARD.height)
   context.restore()
+  grain.width = grain.height = 0
+}
+
+/** 让预览与导出在排字前等待同一组字形到位。 */
+export function loadCoverFonts(input: CoverCardInput) {
+  const { titleSize } = resolveLayoutOptions(input.layout)
+  return document.fonts.load(titleFont(titleSize), input.title + (input.subtitle?.trim() ?? ''))
+}
+
+/** 同一张底稿使用 1440×1080 的坐标系，预览按实际需要的像素数绘制。 */
+export function paintCoverCard(
+  canvas: HTMLCanvasElement,
+  image: ImageBitmap,
+  input: CoverCardInput,
+  targetWidth: number = COVER_CARD.width,
+) {
+  const { width, height } = COVER_CARD
+  canvas.width = Math.max(4, Math.min(width, 4 * Math.ceil(targetWidth / 4)))
+  canvas.height = canvas.width * height / width
+  const context = context2d(canvas)
+  context.scale(canvas.width / width, canvas.height / height)
+  const subtitle = input.subtitle?.trim() ?? ''
+  const options = resolveLayoutOptions(input.layout)
+  const isMobile = input.layout?.mode === 'mobile'
+  const titleMaxWidth = isMobile ? width - 120 : COVER_CARD.titleMaxWidth
+  const titleMaxHeight = isMobile ? 210 : COVER_CARD.titleMaxHeight
+  const title = layoutTitle(
+    input.title,
+    measureTitle(context),
+    options.titleSize,
+    titleMaxWidth,
+    titleMaxHeight,
+  )
+  const artTop = coverCardTop(title.lines.length, title.fontSize, options)
+
+  const motion = input.motionFrame
+  const grainOpacity = motion?.paperGrain.opacity ?? input.grainOpacity
+  const grainTick = motion?.paperGrain.tick ?? 0
+
+  drawBackground(context, input.theme)
+  drawWindowShadow(context, input.theme, motion?.windowShadow)
+  drawVignette(context, input.theme)
+  drawArtwork(context, image, input.theme, artTop, options.artSize, motion?.coverShadowBreath)
+  drawEmbossedSheen(context, artTop, options.artSize, input.theme, motion?.embossedSheen)
+  drawText(
+    context,
+    title,
+    subtitle,
+    input.theme,
+    artTop + options.artSize + options.titleGap,
+    options.subtitleSize,
+    titleMaxWidth,
+  )
+  drawGrain(context, input.theme, grainOpacity, grainTick)
 }
 
 export async function renderCoverCard(input: CoverCardInput): Promise<Blob> {
   const canvas = document.createElement('canvas')
-  canvas.width = COVER_CARD.width
-  canvas.height = COVER_CARD.height
-  const context = context2d(canvas)
   const image = await createImageBitmap(coverToBlob(input.cover))
   try {
-    const subtitle = input.subtitle?.trim() ?? ''
-    const options = resolveLayoutOptions(input.layout)
-    const isMobile = input.layout?.mode === 'mobile'
-    const titleMaxWidth = isMobile ? COVER_CARD.width - 120 : COVER_CARD.titleMaxWidth
-    const titleMaxHeight = isMobile ? 210 : COVER_CARD.titleMaxHeight
-
-    // 画布不会等待网页字体，先按实际文字加载
-    await document.fonts.load(titleFont(options.titleSize), `${input.title}${subtitle}`)
-    const title = layoutTitle(
-      input.title,
-      measureTitle(context),
-      options.titleSize,
-      titleMaxWidth,
-      titleMaxHeight,
-    )
-    const artTop = coverCardTop(title.lines.length, title.fontSize, options)
-
-    const motion = input.motionFrame
-    const grainOpacity = motion?.paperGrain.opacity ?? input.grainOpacity
-    const grainTick = motion?.paperGrain.tick ?? 0
-
-    drawBackground(context, input.theme)
-    drawWindowShadow(context, input.theme, motion?.windowShadow)
-    drawVignette(context, input.theme)
-    drawArtwork(context, image, input.theme, artTop, options.artSize, motion?.coverShadowBreath)
-    drawEmbossedSheen(context, artTop, options.artSize, input.theme, motion?.embossedSheen)
-    drawText(
-      context,
-      title,
-      subtitle,
-      input.theme,
-      artTop + options.artSize + options.titleGap,
-      options.subtitleSize,
-      titleMaxWidth,
-    )
-    drawGrain(context, input.theme, grainOpacity, grainTick)
+    await loadCoverFonts(input)
+    paintCoverCard(canvas, image, input)
   } finally {
     image.close()
   }
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
-      if (blob === null) {
-        reject(new Error('PNG 编码失败'))
-      } else {
-        resolve(blob)
-      }
+      canvas.width = canvas.height = 0
+      if (blob === null) reject(new Error('PNG 编码失败'))
+      else resolve(blob)
     }, 'image/png')
   })
 }
