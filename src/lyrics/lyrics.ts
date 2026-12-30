@@ -141,14 +141,15 @@ export function resolveLyricDisplay(lyrics: LyricsState, positionSeconds: number
   }
 
   const positionSecondsValue = Number.isFinite(positionSeconds) ? Math.max(0, positionSeconds) : 0
-  let activeIndex = -1
-  for (let index = 0; index < lyrics.lines.length; index += 1) {
-    if (lyrics.lines[index].timeMs / 1000 <= positionSecondsValue) {
-      activeIndex = index
-    } else {
-      break
-    }
+  // Upper bound keeps the last of simultaneous entries, including after a backward seek.
+  let start = 0
+  let end = lyrics.lines.length
+  while (start < end) {
+    const middle = start + Math.floor((end - start) / 2)
+    if (lyrics.lines[middle].timeMs / 1000 <= positionSecondsValue) start = middle + 1
+    else end = middle
   }
+  const activeIndex = start - 1
 
   if (activeIndex < 0) {
     return EMPTY_LYRIC_DISPLAY

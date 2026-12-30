@@ -1,3 +1,4 @@
+import { AtmosphereAudio } from '../atmosphere/AtmosphereAudio'
 import type { AudioEngine, AudioEngineEvent, AudioLoadResult } from '../session/ports'
 
 /**
@@ -10,6 +11,7 @@ export interface RecordingAudioTap {
 }
 
 export class HtmlAudioEngine implements AudioEngine, RecordingAudioTap {
+  readonly atmosphere = new AtmosphereAudio()
   private readonly audio: HTMLAudioElement
   private readonly listeners = new Set<(event: AudioEngineEvent) => void>()
   private objectUrl: string | null = null
@@ -94,6 +96,7 @@ export class HtmlAudioEngine implements AudioEngine, RecordingAudioTap {
     abort?.()
 
     this.audio.pause()
+    this.atmosphere.reset()
     this.audio.removeAttribute('src')
     this.audio.load()
 
@@ -109,6 +112,7 @@ export class HtmlAudioEngine implements AudioEngine, RecordingAudioTap {
       throw new Error('The audio output graph could not be connected.')
     }
 
+    if (this.audio.paused) this.atmosphere.preparePlayback()
     const startPromise = this.audio.play()
     if (context !== null && context.state !== 'running') {
       try {
@@ -128,10 +132,12 @@ export class HtmlAudioEngine implements AudioEngine, RecordingAudioTap {
 
   restart(): void {
     this.audio.currentTime = 0
+    this.atmosphere.markPositionChange()
   }
 
   seek(seconds: number): void {
     this.audio.currentTime = seconds
+    this.atmosphere.markPositionChange()
   }
 
   getCurrentTime(): number {
@@ -254,9 +260,10 @@ export class HtmlAudioEngine implements AudioEngine, RecordingAudioTap {
       const analyser = context.createAnalyser()
       analyser.fftSize = 256
       source.connect(analyser)
-      analyser.connect(context.destination)
+      const output = this.atmosphere.attach(context, analyser, () => this.audio.currentTime)
+      output.connect(context.destination)
       this.analyser = analyser
-      this.audioGraphSource = analyser
+      this.audioGraphSource = output
       this.frequencyData = new Uint8Array(analyser.frequencyBinCount)
       this.audioOutputReady = true
     } catch {

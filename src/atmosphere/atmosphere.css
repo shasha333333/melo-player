@@ -1,0 +1,252 @@
+/* One optical layer behind the existing window shadow, vignette, cover and type. */
+.atmo-layer,
+.atmo-layer > canvas,
+.atmo-layer::before,
+.atmo-layer::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.atmo-layer {
+  z-index: 1;
+  overflow: hidden;
+  isolation: isolate;
+  opacity: var(--atmo-mix);
+  background:
+    radial-gradient(ellipse 49% 72% at 7% 48%, color-mix(in srgb, var(--atmo-main) 13%, transparent), transparent),
+    radial-gradient(ellipse 51% 73% at 96% 39%, color-mix(in srgb, var(--atmo-accent) 14%, transparent), transparent),
+    linear-gradient(112deg, transparent, color-mix(in srgb, var(--atmo-ground) 31%, transparent), transparent);
+}
+
+.atmo-layer > canvas {
+  display: block;
+  mask-image:
+    radial-gradient(ellipse 46% 47% at 50% 85%, rgb(0 0 0 / 5%) 10%, rgb(0 0 0 / 23%) 50%, #000 100%),
+    linear-gradient(to bottom, #000, rgb(0 0 0 / 30%) 8%, rgb(0 0 0 / 37%) 12%, #000 24%);
+  mask-composite: intersect;
+}
+
+.atmo-dissolve {
+  opacity: 0;
+}
+
+.atmo-layer::before {
+  content: '';
+  z-index: 1;
+  background-image: var(--grain-sheet, none);
+  background-size: var(--grain-pitch, 256px);
+  opacity: 0.54;
+}
+
+[data-atmosphere='film'] .atmo-layer::before {
+  opacity: 1;
+}
+
+.atmo-layer::after {
+  z-index: 2;
+  content: '';
+  background: radial-gradient(
+    ellipse 71% 81% at 50% 45%,
+    transparent 49%,
+    color-mix(in srgb, var(--atmo-shade) 7%, transparent) 76%,
+    color-mix(in srgb, var(--atmo-shade) 32%, transparent)
+  );
+}
+
+.poster-stage.dark-gallery .atmo-layer::after {
+  background: radial-gradient(
+    ellipse 69% 79% at 50% 44%,
+    transparent 46%,
+    color-mix(in srgb, var(--atmo-shade) 47%, transparent)
+  );
+}
+
+.poster-stage[data-atmosphere] :is(.top-meta, .track-subtitle) {
+  color: color-mix(in srgb, var(--ink-secondary), var(--ink-primary) calc(42% * var(--atmo-mix)));
+}
+
+.atmo-cue {
+  position: absolute;
+  z-index: 18;
+  top: 2.8%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  color: var(--ink-primary);
+  font-size: clamp(10px, 0.9vw, 16px);
+  letter-spacing: 0.18em;
+  animation: atmo-cue 1.45s ease both;
+}
+
+@keyframes atmo-cue {
+  0%, 100% { opacity: 0; }
+  15%, 68% { opacity: 0.83; }
+}
+
+/* Keep the picker in the settings panel. It has no floating controls on the poster. */
+.atmo-choice {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.atmo-choice select {
+  min-width: 0;
+  flex: 1;
+  padding: 5px 8px;
+  background: var(--bg-center);
+  color: var(--panel-ink);
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.atmo-choice select:focus-visible {
+  outline: 2px solid var(--panel-ink);
+  outline-offset: 2px;
+}
+
+.atmo-keys {
+  margin-top: 5px;
+  letter-spacing: 0.02em;
+}
+
+.atmo-lens {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: var(--atmo-mix, 0);
+  pointer-events: none;
+}
+
+[data-atmosphere='spring'] .lyric-slot {
+  position: relative;
+  mask-image: none;
+}
+
+[data-atmosphere='spring'] .lyric-prev {
+  /* Keep the old line's intrinsic height, including when it wraps. */
+  opacity: 0;
+}
+
+[data-atmosphere='spring'] .lyric-active__line--incoming,
+[data-atmosphere='bloom'] .lyric-active__line--incoming,
+[data-atmosphere='cinema'] .lyric-active__line--incoming {
+  animation: none;
+}
+
+.verse-neighbours {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 0.64fr 1fr 1fr 0.64fr;
+  align-items: baseline;
+  column-gap: 1.2em;
+  color: var(--atmo-ink);
+  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
+  font-size: clamp(11px, 1vw, 18px);
+  letter-spacing: 0.046em;
+  line-height: 1.16;
+  pointer-events: none;
+  opacity: var(--neighbour-opacity);
+}
+
+.verse-neighbours > span {
+  min-width: 0;
+  overflow: hidden;
+  opacity: calc(0.59 * var(--atmo-mix));
+  filter: blur(calc((var(--defocus) + var(--neighbour-blur)) * var(--atmo-mix)));
+  transform: translateX(calc(var(--neighbour-drift) * var(--parallax) * var(--atmo-mix)));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.verse-neighbours [data-depth='far'] {
+  opacity: calc(0.33 * var(--atmo-mix));
+  font-size: 0.89em;
+}
+
+.verse-focus {
+  display: block;
+  color: var(--atmo-ink);
+  filter: blur(calc(var(--spring-depth, 0px) * var(--atmo-mix)));
+  transform:
+    translateY(calc(var(--spring-lift, 0em) * var(--atmo-mix)))
+    scale(calc(1 + var(--spring-focus, 0) * var(--atmo-mix)));
+  text-shadow: 0 0 0.6em color-mix(in srgb, var(--atmo-main)
+    calc(100% * var(--spring-glow, 0.2) * var(--atmo-mix)), transparent);
+}
+
+[data-atmosphere='orbit'] .center-hero {
+  position: relative;
+}
+
+.melo-orbit {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(45vh, 25.5vw);
+  height: min(45vh, 25.5vw);
+  overflow: visible;
+  pointer-events: none;
+  transform: translateX(-50%);
+  opacity: var(--atmo-mix);
+  fill: var(--atmo-ink);
+  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
+}
+
+[data-atmosphere='cinema'] .atmo-layer > canvas {
+  mask-image: linear-gradient(to bottom, #000 4%, rgb(0 0 0 / 29%) 9%, #000 26%,
+    #000 55%, rgb(0 0 0 / 14%) 76%, rgb(0 0 0 / 10%) 92%, #000 96%);
+}
+
+[data-atmosphere='cinema'] .lyric-slot {
+  mask-image: none;
+}
+
+[data-atmosphere='cinema'] .lyric-active__line {
+  text-wrap: balance;
+  font-family: 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: 0.038em;
+  overflow-wrap: anywhere;
+}
+
+.verse-caption {
+  --strip: color-mix(in srgb, var(--atmo-shade) calc(79% + 17% * var(--atmo-mix)), transparent);
+  background: var(--strip);
+  color: var(--atmo-light);
+  border-radius: 1px;
+  box-shadow: 0.55em 0 var(--strip), -0.55em 0 var(--strip);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+[data-atmosphere='bloom'] .lyric-active {
+  text-shadow: 0 0 0.58em color-mix(in srgb, var(--atmo-main) calc(32% * var(--atmo-mix)), transparent);
+}
+
+.melo-glyphs > span {
+  --lit: clamp(0, (var(--sweep) - var(--at)) / var(--halo-width), 1);
+  --halo: calc(2 * min(var(--lit), 1 - var(--lit)) * var(--atmo-mix));
+  position: relative;
+  top: calc((1 - var(--lit)) * 0.12em * var(--atmo-mix));
+  opacity: calc(1 - (1 - var(--lit)) * 0.64 * var(--atmo-mix));
+  text-shadow:
+    0 0 0.22em color-mix(in srgb, var(--atmo-accent) calc(72% * var(--halo)), transparent),
+    0 0 0.67em color-mix(in srgb, var(--atmo-main) calc(96% * var(--halo)), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atmo-cue {
+    animation: none;
+  }
+}

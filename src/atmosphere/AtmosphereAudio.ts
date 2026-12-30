@@ -1,0 +1,169 @@
+import { openMeter, type Meter } from './meters'
+import type { SoundBuffer, SoundFactory, SoundPath } from './studio'
+
+interface Bus {
+  ctx: AudioContext
+  source: AudioNode
+  dry: GainNode
+  output: GainNode
+  position: () => number
+}
+
+interface Effect {
+  factory: SoundFactory
+  amount: number
+  wet: GainNode
+  path: SoundPath
+}
+
+function fade(node: GainNode, value: number, immediate = false) {
+  const now = node.context.currentTime
+  if (immediate) {
+    node.gain.cancelScheduledValues(now)
+    node.gain.setValueAtTime(value, now)
+    return
+  }
+  if (typeof node.gain.cancelAndHoldAtTime === 'function') {
+    node.gain.cancelAndHoldAtTime(now)
+  } else {
+    const current = node.gain.value
+    node.gain.cancelScheduledValues(now)
+    node.gain.setValueAtTime(current, now)
+  }
+  node.gain.setTargetAtTime(value, now, 0.025)
+}
+
+function disconnect(effect: Effect) {
+  effect.wet.disconnect()
+  effect.path.dispose()
+}
+
+/** Optional returns from the player's single source. The dry path is never disconnected. */
+export class AtmosphereAudio {
+  private revision = 0
+  private bus: Bus | null = null
+  private effect: Effect | null = null
+  private prepared: { factory: SoundFactory; amount: number } | null = null
+  private readonly tails = new Map<Effect, number>()
+  private bufferOwner: SoundFactory | null = null
+  private readonly buffers = new Map<string, AudioBuffer>()
+
+  private readonly buffer: SoundBuffer = (name, generate) => {
+    const existing = this.buffers.get(name)
+    if (existing) return existing
+    const generated = generate()
+    this.buffers.set(name, generated)
+    return generated
+  }
+
+  private selectBuffers(factory: SoundFactory | null) {
+    if (this.bufferOwner === factory) return
+    this.buffers.clear()
+    this.bufferOwner = factory
+  }
+
+  /** A small forward seek is indistinguishable from a clock tick by elapsed time alone. */
+  get positionRevision() { return this.revision }
+
+  markPositionChange() {
+    this.revision++
+    const effect = this.effect
+    if (!effect?.path.resetOnSeek) return
+    // Crossfade a fresh transport-bound branch at the new media position.
+    // The old nodes can finish their short fade without feeding the new room.
+    this.release(effect)
+    this.effect = null
+    this.route(effect.factory, effect.amount)
+  }
+
+  attach(ctx: AudioContext, source: AudioNode, position: () => number): AudioNode {
+    const dry = ctx.createGain()
+    const output = ctx.createGain()
+    source.connect(dry).connect(output)
+    this.bus = { ctx, source, dry, output, position }
+    return output
+  }
+
+  private release(effect: Effect) {
+    fade(effect.wet, 0)
+    const timer = window.setTimeout(() => {
+      this.tails.delete(effect)
+      disconnect(effect)
+    }, 240)
+    this.tails.set(effect, timer)
+  }
+
+  setSound(factory: SoundFactory | null, amount: number, playing = true, prepare = false) {
+    this.selectBuffers(amount > 0 ? factory : null)
+    this.prepared = prepare && factory && amount > 0 ? { factory, amount } : null
+    return this.route(playing && amount > 0 ? factory : null, amount)
+  }
+
+  /** Set the mix before the first audio quantum. Never start free-running noise here. */
+  preparePlayback() {
+    if (!this.prepared || this.effect) return
+    this.clearTails()
+    this.route(this.prepared.factory, this.prepared.amount, true)
+  }
+
+  private route(factory: SoundFactory | null, amount: number, immediate = false) {
+    const bus = this.bus
+    if (!bus || bus.ctx.state === 'closed') return !factory
+    if (!factory && !this.effect) return true
+    if (this.effect?.factory !== factory) {
+      if (this.effect) this.release(this.effect)
+      this.effect = null
+      if (factory) {
+        let wet: GainNode | null = null
+        let path: SoundPath | null = null
+        try {
+          wet = bus.ctx.createGain()
+          wet.gain.value = 0
+          this.selectBuffers(factory)
+          path = factory(bus.ctx, bus.source, wet, bus.position(), this.buffer)
+          wet.connect(bus.output)
+          this.effect = { factory, path, wet, amount }
+        } catch {
+          wet?.disconnect()
+          path?.dispose()
+        }
+      }
+    }
+    if (this.effect) {
+      this.effect.amount = amount
+      fade(this.effect.wet, amount, immediate)
+      fade(bus.dry, 1 - amount * (1 - this.effect.path.dry), immediate)
+    } else {
+      fade(bus.dry, 1, immediate)
+    }
+    return !factory || !!this.effect
+  }
+
+  openMeter(stereo: boolean): Meter | null {
+    return this.bus ? openMeter(this.bus.ctx, this.bus.source, stereo) : null
+  }
+
+  private clearTails() {
+    for (const [effect, timer] of this.tails) {
+      window.clearTimeout(timer)
+      disconnect(effect)
+    }
+    this.tails.clear()
+  }
+
+  /** Called after the media element stops. Do not carry a noise bed or impulse into another song. */
+  reset() {
+    this.revision++
+    this.selectBuffers(null)
+    this.clearTails()
+    if (this.effect) {
+      disconnect(this.effect)
+      this.effect = null
+    }
+    if (this.bus) {
+      const { ctx, dry } = this.bus
+      dry.gain.cancelScheduledValues(ctx.currentTime)
+      dry.gain.setValueAtTime(1, ctx.currentTime)
+    }
+  }
+}
