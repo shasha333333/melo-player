@@ -12,6 +12,7 @@ import {
   type PosterMotionSettings,
 } from '../motion/posterMotion'
 import type { ThemeStrategy } from '../theme/posterTheme'
+import { MixSettings } from './MixSettings'
 import { SettingsSection } from './SettingsSection'
 
 export interface AppearanceSettingsProps {
@@ -131,7 +132,7 @@ export const AppearanceSettings = memo(function AppearanceSettings({
   const combination = matchingPreset(preferences)
   const modeSummary = combination === 'custom'
     ? [backgroundName(background), coating !== 'original' && COATINGS[coating],
-      visualizer !== 'original' && VISUALIZERS[visualizer], LYRIC_STYLES[lyrics], SOUNDS[sound]].filter(Boolean).join(' · ')
+      visualizer !== 'original' && VISUALIZERS[visualizer], preferences.detail ? '自定义歌词' : LYRIC_STYLES[lyrics], SOUNDS[sound]].filter(Boolean).join(' · ')
     : MODES.find((option) => option.id === combination)?.name
   const currentTheme = THEME_OPTIONS.find((option) => option.strategy === themeStrategy)
   const layerCount = Object.values(motion).filter((layer) => layer.enabled).length
@@ -179,7 +180,7 @@ export const AppearanceSettings = memo(function AppearanceSettings({
           <button type="button" className="panel-btn" aria-keyshortcuts="0"
             onClick={() => applyPreset('original')}>还原</button>
         </div>
-        <p className="panel-hint">整套搭配会同时更新画面、听感和光影。</p>
+        <p className="panel-hint">整套搭配会更新画面、布局、配色和听感。</p>
         <div className="atmo-parts" aria-busy={atmosphere.loading}>
           <div className="atmo-choice">
             <label htmlFor={panelId + '-scene'}>背景</label>
@@ -193,8 +194,8 @@ export const AppearanceSettings = memo(function AppearanceSettings({
                 </optgroup>
               ))}
             </select>
-            <button type="button" className="panel-btn" aria-label="随机背景"
-              aria-keyshortcuts="N" onClick={atmosphere.randomize}>随机</button>
+            <button type="button" className="panel-btn" aria-label="随机背景" disabled={atmosphere.locks.includes('background')}
+              aria-keyshortcuts="N" onClick={atmosphere.randomize}>{atmosphere.locks.includes('background') ? '已锁定' : '随机'}</button>
           </div>
           {background !== 'original' && (
             <MotionSlider id={panelId + '-scene-power'} label="背景强度" min={0} max={100}
@@ -206,9 +207,10 @@ export const AppearanceSettings = memo(function AppearanceSettings({
                 <label htmlFor={panelId + '-' + key}>{label}</label>
                 <select
                   id={panelId + '-' + key}
-                  value={preferences[key]}
+                  value={key === 'lyrics' && preferences.detail ? 'custom' : preferences[key]}
                   onChange={(event) => select(key, event.currentTarget.value as typeof preferences[typeof key])}
                 >
+                  {key === 'lyrics' && preferences.detail && <option disabled value="custom">自定义歌词</option>}
                   {Object.entries(choices).map(([id, name]) => (
                     <option key={id} value={id}>{name}</option>
                   ))}
@@ -216,7 +218,7 @@ export const AppearanceSettings = memo(function AppearanceSettings({
               </div>
               {key === 'visualizer' && sharedVu ? (
                 <p className="panel-hint">背景已包含 VU，请用背景强度调节。切换背景后恢复独立仪表。</p>
-              ) : preferences[key] !== 'original' && (
+              ) : (preferences[key] !== 'original' || (key === 'lyrics' && preferences.detail)) && (
                 <MotionSlider id={panelId + '-' + key + '-power'} label={power} min={0} max={100}
                   percent={strength[key]} onChange={(value) => setPercent(key, value)} />
               )}
@@ -237,6 +239,7 @@ export const AppearanceSettings = memo(function AppearanceSettings({
           {atmosphere.loading ? '正在载入…' : 'M / Shift+M 切换背景 · N 随机背景 · 0 全部还原'}
         </p>
       </SettingsSection>
+      <MixSettings controls={atmosphere} />
       <SettingsSection name="finish" title="光影与质感"
         summary={finishes.filter((key) => finish[key] > 0).map((key) => FINISHES[key]).join(' · ') || '关闭'}>
         {finishes.map((key) => (

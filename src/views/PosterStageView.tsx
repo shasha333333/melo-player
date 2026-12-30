@@ -4,6 +4,7 @@ import type { AtmosphereAudio } from '../atmosphere/AtmosphereAudio'
 import type { VerseProps } from '../atmosphere/studio'
 import { GrainLayer, SceneLayer } from '../atmosphere/SceneLayer'
 import { useInlineTiming } from '../atmosphere/inlineTiming'
+import '../atmosphere/arrangements.css'
 import { useAtmosphere } from '../atmosphere/useAtmosphere'
 import { useCoverExport } from './useCoverExport'
 import { PosterArtwork } from './PosterArtwork'
@@ -210,7 +211,8 @@ export function PosterStageView({
   const sweep = reducedMotion || navigator.hardwareConcurrency <= 2 ? 0.5
     : 0.5 + 0.5 * Math.sin(playback.positionSeconds * 0.139 +
       playback.positionSeconds / Math.max(1, playback.durationSeconds) * Math.PI * 2)
-  const { HeroVerse, InlineVerse, NeighbourVerse } = atmosphere.verse?.definition ?? {}
+  const { parts, HeroVerse, NeighbourVerse, Highlight, Entrance } = atmosphere
+  const mix = atmosphere.controls.preferences
   const words = useInlineTiming(
     lyrics, lyricDisplay, playback.durationSeconds,
   )
@@ -220,6 +222,17 @@ export function PosterStageView({
     duration: playback.durationSeconds,
     reducedMotion,
   }
+  const text = verse.display.activeText
+  const hasLyrics = layout.showLyrics && verse.lyrics.kind === 'timed'
+  const arrangement = hasLyrics ? mix.arrangement : 'original'
+  // Leave room for neighbours and the audio strip when a long verse wraps.
+  const length = text?.length ?? 0
+  const lineSize = arrangement === 'split'
+    ? Math.min(2.45, Math.max(1.05, 21 / Math.sqrt(length + 1)))
+    : Math.min(3.55, Math.max(1.05, 24 / Math.sqrt(length + 1)))
+  const highlighted = Highlight ? <Highlight {...verse} /> : text
+  const caption = parts.strip ? <span className="verse-caption">{highlighted}</span> : highlighted
+  const styled = Entrance ? <Entrance {...verse}>{caption}</Entrance> : caption
   const startRecording = () => {
     setOpenDrawer(null)
     recording.start()
@@ -239,7 +252,12 @@ export function PosterStageView({
         className={`poster-stage ${theme.polarity}`}
         data-screen="poster"
         data-atmosphere={atmosphere.active?.id}
-        data-lyric-style={atmosphere.verse?.id}
+        data-lyric-style={mix.detail ? 'custom' : mix.lyrics}
+        data-arrangement={arrangement}
+        data-lines={parts.lines}
+        data-entrance={parts.entrance}
+        data-glow={parts.glow || undefined}
+        data-strip={parts.strip || undefined}
         style={atmosphere.style}
         data-polarity={theme.polarity}
         data-theme-strategy={theme.strategy}
@@ -315,7 +333,8 @@ export function PosterStageView({
             </div>
           </section>
 
-          <footer className="bottom-area">
+          <footer className="bottom-area" style={arrangement === 'original' ? undefined :
+            { '--line-size': 'calc(' + lineSize.toFixed(2) + ' * var(--u))' } as CSSProperties}>
             <div
               className={`lyric-slot${layout.showLyrics ? '' : ' hidden-el'}`}
               aria-hidden={layout.showLyrics ? undefined : true}
@@ -325,17 +344,17 @@ export function PosterStageView({
                 key={words.lyrics === lyrics ? 'previous' : 'previous-timed'}
                 index={lyricDisplay.activeIndex - 1}
                 kind="previous"
-                reducedMotion={reducedMotion}
+                reducedMotion={reducedMotion || parts.entrance === 'still'}
                 text={verse.display.previousText}
               />
               <LyricLineTransition
                 key={words.lyrics === lyrics ? 'active' : 'active-timed'}
                 index={lyricDisplay.activeIndex}
                 kind="active"
-                reducedMotion={reducedMotion}
-                text={verse.display.activeText}
+                reducedMotion={reducedMotion || parts.entrance === 'still'}
+                text={text}
               >
-                {InlineVerse && layout.showLyrics ? <InlineVerse {...verse} /> : null}
+                {layout.showLyrics && (Entrance || Highlight || parts.strip) ? styled : null}
               </LyricLineTransition>
             </div>
             <div

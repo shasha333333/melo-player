@@ -7,15 +7,16 @@ const defaults = {
   fadeOut: 0.21,
 }
 
-export function InlineVerse(props: VerseProps) {
+export function InlineVerse(props: VerseProps & { children?: React.ReactNode }) {
   const { age, length, remaining } = verseTiming(props)
   const text = props.display.activeText
   if (!text?.trim()) return null
   const edge = Math.min(0.17 * length, defaults.fadeIn)
   const exit = Math.min(0.143 * length, defaults.fadeOut)
   const finalCaption = props.seconds + remaining >= props.duration - 0.001
+  const minimum = 0.83
   const opacity = props.reducedMotion || !length
     ? 1
-    : 0.58 + 0.42 * smooth(0, edge, age) * (finalCaption ? 1 : smooth(0, exit, remaining))
-  return <span className="verse-caption" style={{ opacity }}>{text}</span>
+    : minimum + (1 - minimum) * smooth(0, edge, age) * (finalCaption ? 1 : smooth(0, exit, remaining))
+  return <span className="verse-fade" style={{ opacity }}>{props.children ?? text}</span>
 }

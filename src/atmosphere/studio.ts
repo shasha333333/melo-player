@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
 import type { Brush, Palette } from './painting'
 
@@ -98,7 +98,7 @@ export interface SoundModule {
 
 export interface LyricModule {
   HeroVerse?: ComponentType<VerseProps>
-  InlineVerse?: ComponentType<VerseProps>
+  InlineVerse?: ComponentType<VerseProps & { children?: ReactNode }>
   NeighbourVerse?: ComponentType<VerseProps>
 }
 

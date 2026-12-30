@@ -14,8 +14,8 @@ const defaults = {
   settle: 0.37,
 }
 
-export function InlineVerse(props: VerseProps) {
-  const line = props.display.activeText
+export function InlineVerse(props: VerseProps & { children?: React.ReactNode }) {
+  const line = props.children ?? props.display.activeText
   const { age, length } = verseTiming(props)
   if (!length || props.reducedMotion) return <span className="verse-focus">{line}</span>
   const offset = response(age)

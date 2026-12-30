@@ -6,9 +6,12 @@ import type { LoadedSong } from '../session/MeloPlayerSession'
 import type { Polarity } from '../theme/posterTheme'
 import type { AtmosphereAudio } from './AtmosphereAudio'
 import { backgroundName, MODES, type Finish, type Mode } from './modes'
+import { colorSet } from './colorSet'
+import { readLocks, saveLocks, shuffleMix } from './mixLibrary'
+import { lyricSelection, lyricStyles, type Lock, type LyricParts } from './mixOptions'
 import { paletteFor } from './painting'
 import { useDeferredPreference } from '../storage/useDeferredPreference'
-import { preset, rememberPreferences, restorePreferences, type Layer, type Preferences } from './preferences'
+import { preset, rememberPreferences, restorePreferences, type Layer, type Option, type Preferences } from './preferences'
 import { coatingRegistry, lyricRegistry, registry, soundRegistry, visualizerRegistry } from './registry'
 import './atmosphere.css'
 
@@ -19,7 +22,12 @@ export interface AtmosphereControls {
   bypassed: boolean
   error: string | null
   applyPreset: (mode: Mode) => void
-  select: <K extends Layer>(layer: K, id: Preferences[K]) => void
+  applyMix: (value: Preferences) => void
+  setLyrics: (parts: LyricParts) => void
+  locks: Lock[]
+  toggleLock: (key: Lock) => void
+  shuffle: () => void
+  select: <K extends Option>(layer: K, id: Preferences[K]) => void
   randomize: () => void
   setPercent: (layer: Layer | Finish, value: number) => void
 }
@@ -58,19 +66,40 @@ export function useAtmosphere(
 ) {
   const [preferences, update] = useState(restorePreferences)
   const { background, lyrics, sound, strength, coating, visualizer, finish } = preferences
+  const [locks, setLocks] = useState(readLocks)
   const [cue, setCue] = useState('')
   const [error, setError] = useState<string | null>(null)
   const amount = strength.background / 100
   const soundAmount = strength.sound / 100
   useDeferredPreference(preferences, rememberPreferences, [background, lyrics, sound, coating, visualizer].join('/'))
 
-  const applyPreset = useCallback((id: Mode) => {
+  const applyMix = useCallback((value: Preferences) => {
     setError(null)
-    update(preset(id))
+    update(value)
   }, [])
-  const select = useCallback(<K extends Layer>(layer: K, id: Preferences[K]) => {
+  const applyPreset = useCallback((id: Mode) => applyMix(preset(id)), [applyMix])
+  const toggleLock = useCallback((key: Lock) => {
+    const next = locks.includes(key) ? locks.filter((item) => item !== key) : [...locks, key]
+    setLocks(next)
+    try {
+      saveLocks(next)
+      setError(null)
+    } catch {
+      setError('无法保存随机锁定，本次仍有效。')
+    }
+  }, [locks])
+  const shuffle = useCallback(() => {
+    applyMix(shuffleMix(preferences, locks))
+  }, [applyMix, preferences, locks])
+  const setLyrics = useCallback((parts: LyricParts) => {
     setError(null)
-    update((current) => current[layer] === id ? current : { ...current, [layer]: id })
+    update((current) => ({ ...current, ...lyricSelection(parts) }))
+  }, [])
+  const select = useCallback(<K extends Option>(layer: K, id: Preferences[K]) => {
+    setError(null)
+    update((current) => layer === 'lyrics'
+      ? { ...current, [layer]: id, detail: null }
+      : { ...current, [layer]: id })
   }, [])
   const setPercent = useCallback((layer: Layer | Finish, value: number) => {
     if (!Number.isFinite(value)) return
@@ -81,21 +110,29 @@ export function useAtmosphere(
     })
   }, [])
   const randomize = useCallback(() => {
+    if (locks.includes('background')) return background
     const choices = MODES.filter((entry) => entry.id !== 'original' && entry.id !== background)
     const choice = choices[Math.floor(Math.random() * choices.length)]
     select('background', choice.id)
     return choice.id
-  }, [background, select])
+  }, [background, locks, select])
 
   function failed(layer: Layer, message: string) {
-    update((current) => ({ ...current, [layer]: 'original' }))
+    update((current) => ({ ...current, [layer]: 'original',
+      detail: layer === 'lyrics' ? null : current.detail,
+    }))
     setError(message)
     setCue(message)
   }
   const scene = useLayer(registry, background === 'original' || !amount ? null : background,
     () => failed('background', '背景加载失败，已恢复原版背景。'), true)
-  const verse = useLayer(lyricRegistry, lyrics === 'original' || !strength.lyrics ? null : lyrics,
-    () => failed('lyrics', '歌词样式加载失败，已恢复原版歌词。'))
+  const parts = strength.lyrics ? preferences.detail ?? lyricStyles[lyrics] : lyricStyles.original
+  const failedLyrics = () => failed('lyrics', '歌词样式加载失败，已恢复原版歌词。')
+  const spring = useLayer(lyricRegistry,
+    parts.lines === 'spring' || parts.entrance === 'spring' ? 'spring' : null, failedLyrics)
+  const orbit = useLayer(lyricRegistry, parts.lines === 'orbit' ? 'orbit' : null, failedLyrics)
+  const fade = useLayer(lyricRegistry, parts.entrance === 'cinema' ? 'cinema' : null, failedLyrics)
+  const glow = useLayer(lyricRegistry, parts.glow ? 'bloom' : null, failedLyrics)
   const audioLayer = useLayer(soundRegistry, sound === 'original' || !soundAmount ? null : sound,
     () => failed('sound', '听感加载失败，已恢复原声。'))
 
@@ -109,8 +146,8 @@ export function useAtmosphere(
   const definition = active?.definition
   const palette = useMemo(() => {
     const source = paletteFor(song.coverAnalysis, polarity, song.fileName)
-    return definition?.mapPalette(source) ?? source
-  }, [definition, song.coverAnalysis, polarity, song.fileName])
+    return colorSet(definition?.mapPalette(source) ?? source, preferences.colors, preferences.temperature)
+  }, [definition, song.coverAnalysis, polarity, song.fileName, preferences.colors, preferences.temperature])
 
   const soundBypassed = useSyncExternalStore(audio.subscribe, audio.isBypassed)
   const effect = audioLayer.active?.definition.createSound ?? null
@@ -140,6 +177,10 @@ export function useAtmosphere(
       setCue('已还原全部视听设置')
       return
     }
+    if (key === 'n' && locks.includes('background')) {
+      setCue('背景已锁定，随机时保持不变')
+      return
+    }
     const index = MODES.findIndex((option) => option.id === background)
     const step = event.shiftKey ? -1 : 1
     const id = key === 'n' ? randomize() : MODES[(index + step + MODES.length) % MODES.length].id
@@ -152,7 +193,16 @@ export function useAtmosphere(
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
+  const customColor = preferences.colors !== 'original' || preferences.temperature !== 'original'
   const style = useMemo(() => ({
+    ...(customColor && {
+      '--bg-center': palette.ground,
+      '--bg-edge': `color-mix(in srgb, ${palette.ground} 83%, ${palette.main})`,
+      '--ink-primary': palette.ink,
+      '--ink-lyric': palette.ink,
+      '--ink-secondary': `color-mix(in srgb, ${palette.ink} 78%, ${palette.ground})`,
+      '--ink-lyric-prev': `color-mix(in srgb, ${palette.ink} 58%, transparent)`,
+    }),
     '--coating-mix': strength.coating / 100,
     '--visualizer-mix': strength.visualizer / 100,
     '--grain-mix': finish.grain / 100,
@@ -167,21 +217,29 @@ export function useAtmosphere(
     '--atmo-light': palette.light,
     '--atmo-ink': palette.ink,
     '--atmo-ground': palette.ground,
-  }) as CSSProperties, [amount, strength, finish, palette])
+  }) as CSSProperties, [amount, strength, finish, palette, customColor])
 
-  const loading = scene.loading || verse.loading || audioLayer.loading || lens.loading || instrument.loading
+  const loading = scene.loading || audioLayer.loading || lens.loading || instrument.loading ||
+    spring.loading || orbit.loading || fade.loading || glow.loading
   const bypassed = !!effect && soundBypassed
   const hasCover = !!song.cover
   const controls = useMemo<AtmosphereControls>(() => ({
-    preferences, hasCover, applyPreset, select, setPercent, randomize, error, loading, bypassed,
-  }), [preferences, hasCover, applyPreset, select, setPercent, randomize, error, loading, bypassed])
+    preferences, hasCover, applyPreset, applyMix, setLyrics, locks, toggleLock, shuffle,
+    select, setPercent, randomize, error, loading, bypassed,
+  }), [preferences, hasCover, applyPreset, applyMix, setLyrics, locks, toggleLock, shuffle,
+    select, setPercent, randomize, error, loading, bypassed])
   const effects = {
     coating: lens.active?.definition ?? null,
     // A full-size VU background already draws this exact pair of meters.
     visualizer: instrument.active?.id === active?.id ? null : instrument.active?.definition ?? null,
   }
   return {
-    active, verse: verse.active, style, palette, controls, cue, amount, effects,
+    active, style, palette, controls, cue, amount, effects, parts,
+    HeroVerse: orbit.active?.definition.HeroVerse,
+    NeighbourVerse: parts.lines === 'spring' ? spring.active?.definition.NeighbourVerse : undefined,
+    Entrance: parts.entrance === 'spring'
+      ? spring.active?.definition.InlineVerse : fade.active?.definition.InlineVerse,
+    Highlight: glow.active?.definition.InlineVerse,
     visualizer: instrument.active?.id, finish,
   }
 }

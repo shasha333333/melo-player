@@ -1,0 +1,180 @@
+/* Stage units follow the 16:9 poster even on ultrawide and portrait displays. */
+.poster-stage {
+  --u: min(1vw, 1.777778vh);
+}
+
+[data-arrangement='split'] {
+  --art-size: calc(24 * var(--u));
+}
+
+[data-arrangement='immersive'] {
+  --art-size: calc(10.5 * var(--u));
+}
+
+:is([data-arrangement='split'], [data-arrangement='immersive']) {
+  .cover-frame, .melo-orbit {
+    width: var(--art-size);
+    height: var(--art-size);
+    flex: none;
+  }
+
+  .center-hero {
+    position: absolute;
+    margin: 0;
+    justify-content: flex-start;
+  }
+
+  .title-block {
+    margin-top: calc(2 * var(--u));
+  }
+
+  .track-title {
+    font-size: calc(1.84 * var(--u));
+    letter-spacing: 0.13em;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .track-subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bottom-area {
+    position: absolute;
+    justify-content: center;
+    gap: calc(1.7 * var(--u));
+  }
+
+  .lyric-slot {
+    width: 100%;
+    mask-image: none;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    gap: calc(1.4 * var(--u));
+  }
+
+  .lyric-active {
+    font-size: var(--line-size);
+    line-height: 1.42;
+    letter-spacing: 0.04em;
+  }
+
+  .lyric-prev {
+    font-size: calc(1.4 * var(--u));
+    line-height: 1.36;
+    min-height: 1.4em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .ghost-line-wrap {
+    height: calc(1.8 * var(--u));
+  }
+
+  .verse-neighbours {
+    font-size: calc(1.15 * var(--u));
+  }
+}
+
+[data-arrangement='split'] {
+  .poster-content::before {
+    content: '';
+    position: absolute;
+    left: 46%;
+    top: 22%;
+    bottom: 18%;
+    width: 1px;
+    background: color-mix(in srgb, var(--ink-primary) 16%, transparent);
+  }
+
+  .center-hero {
+    top: 23%;
+    left: 5%;
+    width: 39%;
+  }
+
+  .bottom-area {
+    top: 53%;
+    left: 51%;
+    width: 41%;
+    transform: translateY(-50%);
+    align-items: flex-start;
+  }
+
+  .lyric-slot {
+    text-align: left;
+  }
+
+  .ghost-line-wrap {
+    width: 76%;
+  }
+
+  &:has(.atmo-vu), &[data-atmosphere='vu'] {
+    --art-size: calc(17 * var(--u));
+
+    .center-hero { top: 18%; }
+    .title-block { margin-top: calc(1.15 * var(--u)); }
+    .track-title { font-size: calc(1.5 * var(--u)); }
+  }
+
+  .atmo-vu, &[data-atmosphere='vu'] .atmo-layer > canvas {
+    width: 38%;
+    left: 5.5%;
+    top: 70%;
+    height: 16.467%;
+  }
+
+  &[data-atmosphere='vu'] .atmo-layer > canvas {
+    height: 38%;
+    top: 60.25%;
+  }
+}
+
+[data-arrangement='immersive'] {
+  .center-hero {
+    top: 13%;
+    width: 56%;
+    left: 22%;
+  }
+
+  .title-block { margin-top: calc(1.1 * var(--u)); }
+  .track-title { font-size: calc(1.35 * var(--u)); }
+  .track-subtitle { margin-top: 0.35em; }
+  .serial-number { font-size: calc(0.6 * var(--u)); }
+
+  .bottom-area {
+    top: 69%;
+    left: 11%;
+    width: 78%;
+    transform: translateY(-50%);
+  }
+
+  &:has(.atmo-vu) .title-block,
+  &[data-atmosphere='vu'] .title-block {
+    width: 38%;
+  }
+
+  .lyric-prev { font-size: calc(1.6 * var(--u)); }
+  .lyric-active { font-weight: 600; }
+
+  .atmo-vu {
+    top: 8%;
+    left: 12%;
+    width: 76%;
+    height: 32.933%;
+  }
+
+  &[data-atmosphere='vu'] .atmo-layer > canvas {
+    top: -11.51%;
+    left: 12%;
+    width: 76%;
+    height: 76%;
+  }
+}

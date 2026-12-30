@@ -3,12 +3,21 @@ import {
   type Coating, type Finish, type LyricStyle, type Mode, type Sound, type Visualizer,
 } from './modes'
 
+import {
+  ARRANGEMENTS, COLOR_SETS, TEMPERATURES, ENTRANCES, LINE_LAYOUTS,
+  lyricSelection, type LyricParts,
+} from './mixOptions'
+
 const KEY = 'melo.atmosphere'
 const DEFAULT_PERCENT = 72
 
 export interface Preferences {
   background: Mode
   lyrics: LyricStyle
+  detail: LyricParts | null
+  arrangement: keyof typeof ARRANGEMENTS
+  colors: keyof typeof COLOR_SETS
+  temperature: keyof typeof TEMPERATURES
   sound: Sound
   coating: Coating
   visualizer: Visualizer
@@ -18,6 +27,7 @@ export interface Preferences {
 
 const layers = ['background', 'lyrics', 'sound', 'coating', 'visualizer'] as const
 export type Layer = typeof layers[number]
+export type Option = Layer | 'arrangement' | 'colors' | 'temperature'
 export const finishes = Object.keys(FINISHES) as Finish[]
 
 function percent(value: unknown, fallback = DEFAULT_PERCENT) {
@@ -38,6 +48,10 @@ export function preset(background: Mode, amount = DEFAULT_PERCENT): Preferences 
   return {
     background,
     lyrics: choice(LYRIC_STYLES, background),
+    detail: null,
+    arrangement: 'original',
+    colors: 'original',
+    temperature: 'original',
     sound: choice(SOUNDS, background),
     coating: choice(COATINGS, background),
     visualizer: 'original',
@@ -52,6 +66,8 @@ export function preset(background: Mode, amount = DEFAULT_PERCENT): Preferences 
 }
 
 export function matchingPreset(value: Preferences): Mode | 'custom' {
+  if (value.detail || value.arrangement !== 'original' ||
+      value.colors !== 'original' || value.temperature !== 'original') return 'custom'
   const expected = preset(value.background)
   const matches = layers.every((layer) =>
     expected[layer] === value[layer] &&
@@ -64,12 +80,27 @@ export function decodePreferences(raw: string | null): Preferences {
   try {
     const value = JSON.parse(raw ?? 'null')
     if (value?.version === 1) return preset(mode(value.mode), percent(value.percent))
-    if (value?.version === 2 || value?.version === 3) {
+    if (value?.version === 2 || value?.version === 3 || value?.version === 4) {
       const background = mode(value.background)
       const amount = percent(value.strength?.background)
       // Older backgrounds owned their lens, grain, light leaks and matte.
       const mix = preset(background, background === 'original' ? 0 : amount)
-      if (value.version === 3) {
+      mix.lyrics = choice(LYRIC_STYLES, value.lyrics)
+      if (value.version === 4) {
+        mix.arrangement = choice(ARRANGEMENTS, value.arrangement)
+        mix.colors = choice(COLOR_SETS, value.colors)
+        mix.temperature = choice(TEMPERATURES, value.temperature)
+        const detail = value.detail
+        if (detail && typeof detail === 'object') {
+          Object.assign(mix, lyricSelection({
+            lines: choice(LINE_LAYOUTS, detail.lines),
+            entrance: choice(ENTRANCES, detail.entrance),
+            glow: detail.glow === true,
+            strip: detail.strip === true,
+          }))
+        }
+      }
+      if (value.version >= 3) {
         mix.coating = choice(COATINGS, value.coating)
         mix.visualizer = choice(VISUALIZERS, value.visualizer)
         mix.strength.coating = percent(value.strength?.coating)
@@ -82,7 +113,6 @@ export function decodePreferences(raw: string | null): Preferences {
       }
       return {
         ...mix,
-        lyrics: choice(LYRIC_STYLES, value.lyrics),
         sound: choice(SOUNDS, value.sound),
         strength: {
           ...mix.strength,
@@ -106,7 +136,7 @@ export function restorePreferences(): Preferences {
 
 export function rememberPreferences(value: Preferences) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ version: 3, ...value }))
+    localStorage.setItem(KEY, JSON.stringify({ version: 4, ...value }))
   } catch {
     // In-memory controls remain available in storage-restricted browsers.
   }
