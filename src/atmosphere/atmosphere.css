@@ -1,8 +1,11 @@
 /* One optical layer behind the existing window shadow, vignette, cover and type. */
 .atmo-layer,
 .atmo-layer > canvas,
-.atmo-layer::before,
-.atmo-layer::after {
+.atmo-driver,
+.atmo-driver > canvas,
+.atmo-grain,
+.atmo-leak,
+.atmo-matte {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -33,35 +36,63 @@
   opacity: 0;
 }
 
-.atmo-layer::before {
-  content: '';
-  z-index: 1;
+.atmo-driver {
+  visibility: hidden;
+}
+
+.atmo-grain {
+  z-index: 2;
   background-image: var(--grain-sheet, none);
   background-size: var(--grain-pitch, 256px);
-  opacity: 0.54;
+  opacity: var(--grain-mix);
 }
 
-[data-atmosphere='film'] .atmo-layer::before {
-  opacity: 1;
+.atmo-leak {
+  z-index: 1;
+  opacity: var(--leak-mix);
+  background:
+    radial-gradient(ellipse 7% 85% at calc(var(--sweep-x) - 6%) 51%, var(--atmo-light), transparent),
+    radial-gradient(ellipse 28% 97% at var(--sweep-x) 36%,
+      color-mix(in srgb, var(--atmo-main) 56%, transparent), transparent),
+    radial-gradient(ellipse 34% 90% at 96% 41%,
+      color-mix(in srgb, var(--atmo-accent) 48%, transparent), transparent);
 }
 
-.atmo-layer::after {
+.atmo-matte {
+  z-index: 4;
+  opacity: var(--matte-mix);
+  background: linear-gradient(to bottom,
+    var(--atmo-shade) 4.1%, var(--atmo-light) 4.2%, transparent 4.3% 95.7%,
+    var(--atmo-light) 95.8%, var(--atmo-shade) 95.9%);
+}
+
+.poster-stage .vignette-overlay {
+  opacity: min(1, calc(var(--vignette-mix) / 0.45));
+  background: radial-gradient(ellipse at center, transparent 44%,
+    color-mix(in srgb, var(--vignette-edge),
+      var(--atmo-shade) max(0%, calc((var(--vignette-mix) - 0.45) * 60%))) 100%);
+}
+
+.atmo-vu {
+  position: absolute;
   z-index: 2;
-  content: '';
-  background: radial-gradient(
-    ellipse 71% 81% at 50% 45%,
-    transparent 49%,
-    color-mix(in srgb, var(--atmo-shade) 7%, transparent) 76%,
-    color-mix(in srgb, var(--atmo-shade) 32%, transparent)
-  );
+  top: 25.6667%;
+  left: 0;
+  width: 100%;
+  height: 43.3333%;
+  pointer-events: none;
+  opacity: var(--visualizer-mix);
 }
 
-.poster-stage.dark-gallery .atmo-layer::after {
-  background: radial-gradient(
-    ellipse 69% 79% at 50% 44%,
-    transparent 46%,
-    color-mix(in srgb, var(--atmo-shade) 47%, transparent)
-  );
+.ghost-line-wrap:has(.atmo-wave) .ghost-line-canvas {
+  display: none;
+}
+
+.atmo-wave {
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: var(--visualizer-mix);
 }
 
 .poster-stage[data-atmosphere] :is(.top-meta, .track-subtitle) {
@@ -159,7 +190,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  opacity: var(--atmo-mix, 0);
+  opacity: var(--coating-mix, 0);
   pointer-events: none;
 }
 

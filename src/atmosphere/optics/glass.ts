@@ -1,9 +1,7 @@
 import { gpuPass } from '../gpu'
 import { blend, ellipse, tint, wash, type Palette } from '../painting'
 import { coverSurface, drawCover, Plate } from '../surfaces'
-import type { Frame, Renderer, Studio } from '../studio'
-
-export const resources = { cover: true }
+import type { Renderer, Studio } from '../studio'
 
 export const defaults = {
   index: 1.333, dispersion: 0.026, magnification: 0.034, depth: 0.093,
@@ -82,7 +80,7 @@ void main() {
 }
 `
 
-function coat(s: Studio) {
+export function createEffect(s: Studio): Renderer | null {
   const lens = coverSurface(s)
   if (!lens || !s.cover) return null
   const pass = gpuPass(s, frontGlass, [
@@ -92,7 +90,7 @@ function coat(s: Studio) {
   let source: Plate | null = null
   const rings = s.low ? 1 : defaults.rings
   return {
-    render(f: Frame) {
+    draw(f) {
       const c = lens.ctx
       c.clearRect(0, 0, 400, 400)
       if (pass?.draw(c, f)) return
@@ -117,7 +115,7 @@ function coat(s: Studio) {
         c.restore()
       }
     },
-    close() {
+    dispose() {
       lens.dispose()
       pass?.dispose()
       source?.dispose()
@@ -129,7 +127,6 @@ function coat(s: Studio) {
 export function create(s: Studio): Renderer {
   const { ctx, p } = s
   const water = gpuPass(s, caustic, [defaults.index, defaults.dispersion, defaults.depth, defaults.caustics])
-  const front = coat(s)
   return {
     draw(f) {
       const rendered = water?.draw(ctx, f)
@@ -147,10 +144,8 @@ export function create(s: Studio): Renderer {
           }
         }
       }
-      front?.render(f)
     },
     dispose() {
-      front?.close()
       water?.dispose()
     },
   }

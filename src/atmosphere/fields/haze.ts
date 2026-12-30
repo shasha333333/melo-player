@@ -3,8 +3,6 @@ import { blend, clamp, random, tint, wash, type Palette } from '../painting'
 import { coverSurface, drawCover, Plate } from '../surfaces'
 import type { Renderer, Studio } from '../studio'
 
-export const resources = { cover: true }
-
 export const defaults = {
   horizon: 473, layers: 5, sunHeight: 119, amplitude: 2.9, wavelength: 19,
   edge: 0.158, refraction: 0.0026, climb: 0.86, grain: 0.21,
@@ -74,10 +72,6 @@ function horizon(s: Studio) {
 export function create(s: Studio): Renderer {
   const { ctx, p, low } = s
   const mirage = horizon(s)
-  const lens = coverSurface(s)
-  const pass = lens ? gpuPass(s, hotGlass, [defaults.edge, defaults.refraction, defaults.climb, defaults.grain],
-    { width: 400, height: 400, cap: 2.3, texture: true }) : null
-  let image: Plate | null = null
   return {
     draw(f) {
       const t = f.t * defaults.climb
@@ -96,13 +90,27 @@ export function create(s: Studio): Renderer {
         ctx.drawImage(mirage.canvas, 0, y * dy, mirage.canvas.width, h * dy,
           -64 + offset, horizon - 202 + y, 1728, h + 0.44)
       }
-      if (!lens || !s.cover) return
+    },
+    dispose() { mirage.dispose() },
+  }
+}
+
+export function createEffect(s: Studio): Renderer | null {
+  const lens = coverSurface(s)
+  if (!lens || !s.cover) return null
+  const cover = s.cover
+  const pass = gpuPass(s, hotGlass, [defaults.edge, defaults.refraction, defaults.climb, defaults.grain],
+    { width: 400, height: 400, cap: 2.3, texture: true })
+  let image: Plate | null = null
+  return {
+    draw(f) {
+      const t = f.t * defaults.climb
       const c = lens.ctx
       c.clearRect(0, 0, 400, 400)
       if (pass?.draw(c, f)) return
       if (!image) {
         image = new Plate(400, 400, s.scale)
-        drawCover(image.ctx, s.cover, 0, 0, 400)
+        drawCover(image.ctx, cover, 0, 0, 400)
       }
       const scale = image.canvas.width / 400
       for (let y = 124; y < 400; y += 4) {
@@ -117,8 +125,7 @@ export function create(s: Studio): Renderer {
     },
     dispose() {
       pass?.dispose()
-      mirage.dispose()
-      lens?.dispose()
+      lens.dispose()
       image?.dispose()
     },
   }

@@ -13,11 +13,14 @@
 
 [验证记录](../../docs/progress.md)
 
-## 后续拆分 · 待评估
+## 第二阶段 · 视觉分层 · 已实现
 
 5. [封面效果](issues/05-cover.md)
 6. [音乐可视化](issues/06-visualizer.md)
 7. [光影与质感](issues/07-overlays.md)
+
+## 后续拆分 · 待评估
+
 8. [歌词内部组合](issues/08-lyrics.md)
 9. [色彩与主题](issues/09-palette.md)
 10. [命名组合与锁定](issues/10-presets.md)

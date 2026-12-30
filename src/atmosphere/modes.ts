@@ -90,11 +90,14 @@ export type LyricStyle = keyof typeof LYRIC_STYLES
 export type Sound = keyof typeof SOUNDS
 
 // A background choice describes only what will be drawn.
-const sceneNames: Record<LyricStyle | Sound, string> = {
+const sceneNames: Partial<Record<Mode, string>> = {
+  glass: '水面焦散',
+  haze: '热浪地平线',
+  film: '胶片片基',
+  cinema: '电影光晕',
   original: '原版背景',
   spring: '景深光斑',
   orbit: '环形轨道',
-  cinema: '宽银幕光晕',
   bloom: '柔光灯带',
   vinyl: '黑胶唱片',
   tape: '磁带卷盘',
@@ -103,7 +106,28 @@ const sceneNames: Record<LyricStyle | Sound, string> = {
 }
 
 export function backgroundName(id: Mode) {
-  return Object.hasOwn(sceneNames, id)
-    ? sceneNames[id as keyof typeof sceneNames]
-    : MODES.find((entry) => entry.id === id)!.name
+  return sceneNames[id] ?? MODES.find((entry) => entry.id === id)!.name
 }
+
+export const COATINGS = {
+  original: '原图',
+  glass: '液态透镜',
+  haze: '热浪折射',
+} as const
+
+export const VISUALIZERS = {
+  original: '关闭',
+  wave: '底部实时波形',
+  vu: '两侧双针 VU',
+} as const
+
+export const FINISHES = {
+  leak: '胶片漏光',
+  matte: '宽银幕遮幅',
+  grain: '静态细颗粒',
+  vignette: '画面暗角',
+} as const
+
+export type Coating = keyof typeof COATINGS
+export type Visualizer = keyof typeof VISUALIZERS
+export type Finish = keyof typeof FINISHES

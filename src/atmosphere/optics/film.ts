@@ -1,10 +1,10 @@
-import { blend, ellipse, random, rule, smooth, TAU, tint, wash, type Palette } from '../painting'
+import { blend, ellipse, random, rule, smooth, TAU, tint, type Palette } from '../painting'
 import { Plate } from '../surfaces'
 import type { Renderer, Studio } from '../studio'
 
 export const defaults = {
   perforations: 15, dust: 736, hairs: 11, leaderSeconds: 7, baseFog: 0.128,
-  sweepRate: 0.139, gateWidth: 48, weave: 1.75, burn: 0.45,
+  gateWidth: 48, weave: 1.75,
 }
 
 export function mapPalette(p: Palette): Palette {
@@ -54,7 +54,7 @@ function gate(s: Studio) {
 }
 
 export function create(s: Studio): Renderer {
-  const { ctx, p, low } = s
+  const { ctx, p } = s
   const strip = gate(s)
   const ring = new Path2D()
   for (const r of [102, 111, 134]) {
@@ -63,17 +63,9 @@ export function create(s: Studio): Renderer {
   }
   return {
     draw(f) {
-      const sweep = 0.5 + 0.5 * Math.sin(f.t * defaults.sweepRate + f.progress * TAU)
       const jitter = Math.sin(f.t * 1.34) * defaults.weave
       ctx.fillStyle = tint(p.shade, defaults.baseFog)
       ctx.fillRect(0, 0, 1600, 900)
-      wash(ctx, 88 + sweep * 166, 320, 405, 997, p.main, defaults.burn + f.bass * 0.055, 0.16)
-      wash(ctx, 1489 + sweep * 131, 368, 476, 782, p.accent, 0.44, -0.2)
-      wash(ctx, -45 + 184 * sweep, 481, 91, 867, p.light, 0.17 + sweep * 0.16, 0.14)
-      if (!low) {
-        wash(ctx, 1304, 809, 503, 119, p.main, 0.29, -0.39)
-        wash(ctx, 124 + sweep * 250, 141, 422, 124, p.accent, 0.24, -0.26)
-      }
       ctx.save()
       ctx.translate(1305 + jitter, 408)
       ctx.lineWidth = 1.4

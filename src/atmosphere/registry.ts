@@ -1,5 +1,5 @@
-import type { LyricStyle, Scene, Sound } from './modes'
-import type { LyricModule, ModeModule, SoundModule } from './studio'
+import type { Coating, LyricStyle, Scene, Sound, Visualizer } from './modes'
+import type { EffectModule, LyricModule, ModeModule, SoundModule } from './studio'
 
 // Explicit imports keep the original poster free of mode code. Only the selected scene loads.
 export const registry: Record<Scene, () => Promise<ModeModule>> = {
@@ -56,4 +56,14 @@ export const soundRegistry: Record<Exclude<Sound, 'original'>, () => Promise<Sou
   tape: () => import('./stage/tapeSound'),
   room: () => import('./stage/roomSound'),
   midnight: () => import('./stage/midnightSound'),
+}
+
+export const coatingRegistry: Record<Exclude<Coating, 'original'>, () => Promise<EffectModule>> = {
+  glass: () => import('./optics/glass'),
+  haze: () => import('./fields/haze'),
+}
+
+export const visualizerRegistry: Record<Exclude<Visualizer, 'original'>, () => Promise<EffectModule>> = {
+  vu: () => import('./instruments/vu'),
+  wave: () => import('./instruments/wave'),
 }

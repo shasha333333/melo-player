@@ -5,22 +5,23 @@ import {
 import type { LoadedSong } from '../session/MeloPlayerSession'
 import type { Polarity } from '../theme/posterTheme'
 import type { AtmosphereAudio } from './AtmosphereAudio'
-import { backgroundName, MODES, type Mode } from './modes'
+import { backgroundName, MODES, type Finish, type Mode } from './modes'
 import { paletteFor } from './painting'
 import { useDeferredPreference } from '../storage/useDeferredPreference'
 import { preset, rememberPreferences, restorePreferences, type Layer, type Preferences } from './preferences'
-import { lyricRegistry, registry, soundRegistry } from './registry'
+import { coatingRegistry, lyricRegistry, registry, soundRegistry, visualizerRegistry } from './registry'
 import './atmosphere.css'
 
 export interface AtmosphereControls {
   preferences: Preferences
   loading: boolean
+  hasCover: boolean
   bypassed: boolean
   error: string | null
   applyPreset: (mode: Mode) => void
   select: <K extends Layer>(layer: K, id: Preferences[K]) => void
   randomize: () => void
-  setPercent: (layer: Layer, value: number) => void
+  setPercent: (layer: Layer | Finish, value: number) => void
 }
 
 // Only the background keeps its last frame during import. Sound and lyrics
@@ -56,12 +57,12 @@ export function useAtmosphere(
   typingSelector: string,
 ) {
   const [preferences, update] = useState(restorePreferences)
-  const { background, lyrics, sound, strength } = preferences
+  const { background, lyrics, sound, strength, coating, visualizer, finish } = preferences
   const [cue, setCue] = useState('')
   const [error, setError] = useState<string | null>(null)
   const amount = strength.background / 100
   const soundAmount = strength.sound / 100
-  useDeferredPreference(preferences, rememberPreferences, [background, lyrics, sound].join('/'))
+  useDeferredPreference(preferences, rememberPreferences, [background, lyrics, sound, coating, visualizer].join('/'))
 
   const applyPreset = useCallback((id: Mode) => {
     setError(null)
@@ -71,11 +72,12 @@ export function useAtmosphere(
     setError(null)
     update((current) => current[layer] === id ? current : { ...current, [layer]: id })
   }, [])
-  const setPercent = useCallback((layer: Layer, value: number) => {
+  const setPercent = useCallback((layer: Layer | Finish, value: number) => {
     if (!Number.isFinite(value)) return
     const next = Math.max(0, Math.min(100, Math.round(value)))
-    update((current) => current.strength[layer] === next ? current : {
-      ...current, strength: { ...current.strength, [layer]: next },
+    update((current) => {
+      const group = Object.hasOwn(current.finish, layer) ? 'finish' : 'strength'
+      return { ...current, [group]: { ...current[group], [layer]: next } }
     })
   }, [])
   const randomize = useCallback(() => {
@@ -97,6 +99,12 @@ export function useAtmosphere(
   const audioLayer = useLayer(soundRegistry, sound === 'original' || !soundAmount ? null : sound,
     () => failed('sound', '听感加载失败，已恢复原声。'))
 
+  const lens = useLayer(coatingRegistry,
+    coating === 'original' || !strength.coating || !song.cover ? null : coating,
+    () => failed('coating', '封面效果加载失败，已恢复原图。'))
+  const instrument = useLayer(visualizerRegistry,
+    visualizer === 'original' || !strength.visualizer ? null : visualizer,
+    () => failed('visualizer', '可视化加载失败，已关闭仪表。'))
   const active = scene.active
   const definition = active?.definition
   const palette = useMemo(() => {
@@ -129,7 +137,7 @@ export function useAtmosphere(
     event.preventDefault()
     if (key === '0') {
       applyPreset('original')
-      setCue('已恢复原版画面、歌词和原声')
+      setCue('已还原全部视听设置')
       return
     }
     const index = MODES.findIndex((option) => option.id === background)
@@ -144,7 +152,13 @@ export function useAtmosphere(
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
-  const style = useMemo(() => active || verse.active ? {
+  const style = useMemo(() => ({
+    '--coating-mix': strength.coating / 100,
+    '--visualizer-mix': strength.visualizer / 100,
+    '--grain-mix': finish.grain / 100,
+    '--vignette-mix': finish.vignette / 100,
+    '--leak-mix': finish.leak / 100,
+    '--matte-mix': finish.matte / 100,
     '--atmo-mix': amount,
     '--lyric-mix': strength.lyrics / 100,
     '--atmo-main': palette.main,
@@ -153,12 +167,21 @@ export function useAtmosphere(
     '--atmo-light': palette.light,
     '--atmo-ink': palette.ink,
     '--atmo-ground': palette.ground,
-  } as CSSProperties : undefined, [active, verse.active, amount, strength.lyrics, palette])
+  }) as CSSProperties, [amount, strength, finish, palette])
 
-  const loading = scene.loading || verse.loading || audioLayer.loading
+  const loading = scene.loading || verse.loading || audioLayer.loading || lens.loading || instrument.loading
   const bypassed = !!effect && soundBypassed
+  const hasCover = !!song.cover
   const controls = useMemo<AtmosphereControls>(() => ({
-    preferences, applyPreset, select, setPercent, randomize, error, loading, bypassed,
-  }), [preferences, applyPreset, select, setPercent, randomize, error, loading, bypassed])
-  return { active, verse: verse.active, style, palette, controls, cue, amount }
+    preferences, hasCover, applyPreset, select, setPercent, randomize, error, loading, bypassed,
+  }), [preferences, hasCover, applyPreset, select, setPercent, randomize, error, loading, bypassed])
+  const effects = {
+    coating: lens.active?.definition ?? null,
+    // A full-size VU background already draws this exact pair of meters.
+    visualizer: instrument.active?.id === active?.id ? null : instrument.active?.definition ?? null,
+  }
+  return {
+    active, verse: verse.active, style, palette, controls, cue, amount, effects,
+    visualizer: instrument.active?.id, finish,
+  }
 }

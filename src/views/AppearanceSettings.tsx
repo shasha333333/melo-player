@@ -1,6 +1,8 @@
 import { memo, useId } from 'react'
-import { matchingPreset } from '../atmosphere/preferences'
-import { backgroundName, LYRIC_STYLES, MODES, MODE_GROUPS, SOUNDS, type Mode, type LyricStyle, type Sound } from '../atmosphere/modes'
+import { finishes, matchingPreset } from '../atmosphere/preferences'
+import {
+  backgroundName, COATINGS, FINISHES, LYRIC_STYLES, MODES, MODE_GROUPS, SOUNDS, VISUALIZERS, type Mode,
+} from '../atmosphere/modes'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import type { LayoutToggleKey, PosterLayoutSettings } from '../layout/posterLayout'
 import {
@@ -99,6 +101,13 @@ function MotionSlider({
   )
 }
 
+const EFFECTS = [
+  { key: 'coating', label: '封面效果', power: '封面效果强度', choices: COATINGS },
+  { key: 'visualizer', label: '可视化', power: '可视化强度', choices: VISUALIZERS },
+  { key: 'lyrics', label: '歌词样式', power: '歌词效果强度', choices: LYRIC_STYLES },
+  { key: 'sound', label: '听感', power: '听感强度', choices: SOUNDS },
+] as const
+
 export const AppearanceSettings = memo(function AppearanceSettings({
   atmosphere,
   themeStrategy,
@@ -117,10 +126,12 @@ export const AppearanceSettings = memo(function AppearanceSettings({
   const breathAmplitudePercent = motionPercent(motion.coverShadowBreath.amplitude)
   const grainOpacityPercent = motionPercent(motion.paperGrain.opacity)
   const { preferences, applyPreset, select, setPercent } = atmosphere
-  const { background, lyrics, sound, strength } = preferences
+  const { background, lyrics, sound, strength, coating, visualizer, finish } = preferences
+  const sharedVu = background === 'vu' && strength.background > 0 && visualizer === 'vu'
   const combination = matchingPreset(preferences)
   const modeSummary = combination === 'custom'
-    ? [backgroundName(background), LYRIC_STYLES[lyrics], SOUNDS[sound]].join(' · ')
+    ? [backgroundName(background), coating !== 'original' && COATINGS[coating],
+      visualizer !== 'original' && VISUALIZERS[visualizer], LYRIC_STYLES[lyrics], SOUNDS[sound]].filter(Boolean).join(' · ')
     : MODES.find((option) => option.id === combination)?.name
   const currentTheme = THEME_OPTIONS.find((option) => option.strategy === themeStrategy)
   const layerCount = Object.values(motion).filter((layer) => layer.enabled).length
@@ -168,7 +179,7 @@ export const AppearanceSettings = memo(function AppearanceSettings({
           <button type="button" className="panel-btn" aria-keyshortcuts="0"
             onClick={() => applyPreset('original')}>还原</button>
         </div>
-        <p className="panel-hint">整套搭配会同时设置背景、歌词样式和听感。</p>
+        <p className="panel-hint">整套搭配会同时更新画面、听感和光影。</p>
         <div className="atmo-parts" aria-busy={atmosphere.loading}>
           <div className="atmo-choice">
             <label htmlFor={panelId + '-scene'}>背景</label>
@@ -189,32 +200,34 @@ export const AppearanceSettings = memo(function AppearanceSettings({
             <MotionSlider id={panelId + '-scene-power'} label="背景强度" min={0} max={100}
               percent={strength.background} onChange={(value) => setPercent('background', value)} />
           )}
-          <div className="atmo-choice">
-            <label htmlFor={panelId + '-lyrics'}>歌词样式</label>
-            <select id={panelId + '-lyrics'} value={lyrics}
-              onChange={(event) => select('lyrics', event.currentTarget.value as LyricStyle)}>
-              {Object.entries(LYRIC_STYLES).map(([id, name]) => (
-                <option key={id} value={id}>{name}</option>
-              ))}
-            </select>
-          </div>
-          {lyrics !== 'original' && (
-            <MotionSlider id={panelId + '-lyrics-power'} label="歌词效果强度" min={0} max={100}
-              percent={strength.lyrics} onChange={(value) => setPercent('lyrics', value)} />
-          )}
-          <div className="atmo-choice">
-            <label htmlFor={panelId + '-sound'}>听感</label>
-            <select id={panelId + '-sound'} value={sound}
-              onChange={(event) => select('sound', event.currentTarget.value as Sound)}>
-              {Object.entries(SOUNDS).map(([id, name]) => (
-                <option key={id} value={id}>{name}</option>
-              ))}
-            </select>
-          </div>
-          {sound !== 'original' && (
-            <MotionSlider id={panelId + '-sound-power'} label="听感强度" min={0} max={100}
-              percent={strength.sound} onChange={(value) => setPercent('sound', value)} />
-          )}
+          {EFFECTS.map(({ key, label, power, choices }) => (
+            <div key={key}>
+              <div className="atmo-choice">
+                <label htmlFor={panelId + '-' + key}>{label}</label>
+                <select
+                  id={panelId + '-' + key}
+                  value={preferences[key]}
+                  onChange={(event) => select(key, event.currentTarget.value as typeof preferences[typeof key])}
+                >
+                  {Object.entries(choices).map(([id, name]) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                </select>
+              </div>
+              {key === 'visualizer' && sharedVu ? (
+                <p className="panel-hint">背景已包含 VU，请用背景强度调节。切换背景后恢复独立仪表。</p>
+              ) : preferences[key] !== 'original' && (
+                <MotionSlider id={panelId + '-' + key + '-power'} label={power} min={0} max={100}
+                  percent={strength[key]} onChange={(value) => setPercent(key, value)} />
+              )}
+              {key === 'coating' && coating !== 'original' && !atmosphere.hasCover && (
+                <p className="panel-hint">添加封面后自动应用折射。</p>
+              )}
+              {key === 'visualizer' && visualizer === 'wave' && strength.visualizer > 0 && (
+                <p className="panel-hint">波形使用底部幽灵线的位置。</p>
+              )}
+            </div>
+          ))}
         </div>
         {atmosphere.error && <p className="panel-hint" role="alert">{atmosphere.error}</p>}
         {atmosphere.bypassed && (
@@ -223,6 +236,14 @@ export const AppearanceSettings = memo(function AppearanceSettings({
         <p className="panel-hint panel-hint--muted atmo-keys">
           {atmosphere.loading ? '正在载入…' : 'M / Shift+M 切换背景 · N 随机背景 · 0 全部还原'}
         </p>
+      </SettingsSection>
+      <SettingsSection name="finish" title="光影与质感"
+        summary={finishes.filter((key) => finish[key] > 0).map((key) => FINISHES[key]).join(' · ') || '关闭'}>
+        {finishes.map((key) => (
+          <MotionSlider key={key} id={panelId + '-' + key} label={FINISHES[key]} min={0} max={100}
+            percent={finish[key]} onChange={(value) => setPercent(key, value)} />
+        ))}
+        <p className="panel-hint panel-hint--muted">可叠加使用，调至 0 关闭对应效果。</p>
       </SettingsSection>
       <SettingsSection name="motion" title="模块化呼吸动效层" summary={reducedMotion ? '静态' : `${layerCount} / 4`}>
         {reducedMotion && (

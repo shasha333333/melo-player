@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProper
 
 import type { AtmosphereAudio } from '../atmosphere/AtmosphereAudio'
 import type { VerseProps } from '../atmosphere/studio'
-import { SceneLayer } from '../atmosphere/SceneLayer'
+import { GrainLayer, SceneLayer } from '../atmosphere/SceneLayer'
 import { useInlineTiming } from '../atmosphere/inlineTiming'
 import { useAtmosphere } from '../atmosphere/useAtmosphere'
 import { useCoverExport } from './useCoverExport'
@@ -205,6 +205,11 @@ export function PosterStageView({
   const atmosphere = useAtmosphere(
     song, theme.polarity, atmosphereAudio, recordingLocked, TYPING_SHORTCUT_IGNORE_SELECTOR,
   )
+  const { effects, finish } = atmosphere
+  const waveVisible = atmosphere.visualizer === 'wave'
+  const sweep = reducedMotion || navigator.hardwareConcurrency <= 2 ? 0.5
+    : 0.5 + 0.5 * Math.sin(playback.positionSeconds * 0.139 +
+      playback.positionSeconds / Math.max(1, playback.durationSeconds) * Math.PI * 2)
   const { HeroVerse, InlineVerse, NeighbourVerse } = atmosphere.verse?.definition ?? {}
   const words = useInlineTiming(
     lyrics, lyricDisplay, playback.durationSeconds,
@@ -242,9 +247,10 @@ export function PosterStageView({
         data-pure-mode={isPureMode ? 'true' : 'false'}
         aria-label="歌词海报舞台"
       >
-        {atmosphere.active && (
+        {(atmosphere.active || effects.coating || effects.visualizer) && (
           <SceneLayer
             active={atmosphere.active}
+            effects={effects}
             palette={atmosphere.palette}
             song={song}
             energy={energy}
@@ -253,6 +259,12 @@ export function PosterStageView({
             verse={verse}
           />
         )}
+        {finish.leak > 0 && (
+          <div className="atmo-leak" aria-hidden="true"
+            style={{ '--sweep-x': (5 + 11 * sweep) + '%' } as CSSProperties} />
+        )}
+        {finish.grain > 0 && <GrainLayer seed={atmosphere.palette.seed} />}
+        {finish.matte > 0 && <div className="atmo-matte" aria-hidden="true" />}
         {atmosphere.cue && !isPureMode && !recordingLocked && !openDrawer && (
           <span key={atmosphere.cue} className="atmo-cue" role="status">{atmosphere.cue}</span>
         )}
@@ -327,7 +339,7 @@ export function PosterStageView({
               </LyricLineTransition>
             </div>
             <div
-              className={`ghost-line-wrap${layout.showGhostLine ? '' : ' hidden-el'}`}
+              className={`ghost-line-wrap${waveVisible || layout.showGhostLine ? '' : ' hidden-el'}`}
               aria-hidden="true"
             >
               <canvas ref={ghostLineCanvasRef} className="ghost-line-canvas" aria-hidden="true" />

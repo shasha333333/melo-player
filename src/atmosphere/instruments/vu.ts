@@ -177,3 +177,26 @@ export function create(s: Studio): Renderer {
     },
   }
 }
+
+// Only the horizontal band containing the two dials needs a backing surface.
+export function createEffect(s: Studio): Renderer | null {
+  const stage = s.coverHost?.closest('.poster-stage')
+  if (!stage) return null
+  const strip = new Plate(1600, 390, s.low ? 0.75 : Math.min(1.5, s.scale))
+  const ctx = strip.ctx
+  ctx.translate(0, -231)
+  const dials = create({ ...s, ctx })
+  strip.canvas.className = 'atmo-vu'
+  strip.canvas.setAttribute('aria-hidden', 'true')
+  stage.appendChild(strip.canvas)
+  return {
+    draw(frame) {
+      ctx.clearRect(0, 231, 1600, 390)
+      dials.draw(frame)
+    },
+    dispose() {
+      dials.dispose()
+      strip.dispose()
+    },
+  }
+}

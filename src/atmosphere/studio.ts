@@ -101,3 +101,8 @@ export interface LyricModule {
   InlineVerse?: ComponentType<VerseProps>
   NeighbourVerse?: ComponentType<VerseProps>
 }
+
+export interface EffectModule {
+  createEffect(studio: Studio): Renderer | null
+  readonly resources?: { readonly stereo?: boolean }
+}

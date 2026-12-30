@@ -1,4 +1,4 @@
-import { blend, random, rule, tint, wash, type Palette } from '../painting'
+import { blend, random, tint, wash, type Palette } from '../painting'
 import { Plate } from '../surfaces'
 import type { Renderer, Studio } from '../studio'
 
@@ -6,9 +6,7 @@ export const defaults = {
   matte: 38,
   flare: 0.13,
   drift: 0.091,
-  edge: 1.25,
   flareWidth: 683,
-  gate: 0.92,
 }
 
 export function mapPalette(p: Palette): Palette {
@@ -27,15 +25,6 @@ export function create(s: Studio): Renderer {
   const rnd = random(p.seed + 235)
   const matte = new Plate(1600, 900, low ? 0.5 : Math.min(s.scale, 1.3))
   const c = matte.ctx
-  for (const atTop of [true, false]) {
-    const y = atTop ? 0 : 900 - defaults.matte
-    c.fillStyle = tint(p.shade, defaults.gate)
-    c.fillRect(0, y, 1600, defaults.matte)
-    c.strokeStyle = tint(p.light, 0.21)
-    c.lineWidth = defaults.edge
-    const edge = atTop ? defaults.matte : y
-    rule(c, 0, edge, 1600, edge)
-  }
   const grade = c.createLinearGradient(0, 0, 0, 900)
   grade.addColorStop(0, tint(p.main, 0.22))
   grade.addColorStop(0.47, tint(p.shade, 0.035))
