@@ -15,8 +15,10 @@
 - **播放**：单文件或授权音乐目录选歌；启动时恢复上次播放的歌曲（不自动播放）
 - **队列**：目录顶层音频按文件名排序，顺序播放，支持模糊搜索
 - **歌词**：内嵌歌词与同目录 `.lrc`，可编辑、上传
-- **封面**：支持本地图片或手动输入图片直链。导入直链时，浏览器会请求对应的图片服务器。
+- **封面** 在「封面素材」粘贴图片直链即可导入，成功后按歌曲在本机保存链接与图片副本。下次打开同一文件无需联网。选择或粘贴本地图片只在本次生效。
+- **设置** 点分组标题可收起不常用的选项，折叠偏好会留在本机。
 - **外观**：三态主题、四层呼吸动效、排版开关、命名预设、封面替换
+- **画面与听感** 在设置中选择[六卷 33 种氛围](docs/atmosphere.md)，从纸张、镜头和流体到声学仪器、歌词与听感。模式和强度会保留在本机。
 - **展示**：全屏、纯净模式、减少动态支持
 - **录制**：在本地开发模式下连接 OBS 录制整首歌，详见[录制配置](#录制配置)
 
@@ -33,6 +35,9 @@
 | `/` | 搜索队列 |
 | `Esc` | 收起队列；录制中为取消录制 |
 | `H` | 进入 / 退出纯净模式 |
+| `M` / `Shift+M` | 下一种 / 上一种氛围 |
+| `N` | 随机切换氛围 |
+| `0` | 恢复原版画面与原声 |
 | `V` | 开始录制（仅限已配置 OBS 的本地开发模式） |
 
 ## 环境要求
@@ -85,11 +90,12 @@ npm run preview   # 默认 http://127.0.0.1:4173
 
 ## 文档
 
+- [开发进度](docs/progress.md) · [氛围使用说明](docs/atmosphere.md) · [33 种模式规格矩阵](docs/atmosphere-matrix.md)
 - [功能行为](docs/features.md)
-- [模块边界](docs/architecture.md)
+- [模块边界](docs/architecture.md) · [后续想法与限制](docs/atmosphere-ideas.md)
 - [术语表](GLOSSARY.md)
 - [架构决策](docs/adr/)
-- 规格与票据：[alpha](.scratch/melo-player-alpha/spec.md)、[屏幕录制](.scratch/melo-player-screen-recording/spec.md)、[队列与进度条](.scratch/melo-player-queue-progress/spec.md)
+- 规格与票据：[alpha](.scratch/melo-player-alpha/spec.md)、[屏幕录制](.scratch/melo-player-screen-recording/spec.md)、[队列与进度条](.scratch/melo-player-queue-progress/spec.md)、[观赏模式与听感](.scratch/melo-player-atmosphere/spec.md)
 
 ## 不在当前范围
 
