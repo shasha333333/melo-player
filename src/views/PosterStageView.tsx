@@ -26,6 +26,7 @@ import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 import { buildObsFileName } from '../recording/recordingFile'
 import type { ResolvedTheme, ThemeTokens } from '../theme/posterTheme'
 import { TITLE_FONT } from '../theme/posterTheme'
+import { DESIGNS, needsArtwork, usesScene } from '../export/coverLayout'
 import { CoverTuner } from './CoverTuner'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
@@ -174,22 +175,14 @@ export function PosterStageView({
     const { title, artist, album } = trackInfoRef.current
     return buildObsFileName({ title, artist, album })
   }, [])
+  const words = useInlineTiming(
+    lyrics, lyricDisplay, playback.durationSeconds,
+  )
   const {
+    stageRef, togglePin, pinnedAt,
     previewSource, coverLayout, coverExportMessage, handleCoverLayoutChange, readCard,
     captureCoverExport, handleExportCover, handleChooseCoverFolder,
-  } = useCoverExport(song, theme, motion, motionFrame, getObsOutputName)
-  const coverTuner = useMemo(
-    () => openDrawer === 'settings' && cover !== null ? (
-      <CoverTuner
-        layout={coverLayout}
-        onChange={handleCoverLayoutChange}
-        contentKey={previewSource}
-        readCard={readCard}
-        cover={cover}
-      />
-    ) : null,
-    [openDrawer, cover, coverLayout, handleCoverLayoutChange, previewSource, readCard],
-  )
+  } = useCoverExport(song, theme, motion, motionFrame, getObsOutputName, words.display.activeText)
   const hideUi = useCallback(() => {
     setOpenDrawer(null)
     setIsPureMode(true)
@@ -213,9 +206,27 @@ export function PosterStageView({
       playback.positionSeconds / Math.max(1, playback.durationSeconds) * Math.PI * 2)
   const { parts, HeroVerse, NeighbourVerse, Highlight, Entrance } = atmosphere
   const mix = atmosphere.controls.preferences
-  const words = useInlineTiming(
-    lyrics, lyricDisplay, playback.durationSeconds,
-  )
+  const sceneExport = usesScene(coverLayout)
+  const exportMissing = needsArtwork(coverLayout) && !cover
+  const sceneMissing = sceneExport && pinnedAt === null && !atmosphere.active && !effects.visualizer
+  const previewArt = needsArtwork(coverLayout) ? cover : null
+  const sceneKey = sceneExport && pinnedAt === null ? atmosphere.controls : null
+  const previewLyric = coverLayout.design === 'still' && pinnedAt === null ? words.display.activeText : null
+  const coverTuner = useMemo(() => openDrawer === 'settings' && (
+    <CoverTuner
+      layout={coverLayout}
+      onChange={handleCoverLayoutChange}
+      contentKey={previewSource}
+      sceneKey={sceneKey}
+      sceneMissing={sceneMissing}
+      lyric={previewLyric}
+      pinnedAt={pinnedAt}
+      onTogglePin={togglePin}
+      readCard={readCard}
+      cover={previewArt}
+    />
+  ), [openDrawer, coverLayout, handleCoverLayoutChange, previewSource, sceneKey, sceneMissing,
+    previewLyric, pinnedAt, togglePin, readCard, previewArt])
   const verse: VerseProps = {
     ...words,
     seconds: playback.positionSeconds,
@@ -249,6 +260,7 @@ export function PosterStageView({
       style={themeStyle}
     >
       <main
+        ref={stageRef}
         className={`poster-stage ${theme.polarity}`}
         data-screen="poster"
         data-atmosphere={atmosphere.active?.id}
@@ -481,6 +493,8 @@ export function PosterStageView({
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
           coverTuner={coverTuner}
+          exportDesign={DESIGNS[coverLayout.design]}
+          exportDisabled={exportMissing || sceneMissing}
           coverExportMessage={coverExportMessage}
           onExportCover={handleExportCover}
           onChooseCoverFolder={handleChooseCoverFolder}

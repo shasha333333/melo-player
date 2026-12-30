@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { COVER_CARD, coverCardTop, layoutTitle } from './coverCard'
+import { cropBox } from './coverDesigns'
 import { coverFileNameFor } from './coverFileName'
 import { COVER_LAYOUT_DEFAULTS, normalizeCoverLayout } from './coverLayout'
 
@@ -50,6 +51,15 @@ describe('normalizeCoverLayout', () => {
       artSize: 820,
     })
   })
+})
+
+it('preserves legacy sizing and restricts crop focus to available source pixels', () => {
+  const layout = normalizeCoverLayout({
+    artSize: 670, design: 'constructor', source: 'broken', focusX: 120, focusY: 25,
+  })
+  expect(layout).toMatchObject({ artSize: 670, design: 'classic', source: 'artwork', focusX: 100 })
+  expect(cropBox(1200, 800, 1, layout)).toEqual({ x: 400, y: 0, w: 800, h: 800 })
+  expect(cropBox(1600, 1300, 16 / 9, layout)).toEqual({ x: 0, y: 100, w: 1600, h: 900 })
 })
 
 describe('coverFileNameFor', () => {

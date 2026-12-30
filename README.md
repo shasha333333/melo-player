@@ -16,6 +16,7 @@
 - **队列**：目录顶层音频按文件名排序，顺序播放，支持模糊搜索
 - **歌词**：内嵌歌词与同目录 `.lrc`，可编辑、上传
 - **封面** 在「封面素材」粘贴图片直链即可导入，成功后按歌曲在本机保存链接与图片副本。下次打开同一文件无需联网。选择或粘贴本地图片只在本次生效。
+- **4∶3 封面** 在「封面导出」切换六种版式，双击缩略图在左侧预览，或固定一帧歌词剧照。无专辑图时也能选择无图排印。导出 1440 × 1080 PNG。
 - **设置** 点分组标题可收起不常用的选项，折叠偏好会留在本机。
 - **外观**：三态主题、四层呼吸动效、排版开关、命名预设、封面替换
 - **画面与听感** 可选[33 套搭配](docs/atmosphere.md)，也可独立选择背景、封面效果、可视化、歌词样式与听感，叠加漏光、遮幅、细颗粒和暗角。可单独调节各项强度。
@@ -96,7 +97,7 @@ npm run preview   # 默认 http://127.0.0.1:4173
 - [模块边界](docs/architecture.md) · [后续想法与限制](docs/atmosphere-ideas.md)
 - [术语表](GLOSSARY.md)
 - [架构决策](docs/adr/)
-- 规格与票据：[alpha](.scratch/melo-player-alpha/spec.md)、[屏幕录制](.scratch/melo-player-screen-recording/spec.md)、[队列与进度条](.scratch/melo-player-queue-progress/spec.md)、[观赏模式与听感](.scratch/melo-player-atmosphere/spec.md)、[自定义视听搭配](.scratch/melo-player-mix/spec.md)
+- 规格与票据：[alpha](.scratch/melo-player-alpha/spec.md)、[屏幕录制](.scratch/melo-player-screen-recording/spec.md)、[队列与进度条](.scratch/melo-player-queue-progress/spec.md)、[观赏模式与听感](.scratch/melo-player-atmosphere/spec.md)、[自定义视听搭配](.scratch/melo-player-mix/spec.md)、[4∶3 封面](.scratch/melo-player-cover/spec.md)
 
 ## 不在当前范围
 

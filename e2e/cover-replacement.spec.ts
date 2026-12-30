@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 import { expect, test, type Page } from '@playwright/test'
@@ -102,4 +103,51 @@ test('keeps local effects independent through cover replacement, background chan
   await expect(page.locator('.atmo-matte')).toBeVisible()
   await panel.getByRole('button', { name: '还原', exact: true }).click()
   await expect(page.locator('.atmo-matte, .atmo-lens, .atmo-vu, .atmo-layer')).toHaveCount(0)
+})
+
+test('exports art-free PNGs and preserves a pinned atmosphere across playback', async ({ page }) => {
+  const panel = await openSongAndSettings(page, 'synthetic-dawn.mp3')
+  const field = (name: string) => panel.getByLabel(name, { exact: true })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const download = async () => {
+    const ready = page.waitForEvent('download')
+    await button('导出封面').click()
+    return readFile(await (await ready).path())
+  }
+  await expect(button('导出封面')).toBeDisabled()
+  await field('封面版式').selectOption('type')
+  const thumbnail = panel.getByRole('img', { name: '封面预览' })
+  const large = page.getByRole('img', { name: '封面大图' })
+  await thumbnail.dblclick()
+  await expect(large).toBeVisible()
+  const art = await large.boundingBox()
+  const drawer = await panel.boundingBox()
+  expect(art && drawer && art.x + art.width <= drawer.x).toBe(true)
+  await expect.poll(() => large.evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBeGreaterThan(1)
+  const pixels = () => large.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const before = await pixels()
+  await field('歌名字号').press('End')
+  await expect.poll(async () => (await pixels()) !== before).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(large).toHaveCount(0)
+  const png = await download()
+  expect(png.toString('ascii', 1, 4)).toBe('PNG')
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1440, 1080])
+
+  await field('封面版式').selectOption('still')
+  await field('剧照来源').selectOption('scene')
+  await expect(button('导出封面')).toBeDisabled()
+  await field('背景').selectOption('ink')
+  await button('固定当前画面').click()
+  await expect(button('解除定格')).toBeVisible()
+  const pinned = await download()
+  expect(pinned.equals(png)).toBe(false)
+  await button('设置').click()
+  await button('播放').click()
+  await expect(page.locator('.top-meta__time')).toContainText('00:01 /')
+  await button('设置').click()
+  await field('背景').selectOption('original')
+  expect((await download()).equals(pinned)).toBe(true)
+  await button('解除定格').click()
+  await expect(button('导出封面')).toBeDisabled()
 })

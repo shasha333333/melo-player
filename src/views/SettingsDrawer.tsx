@@ -32,6 +32,8 @@ interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
   readonly coverTuner: ReactNode
+  readonly exportDesign: string
+  readonly exportDisabled: boolean
   readonly coverExportMessage: string | null
   readonly onExportCover: () => void
   readonly onChooseCoverFolder: () => void
@@ -144,13 +146,13 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
         onRestoreCover={props.onRestoreCover}
       />
 
-      <SettingsSection name="export" title="封面导出（4:3）" summary={coverMissing ? '暂无封面' : coverExportMessage ?? undefined}>
+      <SettingsSection name="export" title="封面导出（4:3）" summary={coverExportMessage ?? props.exportDesign}>
         {coverTuner}
         <div className="display-actions">
           <button
             className="panel-btn"
             type="button"
-            disabled={coverMissing}
+            disabled={props.exportDisabled}
             onClick={onExportCover}
           >
             导出封面

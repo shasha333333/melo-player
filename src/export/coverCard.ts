@@ -1,9 +1,14 @@
+import { cropBox, drawDesign } from './coverDesigns'
+import { family, layoutTitle, type TitleLayout } from './coverText'
+import type { StillFrame } from './coverStill'
 import { coverToBlob } from '../media/coverBlob'
 import { drawPaperGrain } from '../motion/paperGrainCanvas'
 import type { PosterMotionFrame } from '../motion/posterMotion'
 import type { CoverArtwork } from '../session/ports'
 import type { ResolvedTheme } from '../theme/posterTheme'
-import { COVER_LAYOUT_DEFAULTS, type CoverLayout } from './coverLayout'
+import { COVER_LAYOUT_DEFAULTS, SIZE_LIMITS, scaledSize, type CoverLayout } from './coverLayout'
+
+export { layoutTitle, type TitleLayout } from './coverText'
 
 /** 固定的版式常量；可调项见 coverLayout.ts */
 export const COVER_CARD = {
@@ -28,8 +33,6 @@ const MOBILE_COVER_OVERRIDES: Partial<CoverLayout> = {
   offsetY: -16,
 }
 
-const FONT_FAMILY = "'Cinzel', 'Noto Serif SC', serif"
-const MIN_FONT_SIZE = 40
 const TITLE_WEIGHT = 600
 const LINE_HEIGHT = 1.2
 const LETTER_SPACING_EM = 0.14
@@ -44,18 +47,14 @@ export interface CoverCardInput {
   readonly title: string
   /** 歌名下方的小字（艺术家或专辑）；缺失时画一条短横线 */
   readonly subtitle?: string | undefined
-  readonly cover: CoverArtwork
+  readonly cover: CoverArtwork | null
+  readonly frame?: StillFrame
   readonly theme: ResolvedTheme
   /** 颗粒层关闭时传 0（若传入 motionFrame，优先使用其 paperGrain 参数） */
   readonly grainOpacity: number
   readonly layout?: CoverCardLayout | undefined
   /** 可选：接入播放器动效帧，定格窗影、呼吸投影、扫光与颗粒 tick */
   readonly motionFrame?: PosterMotionFrame | undefined
-}
-
-export interface TitleLayout {
-  readonly fontSize: number
-  readonly lines: readonly string[]
 }
 
 function resolveLayoutOptions(layout?: CoverCardLayout): CoverLayout {
@@ -68,78 +67,19 @@ function resolveLayoutOptions(layout?: CoverCardLayout): CoverLayout {
   return { ...base, ...MOBILE_COVER_OVERRIDES, ...rest }
 }
 
+function subtitleHeight(layout: CoverLayout) {
+  return layout.caption === 'none' ? 0 : COVER_CARD.subtitleGap + layout.subtitleSize * LINE_HEIGHT
+}
+
 /** 图文整组垂直居中后按 offsetY 微移，不超出画布。 */
 export function coverCardTop(titleLines: number, fontSize: number, layout: CoverLayout): number {
-  const { height, subtitleGap } = COVER_CARD
+  const { height } = COVER_CARD
   const block =
     layout.artSize +
     layout.titleGap +
     titleLines * fontSize * LINE_HEIGHT +
-    subtitleGap +
-    layout.subtitleSize * LINE_HEIGHT
+    subtitleHeight(layout)
   return Math.round(Math.max(0, Math.min((height - block) / 2 + layout.offsetY, height - block)))
-}
-
-type Measure = (text: string, fontSize: number) => number
-
-/** 西文按词、中日韩按字切分 */
-function tokenize(title: string): string[] {
-  return (
-    title
-      .trim()
-      .match(
-        /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]|\s+|[^\s\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]+/g,
-      ) ?? []
-  )
-}
-
-function wrap(title: string, fontSize: number, measure: Measure, maxWidth: number): string[] {
-  const lines: string[] = []
-  let line = ''
-  for (const token of tokenize(title)) {
-    const next = line + token
-    if (line !== '' && measure(next.trimEnd(), fontSize) > maxWidth) {
-      lines.push(line.trimEnd())
-      line = token.trimStart()
-    } else {
-      line = next
-    }
-  }
-  if (line.trim() !== '') {
-    lines.push(line.trimEnd())
-  }
-  return lines
-}
-
-/** 从大到小找第一个放得下的字号；仍放不下则在最小字号截断加省略号。 */
-export function layoutTitle(
-  title: string,
-  measure: Measure,
-  maxSize: number = COVER_LAYOUT_DEFAULTS.titleSize,
-  maxWidth: number = COVER_CARD.titleMaxWidth,
-  maxHeight: number = COVER_CARD.titleMaxHeight,
-): TitleLayout {
-  const maxLines = (size: number): number => Math.min(2, Math.floor(maxHeight / (size * LINE_HEIGHT)))
-  const fits = (lines: readonly string[], size: number): boolean =>
-    lines.length <= maxLines(size) && lines.every((line) => measure(line, size) <= maxWidth)
-
-  for (let size = maxSize; size >= MIN_FONT_SIZE; size -= 2) {
-    const lines = wrap(title, size, measure, maxWidth)
-    if (fits(lines, size)) {
-      return { fontSize: size, lines }
-    }
-  }
-
-  const lines = wrap(title, MIN_FONT_SIZE, measure, maxWidth).slice(0, 2)
-  const clipped = lines.map((line, index) => {
-    const isLast = index === lines.length - 1
-    let text = line
-    while (text !== '' && measure(isLast ? `${text}…` : text, MIN_FONT_SIZE) > maxWidth) {
-      text = text.slice(0, -1)
-    }
-    return isLast ? `${text}…` : text
-  })
-  return { fontSize: MIN_FONT_SIZE, lines: clipped }
 }
 
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
@@ -294,6 +234,7 @@ function drawArtwork(
   theme: ResolvedTheme,
   artTop: number,
   artSize: number,
+  layout: CoverLayout,
   breath: PosterMotionFrame['coverShadowBreath'] | undefined,
 ): void {
   const { width } = COVER_CARD
@@ -338,18 +279,17 @@ function drawArtwork(
     context.restore()
   }
 
-  // 与舞台的 object-fit: cover 一致，非正方形封面居中裁切。
-  const side = Math.min(image.width, image.height)
+  const crop = cropBox(image.width, image.height, 1, layout)
   context.save()
   outline()
   context.clip()
   context.imageSmoothingQuality = 'high'
   context.drawImage(
     image,
-    (image.width - side) / 2,
-    (image.height - side) / 2,
-    side,
-    side,
+    crop.x,
+    crop.y,
+    crop.w,
+    crop.h,
     x,
     artTop,
     artSize,
@@ -440,11 +380,11 @@ function drawEmbossedSheen(
   context.restore()
 }
 
-const titleFont = (size: number): string => `${TITLE_WEIGHT} ${size}px ${FONT_FAMILY}`
+const titleFont = (size: number, layout: CoverLayout): string => `${TITLE_WEIGHT} ${size}px ${family(layout)}`
 
-function measureTitle(context: CanvasRenderingContext2D): Measure {
+function measureTitle(context: CanvasRenderingContext2D, layout: CoverLayout): (text: string, size: number) => number {
   return (text, size) => {
-    context.font = titleFont(size)
+    context.font = titleFont(size, layout)
     context.letterSpacing = `${size * LETTER_SPACING_EM}px`
     return context.measureText(text).width
   }
@@ -452,6 +392,7 @@ function measureTitle(context: CanvasRenderingContext2D): Measure {
 
 function drawText(
   context: CanvasRenderingContext2D,
+  layout: CoverLayout,
   { fontSize, lines }: TitleLayout,
   subtitle: string,
   theme: ResolvedTheme,
@@ -464,7 +405,7 @@ function drawText(
   context.save()
   context.textAlign = 'center'
   context.textBaseline = 'middle'
-  context.font = titleFont(fontSize)
+  context.font = titleFont(fontSize, layout)
   context.letterSpacing = `${spacing}px`
   context.fillStyle = theme.tokens['--ink-primary']
   lines.forEach((line, index) => {
@@ -472,6 +413,10 @@ function drawText(
     context.fillText(line, width / 2 + spacing / 2, top + fontSize * LINE_HEIGHT * (index + 0.5))
   })
 
+  if (layout.caption === 'none') {
+    context.restore()
+    return
+  }
   const middle =
     top + lines.length * fontSize * LINE_HEIGHT + subtitleGap + (subtitleSize * LINE_HEIGHT) / 2
   context.fillStyle = theme.tokens['--ink-secondary']
@@ -480,7 +425,7 @@ function drawText(
     const dashHeight = Math.max(3, Math.round(subtitleSize * 0.12))
     context.fillRect(width / 2 - dashWidth / 2, middle - dashHeight / 2, dashWidth, dashHeight)
   } else {
-    context.font = `600 ${subtitleSize}px ${FONT_FAMILY}`
+    context.font = `600 ${subtitleSize}px ${family(layout)}`
     context.letterSpacing = `${subtitleSize * 0.2}px`
     context.fillText(subtitle, width / 2 + subtitleSize * 0.1, middle, maxWidth)
   }
@@ -515,14 +460,15 @@ function drawGrain(
 
 /** 让预览与导出在排字前等待同一组字形到位。 */
 export function loadCoverFonts(input: CoverCardInput) {
-  const { titleSize } = resolveLayoutOptions(input.layout)
-  return document.fonts.load(titleFont(titleSize), input.title + (input.subtitle?.trim() ?? ''))
+  const layout = resolveLayoutOptions(input.layout)
+  const content = input.title + (input.subtitle ?? '') + (input.frame?.lyric ?? '')
+  return document.fonts.load(titleFont(layout.titleSize, layout), content)
 }
 
 /** 同一张底稿使用 1440×1080 的坐标系，预览按实际需要的像素数绘制。 */
 export function paintCoverCard(
   canvas: HTMLCanvasElement,
-  image: ImageBitmap,
+  image: ImageBitmap | null,
   input: CoverCardInput,
   targetWidth: number = COVER_CARD.width,
 ) {
@@ -533,33 +479,44 @@ export function paintCoverCard(
   context.scale(canvas.width / width, canvas.height / height)
   const subtitle = input.subtitle?.trim() ?? ''
   const options = resolveLayoutOptions(input.layout)
+  const motion = options.lighting ? input.motionFrame : undefined
+  const grainOpacity = options.lighting ? motion?.paperGrain.opacity ?? input.grainOpacity : 0
+  const grainTick = motion?.paperGrain.tick ?? 0
+  drawBackground(context, input.theme)
+  if (options.lighting) {
+    drawWindowShadow(context, input.theme, motion?.windowShadow)
+    drawVignette(context, input.theme)
+  }
+  if (options.design !== 'classic') {
+    drawDesign(context, image, input, options)
+    drawGrain(context, input.theme, grainOpacity, grainTick)
+    return
+  }
+  if (!image) throw new Error('缺少专辑图')
   const isMobile = input.layout?.mode === 'mobile'
   const titleMaxWidth = isMobile ? width - 120 : COVER_CARD.titleMaxWidth
   const titleMaxHeight = isMobile ? 210 : COVER_CARD.titleMaxHeight
-  const title = layoutTitle(
-    input.title,
-    measureTitle(context),
-    options.titleSize,
-    titleMaxWidth,
-    titleMaxHeight,
-  )
-  const artTop = coverCardTop(title.lines.length, title.fontSize, options)
-
-  const motion = input.motionFrame
-  const grainOpacity = motion?.paperGrain.opacity ?? input.grainOpacity
-  const grainTick = motion?.paperGrain.tick ?? 0
-
-  drawBackground(context, input.theme)
-  drawWindowShadow(context, input.theme, motion?.windowShadow)
-  drawVignette(context, input.theme)
-  drawArtwork(context, image, input.theme, artTop, options.artSize, motion?.coverShadowBreath)
-  drawEmbossedSheen(context, artTop, options.artSize, input.theme, motion?.embossedSheen)
+  const measure = measureTitle(context, options)
+  const fit = layoutTitle(input.title, measure, SIZE_LIMITS.titleSize, titleMaxWidth, titleMaxHeight)
+  const fontSize = scaledSize(options, 'titleSize', COVER_LAYOUT_DEFAULTS.titleSize, fit.fontSize)
+  const title = {
+    fontSize,
+    lines: fontSize < 40 ? fit.lines
+      : layoutTitle(input.title, measure, fontSize, titleMaxWidth, titleMaxHeight).lines,
+  }
+  const block = title.lines.length * title.fontSize * LINE_HEIGHT + options.titleGap +
+    subtitleHeight(options)
+  const artSize = Math.min(options.artSize, Math.floor(height - block))
+  const artTop = coverCardTop(title.lines.length, title.fontSize, { ...options, artSize })
+  drawArtwork(context, image, input.theme, artTop, artSize, options, motion?.coverShadowBreath)
+  drawEmbossedSheen(context, artTop, artSize, input.theme, motion?.embossedSheen)
   drawText(
     context,
+    options,
     title,
     subtitle,
     input.theme,
-    artTop + options.artSize + options.titleGap,
+    artTop + artSize + options.titleGap,
     options.subtitleSize,
     titleMaxWidth,
   )
@@ -568,12 +525,12 @@ export function paintCoverCard(
 
 export async function renderCoverCard(input: CoverCardInput): Promise<Blob> {
   const canvas = document.createElement('canvas')
-  const image = await createImageBitmap(coverToBlob(input.cover))
+  const image = input.cover ? await createImageBitmap(coverToBlob(input.cover)) : null
   try {
     await loadCoverFonts(input)
     paintCoverCard(canvas, image, input)
   } finally {
-    image.close()
+    image?.close()
   }
 
   return new Promise((resolve, reject) => {
