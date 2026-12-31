@@ -11,7 +11,9 @@ import { GrainLayer, SceneLayer } from '../atmosphere/SceneLayer'
 import { useInlineTiming } from '../atmosphere/inlineTiming'
 import '../atmosphere/arrangements.css'
 import { useAtmosphere } from '../atmosphere/useAtmosphere'
+import { useStageTypesetting } from './useStageTypesetting'
 import { useCoverExport } from './useCoverExport'
+import { VinylRecord } from './VinylRecord'
 import { PosterArtwork } from './PosterArtwork'
 import type { GhostLineFrame } from '../motion/ghostLine'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
@@ -256,6 +258,7 @@ export function PosterStageView({
   const lineSize = arrangement === 'split'
     ? Math.min(2.45, Math.max(1.05, 21 / Math.sqrt(length + 1)))
     : Math.min(3.55, Math.max(1.05, 24 / Math.sqrt(length + 1)))
+  useStageTypesetting(stageRef, arrangement, poster.title, text, verse.display.previousText, mix)
   const highlighted = Highlight ? <Highlight {...verse} /> : text
   const textured = parts.texture === 'original' ? highlighted
     : <span className="verse-texture" data-texture={parts.texture}>{highlighted}</span>
@@ -338,6 +341,9 @@ export function PosterStageView({
           </header>
 
           <section className="center-hero">
+            {arrangement === 'reverse' && (
+              <VinylRecord status={playback.status} reducedMotion={reducedMotion} />
+            )}
             {HeroVerse && layout.showLyrics && <HeroVerse {...verse} />}
             <div
               ref={coverFrameRef}
@@ -365,7 +371,7 @@ export function PosterStageView({
             </div>
           </section>
 
-          <footer className="bottom-area" style={arrangement === 'original' ? undefined :
+          <footer className="bottom-area" style={arrangement !== 'split' && arrangement !== 'immersive' ? undefined :
             { '--line-size': 'calc(' + lineSize.toFixed(2) + ' * var(--u))' } as CSSProperties}>
             <div
               className={`lyric-slot${layout.showLyrics ? '' : ' hidden-el'}`}

@@ -4,6 +4,10 @@ export const ARRANGEMENTS = {
   original: '经典海报',
   split: '左右分栏',
   immersive: '沉浸歌词',
+  reverse: '黑胶唱片',
+  gallery: '画廊装裱',
+  masthead: '扉页大标题',
+  footer: '片尾字幕',
 } as const
 export const COLOR_SETS = {
   original: '随封面与背景',

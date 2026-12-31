@@ -134,7 +134,21 @@ export function validate(config: Config) {
       names.add(row.name.trim())
     }
   }
-  return config
+  // Older saved option lists predate these layouts. Keep custom rows and their order.
+  const layouts = config.options.arrangement
+  const additions = defaults.options.arrangement.filter(row =>
+    !['original', 'split', 'immersive'].includes(row.id) && !layouts.some(saved => saved.id === row.id))
+  if (!additions.length) return config
+  const arrangement = [...layouts]
+  const taken = new Set(layouts.map(row => row.name.trim()))
+  for (const row of additions) {
+    if (arrangement.length >= 150) break
+    let name = row.name
+    for (let n = 2; taken.has(name); n++) name = row.name + ' ' + n
+    taken.add(name)
+    arrangement.push({ ...row, name })
+  }
+  return { ...config, options: { ...config.options, arrangement } }
 }
 
 const storageKey = 'melo.config.v1'

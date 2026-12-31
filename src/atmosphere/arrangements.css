@@ -11,7 +11,7 @@
   --art-size: calc(10.5 * var(--u));
 }
 
-:is([data-arrangement='split'], [data-arrangement='immersive']) {
+[data-arrangement]:where(:not([data-arrangement='original'])) {
   .cover-frame, .melo-orbit {
     width: var(--art-size);
     height: var(--art-size);
@@ -176,5 +176,303 @@
     left: 12%;
     width: 76%;
     height: 76%;
+  }
+}
+
+/* Art-directed spreads share a fixed lyric measure. Only the type inside it reflows. */
+:is([data-arrangement='reverse'], [data-arrangement='gallery'],
+    [data-arrangement='masthead'], [data-arrangement='footer']) {
+  --hairline: color-mix(in srgb, var(--ink-primary) 22%, transparent);
+  --accent-ink: color-mix(in srgb, var(--atmo-accent) 58%, var(--ink-primary));
+  --meter-height: calc(var(--meter-width) * 0.433333);
+  --meter-top: calc(var(--meter-center) - var(--meter-height) / 2);
+
+  .top-meta {
+    font-size: calc(0.86 * var(--u));
+    font-variant-numeric: tabular-nums;
+  }
+
+  .track-subtitle {
+    font-size: calc(1.03 * var(--u));
+    margin-top: 0.75em;
+    letter-spacing: 0.12em;
+  }
+
+  .bottom-area {
+    min-height: 0;
+    gap: 0;
+  }
+
+  .lyric-slot {
+    height: 100%;
+    flex: none;
+    gap: calc(1.18 * var(--u));
+  }
+
+  .lyric-line { flex: none; }
+  .lyric-line__outgoing { max-height: 100%; overflow: hidden; }
+  .lyric-active {
+    font-size: calc(var(--type-size) * var(--u) * var(--lyric-scale, 1) * var(--fit, 1));
+    line-height: 1.38;
+    letter-spacing: calc(0.035em + var(--lyric-spacing, 0em));
+    text-wrap: balance;
+  }
+  .lyric-prev {
+    font-size: calc(1.2 * var(--u) * var(--lyric-scale, 1));
+    letter-spacing: calc(0.065em + var(--lyric-spacing, 0em));
+    font-style: normal;
+  }
+  .ghost-line-wrap {
+    position: absolute;
+    top: 100%;
+    width: 100%;
+    height: calc(1.65 * var(--u));
+  }
+
+  .atmo-vu, &[data-atmosphere='vu'] .atmo-layer > canvas {
+    left: var(--meter-left);
+    width: var(--meter-width);
+    top: var(--meter-top);
+    height: var(--meter-height);
+  }
+  &[data-atmosphere='vu'] .atmo-layer > canvas {
+    height: var(--meter-width);
+    top: calc(var(--meter-center) - var(--meter-width) / 2);
+  }
+}
+
+/* Keep the reflection stationary while the grooves and label rotate. */
+[data-arrangement='reverse'] {
+  --art-size: calc(25.5 * var(--u));
+  --type-size: 2.65;
+  --meter-left: 56%;
+  --meter-width: 34%;
+  --meter-center: 81%;
+
+  .center-hero {
+    left: 53%;
+    width: var(--art-size);
+    top: 50%;
+    transform: translateY(-50%);
+    isolation: isolate;
+  }
+
+  .vinyl-record {
+    position: absolute;
+    inset: 1% auto auto 0;
+    width: 98%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    transform: translateX(50%);
+    transition: transform 680ms cubic-bezier(.22, .7, .25, 1);
+    box-shadow: 0 calc(1.2 * var(--u)) calc(2 * var(--u)) #0004,
+      0 2px 4px #0006;
+  }
+
+  .vinyl-record:is([data-playing='true'], [data-static='true']) {
+    transform: translateX(62%);
+  }
+  .vinyl-record[data-static='true'] { transition: none; }
+
+  @starting-style {
+    .vinyl-record[data-playing='true'][data-static='false'] {
+      transform: translateX(35%);
+    }
+  }
+
+  .vinyl-rotor, .vinyl-record::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+  }
+
+  .vinyl-rotor {
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(circle closest-side, #131317 35%, transparent 36% 51%, #08080a40 51.75%,
+        transparent 52.5% 69%, #09090c40 70%, transparent 71% 87%, #0b0b0e40 88%, transparent 89%),
+      conic-gradient(from 28deg, transparent, #ffffff0d 12%, transparent 28% 67%, #0003 83%, transparent),
+      repeating-radial-gradient(circle, #121215 0 1px, #29292e 1.5px, #131315 2.5px);
+    box-shadow: inset 0 0 0 calc(.32 * var(--u)) #0b0b0f,
+      inset 0 0 0 calc(.39 * var(--u)) #55545a;
+  }
+
+  .vinyl-label {
+    width: 32%;
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    align-items: center;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, #100f12 0 4%, #eae4d8 4.5% 5%, transparent 5.5% 63%, #fff6 64%, transparent 65%),
+      color-mix(in srgb, var(--atmo-main) 48%, #f5e9cf);
+    color: #19181a;
+    font: 700 calc(var(--art-size) * .042) Georgia, serif;
+    box-shadow: 0 0 0 1px #0009;
+  }
+  .vinyl-label span:last-child {
+    font: 600 calc(var(--art-size) * .028) ui-monospace, monospace;
+    letter-spacing: .08em;
+  }
+
+  .vinyl-record::after {
+    content: '';
+    background: conic-gradient(from 12deg, transparent 0deg, #fff1 22deg, #fff3 34deg,
+      #fff1 39deg, transparent 56deg 118deg, #fff2 139deg, transparent 157deg);
+    mask-image: radial-gradient(circle closest-side, transparent 32%, #000 38% 96%, transparent 100%);
+  }
+
+
+  .title-block {
+    position: absolute;
+    left: calc(-45 * var(--u));
+    width: calc(38 * var(--u));
+    margin: 0;
+    top: 0;
+    text-align: left;
+  }
+  .track-title { font-size: calc(1.85 * var(--u)); letter-spacing: 0.085em; }
+  .bottom-area { left: 8%; width: 38%; top: 43%; height: 34%; }
+  .lyric-slot { text-align: left; }
+  .ghost-line-wrap { left: 0; width: 70%; }
+
+  &:has(.atmo-vu), &[data-atmosphere='vu'] {
+    --art-size: calc(23 * var(--u));
+    .center-hero { top: 43%; }
+  }
+
+  /* Centre the two arcs on the sleeve and disc together. */
+  &[data-lines='orbit'] {
+    --art-size: calc(21.5 * var(--u));
+    .melo-orbit {
+      left: 79%;
+      transform: translateX(-50%) scaleX(1.1);
+    }
+  }
+}
+
+/* A square print with a wider lower margin for the caption. */
+[data-arrangement='gallery'] {
+  --art-size: calc(29 * var(--u));
+  --type-size: 2.8;
+  --meter-left: 55%;
+  --meter-width: 34%;
+  --meter-center: 79%;
+
+  .center-hero {
+    left: 11%;
+    top: 20%;
+    width: var(--art-size);
+    isolation: isolate;
+  }
+
+  .center-hero::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1.65 * var(--u));
+    z-index: -1;
+    background: color-mix(in srgb, var(--bg-center) 91%, var(--ink-primary));
+    border: 1px solid var(--hairline);
+    box-shadow: 0 calc(1.4 * var(--u)) calc(3.4 * var(--u)) #0002;
+  }
+
+  .title-block { margin-top: calc(1.45 * var(--u)); text-align: left; }
+  .track-title { font-size: calc(1.42 * var(--u)); letter-spacing: 0.09em; }
+  .track-subtitle { margin-top: 0.38em; font-size: calc(0.9 * var(--u)); }
+  .bottom-area { left: 51%; width: 42%; top: 29%; height: 44%; }
+  .bottom-area::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    width: calc(3.6 * var(--u));
+    height: max(1px, calc(0.12 * var(--u)));
+    background: var(--accent-ink);
+  }
+  .ghost-line-wrap { width: 68%; }
+
+  &:has(.atmo-vu) .bottom-area, &[data-atmosphere='vu'] .bottom-area {
+    top: 23%;
+    height: 40%;
+  }
+  &[data-lines='orbit'] {
+    --art-size: calc(24 * var(--u));
+    .center-hero { left: 14%; top: 24%; }
+  }
+}
+
+/* A title page. The type, divider and lyrics share the same left edge. */
+[data-arrangement='masthead'] {
+  --art-size: calc(12 * var(--u));
+  --type-size: 3.2;
+  --meter-left: 55%;
+  --meter-width: 21%;
+  --meter-center: 28%;
+
+  .center-hero {
+    top: 17.33%;
+    left: 8%;
+    width: 84%;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+  }
+  .melo-orbit { left: auto; right: 0; transform: none; }
+  .title-block { width: 76%; margin: 0; text-align: left; }
+  .track-title {
+    font-size: calc(4.25 * var(--u) * var(--fit, 1));
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: 0.015em;
+    transition: color 0.6s ease;
+  }
+  .serial-number { font-size: calc(0.62 * var(--u)); }
+  .bottom-area { left: 8%; width: 84%; top: 47%; height: 36%; }
+  .bottom-area::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    width: 100%;
+    height: 1px;
+    background: var(--hairline);
+  }
+  .lyric-slot { text-align: left; }
+  .ghost-line-wrap { width: 52%; left: 0; }
+  &:has(.atmo-vu) .title-block, &[data-atmosphere='vu'] .title-block { width: 52%; }
+  &[data-lines='orbit'] { --meter-left: 53%; --meter-width: 19%; }
+}
+
+/* Closing credits. Keep the line of type optically centred above the colophon. */
+[data-arrangement='footer'] {
+  --art-size: calc(6.4 * var(--u));
+  --type-size: 3.85;
+  --meter-left: 68%;
+  --meter-width: 24%;
+  --meter-center: 82%;
+
+  .center-hero {
+    bottom: 12.3%;
+    left: 8%;
+    width: 84%;
+    flex-direction: row;
+    gap: calc(3.25 * var(--u));
+  }
+  .melo-orbit { left: 0; transform: none; }
+  .title-block { width: 56%; margin: 0; text-align: left; }
+  .track-title { font-size: calc(1.42 * var(--u)); letter-spacing: 0.08em; }
+  .track-subtitle { font-size: calc(0.88 * var(--u)); margin-top: 0.42em; }
+  .serial-number { font-size: calc(0.46 * var(--u)); }
+
+  .bottom-area { left: 9%; width: 82%; top: 18%; height: 45%; }
+  .lyric-active { font-weight: var(--lyric-weight, 600); }
+  .ghost-line-wrap { width: 38%; }
+  .center-hero::before {
+    content: '';
+    position: absolute;
+    inset: -35% 0 auto;
+    height: 1px;
+    background: var(--hairline);
   }
 }
