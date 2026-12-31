@@ -134,7 +134,12 @@ export function SettingsBody(content: SettingsBodyProps) {
           <SettingsIcon name="down" />
         </div>
         <button type="button" title={shuffleLabel} aria-label={shuffleLabel} disabled={allLocked}
-          onClick={atmosphere.shuffle}><SettingsIcon name="shuffle" /></button>
+          onClick={(event) => {
+            // Only direct activation may shuffle the mix, never a shortcut forwarding .click().
+            if (event.isTrusted) atmosphere.shuffle()
+          }}>
+          <SettingsIcon name="shuffle" />
+        </button>
         <button type="button" aria-label="管理预设与随机锁定" title="管理预设与随机锁定"
           aria-expanded={managing} aria-controls={id + 'manage'}
           onClick={() => setManaging(!managing)}>

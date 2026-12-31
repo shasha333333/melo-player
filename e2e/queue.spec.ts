@@ -86,6 +86,17 @@ test('lists the authorized directory queue and switches tracks with arrow keys a
   await page.getByRole('button', { name: '选择本地歌曲' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Long Synthetic Tone' })).toBeVisible()
 
+  const settings = page.getByRole('button', { name: '设置', exact: true })
+  await settings.click()
+  await page.getByRole('combobox', { name: '预设', exact: true }).selectOption('bloom')
+  await page.getByRole('tab', { name: '效果' }).click()
+  await page.getByRole('combobox', { name: '背景', exact: true }).selectOption('ink')
+  await page.getByRole('combobox', { name: '可视化', exact: true }).selectOption('wave')
+  await settings.click()
+  const readMix = () => page.evaluate(() => JSON.parse(localStorage.getItem('melo.atmosphere') ?? 'null'))
+  const mix = await readMix()
+  expect(mix).toMatchObject({ background: 'ink', lyrics: 'bloom', visualizer: 'wave' })
+
   const queue = page.locator('.queue-drawer')
   const rows = queue.locator('.queue-item')
   await page.keyboard.press('q')
@@ -137,4 +148,16 @@ test('lists the authorized directory queue and switches tracks with arrow keys a
   await expect(rows.nth(0)).not.toHaveAttribute('aria-current', 'true')
   await expect(queue.locator('.queue-item[aria-current="true"]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+  expect(await readMix()).toEqual(mix)
+
+  // Simulate a second shortcut trying to click the hidden shuffle button on R.
+  const previous = rows.nth(await rows.nth(1).getAttribute('aria-current') === 'true' ? 1 : 2)
+  await page.evaluate(() => {
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'r') document.querySelector<HTMLButtonElement>('button[aria-label="随机搭配画面"]')!.click()
+    }, { once: true })
+  })
+  await page.keyboard.press('r')
+  await expect(previous).not.toHaveAttribute('aria-current', 'true')
+  expect(await readMix()).toEqual(mix)
 })
