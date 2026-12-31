@@ -193,8 +193,15 @@ function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPla
 }
 
 describe('automatic cover import', () => {
-  it('replaces embedded art with the first large image and reuses the cache', async () => {
+  it('exhausts album results before song search and remembers only the working URL', async () => {
     const fetchImage = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({
+        results: ['bad', 'bad', 'broken'].map(id => ({
+          artworkUrl100: `https://is1.mzstatic.com/${id}/100x100bb.jpg`,
+        })),
+      }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response('bad signature'))
       .mockResolvedValueOnce(Response.json({
         results: [{ artworkUrl100: 'https://is1.mzstatic.com/a/100x100bb.jpg' }],
       }))
@@ -212,12 +219,23 @@ describe('automatic cover import', () => {
       await session.selectAudioFile(file)
       await vi.waitFor(() => expect(session.getSnapshot().song?.coverStorage).toBe('saved'))
       expect(new URL(String(fetchImage.mock.calls[0][0])).searchParams.get('term'))
-        .toBe('Synthetic Dawn Test Artist')
+        .toBe('Synthetic Album Test Artist')
+      expect(fetchImage.mock.calls.map(([url]) => String(url))).toEqual([
+        expect.stringContaining('entity=album'),
+        'https://is1.mzstatic.com/bad/1200x1200bb.jpg',
+        'https://is1.mzstatic.com/broken/1200x1200bb.jpg',
+        expect.stringContaining('term=Synthetic+Dawn+Test+Artist&entity=song'),
+        'https://is1.mzstatic.com/a/1200x1200bb.jpg',
+      ])
       const url = 'https://is1.mzstatic.com/a/1200x1200bb.jpg'
       expect(session.getSnapshot().song?.coverLink).toBe(url)
+      expect(write).toHaveBeenCalledWith(file, url)
+      fetchImage.mockResolvedValueOnce(new Response(new Uint8Array([255, 216, 255, 1])))
       await session.selectAudioFile(file)
-      expect(session.getSnapshot().song?.coverLink).toBe(url)
-      expect(fetchImage).toHaveBeenCalledTimes(2)
+      await vi.waitFor(() => expect(session.getSnapshot().song?.cover?.data.length).toBe(4))
+      expect(fetchImage).toHaveBeenCalledTimes(6)
+      expect(fetchImage.mock.calls[5][0]).toBe(url)
+      expect(write).toHaveBeenCalledTimes(1)
     } finally {
       fetchImage.mockRestore()
     }
@@ -227,10 +245,11 @@ describe('automatic cover import', () => {
     const signals: AbortSignal[] = []
     const manual = { data: new Uint8Array([1]) }
     const session = createSession({
-      searchCover: (_, signal) => new Promise((resolve) => {
+      searchCover: async function* (_, signal) {
         signals.push(signal)
-        signal.addEventListener('abort', () => resolve(null))
-      }),
+        await new Promise(resolve => signal.addEventListener('abort', resolve))
+        yield { url: 'https://example.com/stale.jpg', cover: manual }
+      },
       coverFileReader: { read: async () => ({ ok: true, cover: manual }) },
     })
     await session.selectAudioFile(createAudioFile())

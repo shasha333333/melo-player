@@ -1,9 +1,8 @@
-import type { CoverMemory, RememberedCover } from '../session/ports'
-import { COVER_LINK_LIMIT, identifyCover, supportedCoverType } from '../media/coverFormats'
+import type { CoverMemory } from '../session/ports'
 
 const DATABASE = 'melo-player.cover-memory'
 const STORE = 'track-covers'
-const VERSION = 1
+const VERSION = 2
 
 function trackKey(file: File) {
   // The identity belongs to the original audio file, never to the editable display title.
@@ -19,7 +18,20 @@ async function openDatabase(): Promise<IDBDatabase> {
       reject(new Error('封面存储暂不可用'))
     }, 1800)
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE)
+      if (!request.result.objectStoreNames.contains(STORE)) {
+        request.result.createObjectStore(STORE)
+        return
+      }
+      // Migrate v1 atomically, one record at a time, discarding the image bytes.
+      const cursor = request.transaction!.objectStore(STORE).openCursor()
+      cursor.onsuccess = () => {
+        const row = cursor.result
+        if (!row) return
+        const url = row.value?.url
+        if (valid(url)) row.update(url)
+        else row.delete()
+        row.continue()
+      }
     }
     request.onblocked = request.onerror = () => {
       window.clearTimeout(timer)
@@ -66,14 +78,8 @@ async function transaction<T>(
   }
 }
 
-function valid(value: unknown): value is RememberedCover {
-  if (value === null || typeof value !== 'object') return false
-  const entry = value as Partial<RememberedCover>
-  const image = entry.cover
-  return typeof entry.url === 'string' && /^https?:\/\//i.test(entry.url) &&
-    !!image && image.data instanceof Uint8Array && image.data.byteLength > 0 &&
-    image.data.byteLength <= COVER_LINK_LIMIT && supportedCoverType(image.mimeType) &&
-    identifyCover(image.data) === image.mimeType
+function valid(value: unknown): value is string {
+  return typeof value === 'string' && /^https?:\/\//i.test(value)
 }
 
 export class BrowserCoverMemory implements CoverMemory {
@@ -91,7 +97,7 @@ export class BrowserCoverMemory implements CoverMemory {
     }
   }
 
-  async write(file: File, value: RememberedCover | null) {
+  async write(file: File, value: string | null) {
     const key = trackKey(file)
     const previous = this.pending.get(key) ?? Promise.resolve()
     const operation = previous.catch(() => {}).then(async () => {

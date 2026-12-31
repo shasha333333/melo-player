@@ -41,7 +41,7 @@ export const CoverEditor = memo(function CoverEditor({
   const error = problem ?? (busy ? null : coverError)
   const saving = coverStorage === 'saving' || coverStorage === 'clearing'
   const storageError = coverStorage === 'save-error' ? '图片已应用，本机保存失败。'
-    : coverStorage === 'clear-error' ? '旧副本清除失败，重开歌曲时可能恢复。' : null
+    : coverStorage === 'clear-error' ? '旧直链清除失败，重开歌曲时可能恢复。' : null
   const summary = saving ? '正在保存' : busy ? '正在导入' : storageError ? '本机存储失败'
     : coverMissing ? '无封面' : coverLink ? '直链已保存' : '已有封面'
 
@@ -178,7 +178,7 @@ export const CoverEditor = memo(function CoverEditor({
         />
       </div>
       <p id={hintId} className="panel-hint panel-hint--muted">
-        直链需允许跨域，限 10 MB，按歌曲保存在本机。选择或粘贴本地图片仅本次有效。
+        直链需允许跨域，限 10 MB，仅保存直链，重开时联网取图。选择或粘贴本地图片仅本次有效。
       </p>
       {(coverLink || saving || storageError) && (
         <div className="cover-memory-status">
@@ -191,8 +191,8 @@ export const CoverEditor = memo(function CoverEditor({
             </>
           ) : (
             <span role="status">
-              {coverStorage === 'clearing' ? '正在清除本机副本…'
-                : saving ? '正在保存到本机…' : '直链和图片已存到本机'}
+              {coverStorage === 'clearing' ? '正在清除直链…'
+                : saving ? '正在保存到本机…' : '仅直链已存到本机'}
             </span>
           )}
           {coverLink && (

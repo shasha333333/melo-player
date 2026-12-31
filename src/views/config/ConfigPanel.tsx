@@ -2,7 +2,7 @@ import { useRememberedChoice } from '../../storage/useRememberedChoice'
 import { rememberPreferences, restorePreferences } from '../../atmosphere/preferences'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ResolvedTheme } from '../../theme/posterTheme'
-import { config, defaults, reconcileMix, saveConfig, validate, type Config } from '../../config/runtime'
+import { config, coverOrders, defaults, reconcileMix, saveConfig, validate, type Config } from '../../config/runtime'
 import { shortcutAction } from '../../config/shortcuts'
 import { SettingsIcon } from '../SettingsIcon'
 import { useConfigExit, type Preview } from './route'
@@ -25,7 +25,12 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
   onPreview: (value: Preview | null) => void
 }) {
   const [draft, setDraft] = useState(config)
-  const [options, setOptions] = useRememberedChoice('config-options', [true, false], false)
+  const [tab, setTab] = useRememberedChoice('config-options', [true, false, 'cover'] as const, false)
+  const search = draft.coverSearch
+  function changeSearch(patch: Partial<Config['coverSearch']>) {
+    setDraft({ ...draft, coverSearch: { ...search, ...patch } })
+    setMessage('')
+  }
   const [message, setMessage] = useState('')
   const [revision, setRevision] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -71,12 +76,35 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
         <button aria-label="取消并关闭" title="取消并关闭" onClick={() => exit()}><SettingsIcon name="close" /></button>
       </header>
       <div role="tablist" aria-label="配置类别" className="settings-nav">
-        {['快捷键', '可选项'].map((label, index) => (
-          <button role="tab" key={label} aria-selected={options === !!index}
-            onClick={() => { setOptions(!!index); setMessage(''); onPreview(null) }}>{label}</button>
+        {([[false, '快捷键'], [true, '可选项'], ['cover', '封面搜索']] as const).map(([key, label]) => (
+          <button role="tab" key={label} aria-selected={tab === key}
+            onClick={() => { setTab(key); setMessage(''); onPreview(null) }}>{label}</button>
         ))}
       </div>
-      {options ? <OptionEditor key={revision} options={draft.options} loaded={loaded} onPreview={onPreview}
+      {tab === 'cover' ? (
+        <div className="settings-scroll config-cover">
+          <label className="config-line">搜索顺序
+            <select value={search.order} onChange={event =>
+              changeSearch({ order: event.target.value as typeof search.order })}>
+              {Object.entries(coverOrders).map(([key, name]) =>
+                <option key={key} value={key}>{name}</option>)}
+            </select>
+          </label>
+          <label className="config-line">搜索时加上歌手
+            <input type="checkbox" checked={search.includeArtist} disabled={search.order === 'off'}
+              onChange={event => changeSearch({ includeArtist: event.target.checked })} />
+          </label>
+          <label className="config-line">每轮最多取
+            <select value={search.limit} disabled={search.order === 'off'}
+              onChange={event => changeSearch({ limit: Number(event.target.value) })}>
+              {Array.from({ length: 10 }, (_, i) =>
+                <option key={i} value={i + 1}>{i + 1} 条结果</option>)}
+            </select>
+          </label>
+          <p className="config-note">按 iTunes 返回顺序逐张尝试，遇到重复图片会跳过。整轮都不可用时再按下一项搜索，缺少专辑名时跳过专辑。</p>
+          <p className="config-note">下次打开歌曲时生效。已有直链的歌曲直接联网取图，不再搜索。只保存网址，不保存图片。</p>
+        </div>
+      ) : tab ? <OptionEditor key={revision} options={draft.options} loaded={loaded} onPreview={onPreview}
         change={value => { setDraft({ ...draft, options: value }); setMessage('') }} /> :
         <ShortcutEditor key={revision} bindings={draft.bindings}
           change={bindings => { setDraft({ ...draft, bindings }); setMessage('') }} />}

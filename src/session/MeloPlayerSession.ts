@@ -8,7 +8,7 @@ import type {
   CoverFileReadResult,
   CoverFileReader,
   CoverMemory,
-  RememberedCover,
+  OnlineCover,
   AudioFileSource,
   AudioDirectoryLister,
   AudioDirectoryListing,
@@ -129,7 +129,7 @@ export interface MeloPlayerSessionPorts {
   readonly coverAnalyzer: CoverAnalyzer
   readonly coverFileReader?: CoverFileReader
   readonly coverMemory?: CoverMemory
-  readonly searchCover?: (track: TrackInfo, signal: AbortSignal) => Promise<RememberedCover | null>
+  readonly searchCover?: (track: TrackInfo, signal: AbortSignal, saved: string | null) => AsyncIterable<OnlineCover>
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
   readonly lyricsSidecar?: LyricsSidecarStorage
@@ -369,7 +369,7 @@ export class MeloPlayerSession {
         ...value.artwork,
       },
     })
-    if (!value.artwork.coverLink) void this.findCover(value.trackInfo)
+    void this.findCover(value.trackInfo, value.artwork.coverLink)
   }
 
   private beginCoverOperation(): number {
@@ -378,22 +378,27 @@ export class MeloPlayerSession {
     return ++this.coverEpoch
   }
 
-  private async findCover(track: TrackInfo): Promise<void> {
+  private async findCover(track: TrackInfo, saved: string | null): Promise<void> {
     if (!this.ports.searchCover || !this.canEditCover()) return
     const controller = new AbortController()
     this.coverSearch = controller
     const { signal } = controller
     try {
-      const result = await this.ports.searchCover(track, signal)
-      if (!result || signal.aborted || !this.canEditCover()) return
-      const coverAnalysis = await this.ports.coverAnalyzer.analyze(result.cover)
-      if (signal.aborted || !this.canEditCover()) return
-      await this.commitArtwork({
-        cover: result.cover,
-        coverLink: result.url,
-        coverAnalysis,
-        coverColorUnavailable: false,
-      })
+      for await (const result of this.ports.searchCover(track, signal, saved)) {
+        if (signal.aborted || !this.canEditCover()) return
+        let coverAnalysis: CoverAnalysis
+        try { coverAnalysis = await this.ports.coverAnalyzer.analyze(result.cover) }
+        catch { continue }
+        if (signal.aborted || !this.canEditCover()) return
+        await this.commitArtwork({
+          cover: result.cover,
+          coverLink: result.url,
+          coverAnalysis,
+          coverColorUnavailable: false,
+          coverStorage: saved === result.url ? 'saved' : null,
+        })
+        return
+      }
     } catch {
       // A failed lookup or invalid image leaves the current artwork intact.
     } finally {
@@ -664,7 +669,8 @@ export class MeloPlayerSession {
     // A temporary local replacement supersedes any previous download, even if
     // removal of that download had failed or was still being committed.
     const forget = song.coverLink || song.coverStorage === 'clearing' || song.coverStorage === 'clear-error'
-    const coverStorage = artwork.coverLink ? 'saving' : forget ? 'clearing' : null
+    const coverStorage = artwork.coverStorage === 'saved' ? 'saved'
+      : artwork.coverLink ? 'saving' : forget ? 'clearing' : null
     this.setState({
       ...this.state,
       song: { ...song, ...artwork, coverStorage },
@@ -673,21 +679,20 @@ export class MeloPlayerSession {
         : this.state.theme,
       coverError: null,
     })
-    if (coverStorage) await this.storeArtwork(source, artwork.cover, artwork.coverLink)
+    if (coverStorage === 'saving' || coverStorage === 'clearing') await this.storeArtwork(source, artwork.cover, artwork.coverLink)
   }
 
   private async storeArtwork(source: File, cover: CoverArtwork | null, link: string | null) {
     // A newer download can fail before it replaces the displayed image. Only
     // another committed write supersedes the storage result for this artwork.
     const write = ++this.coverWriteEpoch
-    const value: RememberedCover | null = link && cover ? { cover, url: link } : null
     let coverStorage: CoverStorage
     try {
       if (!this.ports.coverMemory) throw new Error('Cover storage unavailable')
-      await this.ports.coverMemory.write(source, value)
-      coverStorage = value ? 'saved' : null
+      await this.ports.coverMemory.write(source, link)
+      coverStorage = link ? 'saved' : null
     } catch {
-      coverStorage = value ? 'save-error' : 'clear-error'
+      coverStorage = link ? 'save-error' : 'clear-error'
     }
     const { song } = this.state
     if (write !== this.coverWriteEpoch || this.sourceFile !== source || !song || song.cover !== cover) return

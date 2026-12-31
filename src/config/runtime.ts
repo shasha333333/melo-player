@@ -16,7 +16,17 @@ export interface Item {
   random: boolean
   power?: number
 }
+export const coverOrders = {
+  albumFirst: '专辑 → 歌名', titleFirst: '歌名 → 专辑',
+  album: '仅专辑', title: '仅歌名', off: '关闭自动搜索',
+}
+export interface CoverSearchConfig {
+  order: keyof typeof coverOrders
+  includeArtist: boolean
+  limit: number
+}
 export interface Config {
+  coverSearch: CoverSearchConfig
   version: 1
   bindings: Bindings
   options: Record<Group, Item[]>
@@ -30,6 +40,7 @@ function list(choices: Record<string, string>) {
 }
 export const defaults: Config = {
   version: 1, bindings: defaultBindings,
+  coverSearch: { order: 'albumFirst', includeArtist: true, limit: 5 },
   options: {
     background: MODES.map(({ id }) => item(id, backgroundName(id))),
     coating: list(COATINGS), visualizer: list(VISUALIZERS), lyrics: list(LYRIC_STYLES),
@@ -38,6 +49,11 @@ export const defaults: Config = {
 }
 export function validate(config: Config) {
   if (config?.version !== 1 || !config.bindings || !config.options) throw Error('无法识别配置版本')
+  if (config.coverSearch === undefined) config = { ...config, coverSearch: defaults.coverSearch }
+  const search = config.coverSearch
+  if (!search || typeof search.order !== 'string' || !Object.hasOwn(coverOrders, search.order) ||
+      typeof search.includeArtist !== 'boolean' || !Number.isInteger(search.limit) ||
+      search.limit < 1 || search.limit > 10) throw Error('请检查封面搜索配置')
   const used = new Map<string, string>()
   for (const action of bindingActions) {
     const binding = config.bindings[action]

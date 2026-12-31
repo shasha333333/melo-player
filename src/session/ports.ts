@@ -14,14 +14,14 @@ export interface CoverArtwork {
   readonly mimeType?: string
 }
 
-export interface RememberedCover {
+export interface OnlineCover {
   readonly url: string
   readonly cover: CoverArtwork
 }
 
 export interface CoverMemory {
-  load(file: File): Promise<RememberedCover | null>
-  write(file: File, value: RememberedCover | null): Promise<void>
+  load(file: File): Promise<string | null>
+  write(file: File, value: string | null): Promise<void>
 }
 
 export interface CoverAnalyzer {
