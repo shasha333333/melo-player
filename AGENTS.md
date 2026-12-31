@@ -12,6 +12,12 @@ Use the five default triage state names: `needs-triage`, `needs-info`, `ready-fo
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## 按界面路径定位功能
+
+- 用户给出菜单路径时，先去掉“修改”等动作词，把层级分隔符统一成短横线，优先打开 `docs/ui/<路径>.md`。例如“修改画面-布局-隐藏布局”先读 [画面-布局-隐藏布局](docs/ui/画面-布局-隐藏布局.md)。
+- 没有同名文件时，在 [路径索引](docs/ui/README.md) 按上级菜单和控件名查找，再读最接近的分区文档。根据文档里的字段、组件和源码链接确认当前实现。
+- 新增、改名或移动菜单时同步维护路径文件、索引和相关链接。功能行为或源码入口变动时更新对应说明，保留常用旧称便于搜索。
+
 ## 目录组织规则
 
 - 根目录只保留工程入口、必要配置和项目级规范。新增文件优先放入对应的子目录。
