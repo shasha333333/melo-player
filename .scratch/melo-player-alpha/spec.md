@@ -281,6 +281,6 @@ type LyricsState =
 ## Further Notes
 
 - 领域词汇以 [GLOSSARY.md](../../GLOSSARY.md) 为准；架构约束见 [ADR-0001 本地优先纯浏览器架构](../../docs/adr/0001-local-first-browser-architecture.md)：alpha 收官时的“不做视频输出”决定后来被 [ADR-0004 分片 WebCodecs 录制](../../docs/adr/0004-chunked-webcodecs-recording.md) 取代（仍不做确定性逐帧/离线渲染器）。
-- 原 [the_beatles_white_album.html](../../the_beatles_white_album.html) 保留为视觉与交互参考，应用不得在运行时依赖它；实现可移植其 CSS/Canvas 公式但需按本 spec 修正双时钟、暗场变量作用域、重置与错误反馈。
+- 原 [the_beatles_white_album.html](../local/the_beatles_white_album.html) 保留为视觉与交互参考，应用不得在运行时依赖它；实现可移植其 CSS/Canvas 公式但需按本 spec 修正双时钟、暗场变量作用域、重置与错误反馈。
 - 产品仍是本地优先个人长期工具；公开产品化、桌面壳与离线导出都留待未来根据真实使用另行决策，不在本轮偷偷加入。
 - 此 spec 已按本地 issue tracker 约定发布在 `.scratch/melo-player-alpha/spec.md`，状态为 `accepted`。验证与验收时应对照已验收范围内的 User Stories 与 Testing Decisions，而非只对照某一种实现结构。

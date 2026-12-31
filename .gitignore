@@ -32,5 +32,6 @@ Thumbs.db
 # Local OBS connection config (contains credentials)
 src/recording/obsConfig.ts
 
-
+# Local prototypes and browser test output
+.scratch/local/
 the_beatles_white_album.html

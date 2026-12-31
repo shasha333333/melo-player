@@ -1,15 +1,16 @@
+import { fileURLToPath } from 'node:url'
+
 import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '.',
+  outputDir: '../.scratch/local/test-results',
   timeout: 30_000,
   expect: {
     timeout: 3_000,
   },
   fullyParallel: true,
-  // The real-time 4K recording smoke is CPU-heavy. Running browser workers
-  // serially keeps audio-clock timing tests from being starved by concurrent
-  // video encoding (which previously made an existing lyrics test flaky).
+  // Share CPU predictably between the browser and real-time audio clock.
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
@@ -26,6 +27,7 @@ export default defineConfig({
     },
   ],
   webServer: {
+    cwd: fileURLToPath(new URL('../', import.meta.url)),
     command: 'npm run build && npm run preview',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,

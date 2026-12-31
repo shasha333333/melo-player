@@ -13,7 +13,7 @@ export default defineConfig([
     'playwright-report',
     'test-results',
     'coverage',
-    'the_beatles_white_album.html',
+    '.scratch/local',
   ]),
   {
     files: ['**/*.{ts,tsx}'],
