@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { shortcutAction } from '../config/shortcuts'
 import type { Preferences } from '../atmosphere/preferences'
 import type { Preset } from '../session/MeloPlayerSession'
 import { SettingsSection } from './SettingsSection'
@@ -29,15 +30,25 @@ export const PresetSettings = memo(function PresetSettings({
   presetNotice,
   presetError,
   onApplyPreset,
-  onSavePreset,
   onSavePresetAs,
   onRenamePreset,
   onDeletePreset,
-  onRestoreDefaultAppearance,
-}: PresetSettingsProps & { mix: Preferences; unchanged: boolean }) {
+}: Omit<PresetSettingsProps, 'onRestoreDefaultAppearance'> & { mix: Preferences; unchanged: boolean }) {
   const [presetName, setPresetName] = useState('')
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
+  const pendingApply = useRef<number | undefined>(undefined)
+  function cancelApply() {
+    window.clearTimeout(pendingApply.current)
+  }
+  useLayoutEffect(() => () => window.clearTimeout(pendingApply.current), [])
+  function startRename(preset: Preset) {
+    cancelApply()
+    cancelRename.current = false
+    setRenameId(preset.id)
+    setRenameName(preset.name)
+  }
+  const cancelRename = useRef(false)
   const renameInput = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     if (renameId) renameInput.current?.select()
@@ -45,30 +56,23 @@ export const PresetSettings = memo(function PresetSettings({
   const selected = presets.find((preset) => preset.id === associatedPresetId)
   const saveAs = () => onSavePresetAs(presetName, mix)
   const rename = () => {
-    if (renameId === null) return
+    if (renameId === null || cancelRename.current) return
     if (onRenamePreset(renameId, renameName) === false) {
       renameInput.current?.focus()
       return
     }
+    cancelRename.current = true
     setRenameId(null)
   }
   return (
     <SettingsSection name="presets" title="预设管理" summary={unchanged ? selected?.name : '自定义'} error={presetError}>
-      <p className="panel-hint">保存画面、效果、听感和歌词样式。歌曲内容与导出版式独立保存。</p>
+      <p className="panel-hint">保存当前效果为预设。</p>
       <div className="preset-save-row">
         <input type="text" aria-label="新预设名称" placeholder="输入新预设名称"
           value={presetName} onKeyDown={event => submitWithEnter(event, saveAs)}
           onChange={event => setPresetName(event.currentTarget.value)} />
-        <button data-action="saveAs" className="panel-btn" type="button" onClick={saveAs} disabled={!presetName.trim()}>另存为</button>
+        <button data-action="saveAs" className="panel-btn" type="button" onClick={saveAs} disabled={!presetName.trim()}>保存</button>
       </div>
-      {selected && !selected.builtIn && (
-        <div className="display-actions">
-          <button data-action="overwrite" className="panel-btn" type="button" disabled={unchanged}
-            onClick={() => onSavePreset(mix)}>
-            {unchanged ? '已保存' : '覆盖保存'}「{selected.name}」
-          </button>
-        </div>
-      )}
       {presetNotice !== null && (
         <p className="panel-hint" role="status">
           {presetNotice}
@@ -79,38 +83,58 @@ export const PresetSettings = memo(function PresetSettings({
           {presetError}
         </p>
       )}
-      <p className="panel-hint">我的预设 · 点击名称应用</p>
+      <p className="panel-hint">我的预设 · 单击应用，双击改名</p>
       <div className="preset-list" aria-label="预设列表">
-        {presets.every(p => p.builtIn) && <p className="panel-hint">暂无预设，可在上方另存当前设置。</p>}
+        {presets.every(p => p.builtIn) && <p className="panel-hint">暂无预设，可在上方保存当前设置。</p>}
         {presets.filter(p => !p.builtIn).map(preset => (
-          renameId === preset.id ? (
-            <div className="preset-save-row" key={preset.id}>
-              <input type="text" ref={renameInput} aria-label="预设新名称" value={renameName}
-                onKeyDown={event => submitWithEnter(event, rename)}
-                onChange={event => setRenameName(event.currentTarget.value)} />
-              <button data-action="renameConfirm" className="panel-btn" type="button" onClick={rename}>确认重命名</button>
-              <button data-action="renameCancel" className="panel-btn" type="button" onClick={() => setRenameId(null)}>取消</button>
-            </div>
-          ) : (
-            <div className="preset-row" key={preset.id}>
-              <button data-action="applyPreset" type="button" className={associatedPresetId === preset.id && unchanged ? 'mode-btn active' : 'mode-btn'}
-                title={preset.name} aria-pressed={associatedPresetId === preset.id && unchanged}
-                onClick={() => onApplyPreset(preset.id)}>
-                {preset.name}{!preset.mix && '（旧外观）'}
-              </button>
-              <button data-action="renamePreset" className="panel-btn" type="button" onClick={() => {
-                setRenameId(preset.id)
-                setRenameName(preset.name)
-              }}>重命名</button>
-              <button data-action="deletePreset" className="panel-btn" type="button" onClick={() => {
-                if (window.confirm('删除预设「' + preset.name + '」？')) onDeletePreset(preset.id)
-              }}>删除</button>
-            </div>
-          )
+          <div className="preset-row" key={preset.id}>
+            <button data-action="applyPreset" type="button" className="preset-chip"
+              title={preset.name} aria-pressed={associatedPresetId === preset.id && unchanged}
+              onClick={event => {
+                cancelApply()
+                // Wait for a possible double click before replacing the current look.
+                if (event.detail === 0) onApplyPreset(preset.id)
+                else if (event.detail === 1) {
+                  pendingApply.current = window.setTimeout(() => onApplyPreset(preset.id), 300)
+                }
+              }}
+              onDoubleClick={() => startRename(preset)}
+              onKeyDown={event => {
+                if (event.key === 'F2') {
+                  event.preventDefault()
+                  startRename(preset)
+                }
+              }}>
+              {preset.name}{!preset.mix && '（旧外观）'}
+            </button>
+            {renameId === preset.id ? (
+              <input className="preset-chip-input" type="text" ref={renameInput}
+                aria-label="预设新名称" value={renameName}
+                onChange={event => setRenameName(event.currentTarget.value)}
+                onBlur={rename}
+                onKeyDown={event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return
+                  const action = event.ctrlKey || event.metaKey || event.altKey
+                    ? undefined : shortcutAction(event.nativeEvent)
+                  if (event.key === 'Escape' || action === 'renameCancel') {
+                    event.preventDefault()
+                    cancelRename.current = true
+                    setRenameId(null)
+                  } else if (action === 'renameConfirm') {
+                    event.preventDefault()
+                    rename()
+                  } else submitWithEnter(event, rename)
+                }} />
+            ) : (
+              <button data-action="deletePreset" className="preset-chip-delete" type="button"
+                aria-label={'删除预设「' + preset.name + '」'} title="删除预设"
+                onClick={() => {
+                  cancelApply()
+                  if (window.confirm('删除预设「' + preset.name + '」？')) onDeletePreset(preset.id)
+                }}>×</button>
+            )}
+          </div>
         ))}
-      </div>
-      <div className="display-actions">
-        <button data-action="restore" className="panel-btn" type="button" onClick={onRestoreDefaultAppearance}>全部恢复默认</button>
       </div>
     </SettingsSection>
   )

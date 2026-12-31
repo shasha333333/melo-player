@@ -4,7 +4,7 @@ import { SettingsIcon } from './SettingsIcon'
 
 const KEY = 'melo-player.settings-folds.v1'
 
-const DEFAULT_FOLDS = ['motion', 'lyric-font', 'lyric-shortcuts']
+const DEFAULT_FOLDS = ['motion', 'lyric-filter', 'lyric-font', 'lyric-shortcuts']
 
 function collapsedGroups() {
   try {

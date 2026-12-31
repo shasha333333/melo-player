@@ -10,9 +10,8 @@ import type { Polarity } from '../theme/posterTheme'
 import type { AtmosphereAudio } from './AtmosphereAudio'
 import { backgroundName, type Finish, type Mode } from '../config/modes'
 import { colorSet } from './colorSet'
-import { lockKeys } from '../config/mixOptions'
 import { readLocks, saveLocks, shuffleMix } from './mixLibrary'
-import { type Lock, type LyricParts } from '../config/mixOptions'
+import { allGroupsLocked, type Lock, type LyricParts } from '../config/mixOptions'
 import { paletteFor } from './painting'
 import { useDeferredPreference } from '../storage/useDeferredPreference'
 import { editLyrics, lyricSettings, type LyricLevels, preset, rememberPreferences, restorePreferences, type Layer, type Option, type Preferences } from './preferences'
@@ -128,7 +127,9 @@ export function useAtmosphere(
     const choices = available('background', true).filter(row => row.id !== 'original' && row.id !== background)
     if (!choices.length) return background
     const choice = choices[Math.floor(Math.random() * choices.length)]
-    applyMix(applyItem(preferences, 'background', choice))
+    const next = applyItem(preferences, 'background', choice)
+    if (locks.includes('backgroundPower')) next.strength = preferences.strength
+    applyMix(next)
     return choice.id
   }, [background, locks, applyMix, preferences])
 
@@ -210,7 +211,7 @@ export function useAtmosphere(
     if (checkbox ? event.code === 'Space' : event.target instanceof Element && event.target.closest(typingSelector)) return
     event.preventDefault()
     if (action === 'shuffle') {
-      if (locks.length === lockKeys.length) setCue('已锁定全部项目')
+      if (allGroupsLocked(locks)) setCue('已锁定全部项目')
       else {
         shuffle()
         setCue('已随机应用')
@@ -265,6 +266,7 @@ export function useAtmosphere(
     '--lyric-lines': levels.lines / 100,
     '--lyric-entrance': levels.entrance / 100,
     '--lyric-glow': levels.glow / 100,
+    '--lyric-highlight': preferences.highlightColor ?? undefined,
     '--lyric-strip': levels.strip + '%',
     '--lyric-texture': levels.texture / 100,
     '--atmo-main': palette.main,
@@ -273,7 +275,7 @@ export function useAtmosphere(
     '--atmo-light': palette.light,
     '--atmo-ink': palette.ink,
     '--atmo-ground': palette.ground,
-  }) as CSSProperties, [amount, strength, finish, palette, customColor, levels, visualizerOpacity, font])
+  }) as CSSProperties, [amount, strength, finish, palette, customColor, levels, visualizerOpacity, font, preferences.highlightColor])
 
   const loading = scene.loading || audioLayer.loading || lens.loading || instrument.loading ||
     spring.loading || orbit.loading || fade.loading || glow.loading

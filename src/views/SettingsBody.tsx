@@ -4,7 +4,7 @@ import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { categories } from '../config/options'
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 
-import { lockKeys } from '../config/mixOptions'
+import { allGroupsLocked } from '../config/mixOptions'
 import { MODES, MODE_GROUPS, type Mode } from '../config/modes'
 import { matchingPreset } from '../atmosphere/preferences'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
@@ -39,6 +39,19 @@ export function SettingsBody(content: SettingsBodyProps) {
   const value = matches && selected ? 'user:' + selected.id : mode
 
   const presetTitle = matches ? selected?.name : MODES.find((item) => item.id === mode)?.name
+
+  const personal = presets.filter(p => !p.builtIn)
+  const pageSize = 6
+  const personalGroups = Array.from({ length: Math.ceil(personal.length / pageSize) }, (_, i) => ({
+    label: personal.length > pageSize ? '我的预设 · ' + (i + 1) : '我的预设',
+    entries: personal.slice(i * pageSize, (i + 1) * pageSize).map(p => ({
+      id: 'user:' + p.id, name: p.name, hint: p.name,
+    })),
+  }))
+  const groups = [...personalGroups, ...MODE_GROUPS.slice(1)]
+  const [groupLabel, setGroupLabel] = useState('')
+  const group = groups.find(g => g.label === groupLabel) ?? groups[0]
+  const showCurrent = value !== 'original' && !group.entries.some(item => item.id === value)
 
   function choosePreset(presetId: string) {
     const item = presets.find((p) => p.id === presetId)
@@ -78,7 +91,7 @@ export function SettingsBody(content: SettingsBodyProps) {
     document.getElementById(id + categories[next].key)?.focus()
   }
 
-  const allLocked = atmosphere.locks.length === lockKeys.length
+  const allLocked = allGroupsLocked(atmosphere.locks)
   const shuffleLabel = allLocked ? '已锁定全部项目' : atmosphere.locks.includes('sound')
     ? '随机搭配画面' : '随机搭配画面与听感'
 
@@ -86,26 +99,23 @@ export function SettingsBody(content: SettingsBodyProps) {
     <>
       <div className="settings-toolbar">
         <div className="settings-selector">
-          <SettingsIcon name="layers" />
+          <label className="preset-group" title={'预设分类 · ' + group.label}>
+            <SettingsIcon name="layers" />
+            <select aria-label="预设分类" value={group.label}
+              onChange={event => setGroupLabel(event.currentTarget.value)}>
+              {groups.map(g => <option key={g.label} value={g.label}>{g.label}</option>)}
+            </select>
+          </label>
+          <span className="preset-group-caption" aria-hidden="true">{group.label}</span>
           <select aria-label="预设" title={presetTitle ?? '自定义'} value={value} onChange={(event) => {
             const next = event.currentTarget.value
             if (next.startsWith('user:')) choosePreset(next.slice(5))
             else applyPreset(next as Mode)
           }}>
-            {mode === 'custom' && <option disabled value="custom">自定义</option>}
-            {presets.some((p) => !p.builtIn) && (
-              <optgroup label="我的预设">
-                {presets.filter((p) => !p.builtIn).map((p) => (
-                  <option key={p.id} value={'user:' + p.id}>{p.name}</option>
-                ))}
-              </optgroup>
-            )}
-            {MODE_GROUPS.map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.entries.map((item) => (
-                  <option key={item.id} value={item.id} title={item.hint}>{item.name}</option>
-                ))}
-              </optgroup>
+            {showCurrent && <option disabled value={value}>{presetTitle ?? '自定义'}</option>}
+            <option value="original">原版</option>
+            {group.entries.map(item => (
+              <option key={item.id} value={item.id} title={item.hint}>{item.name}</option>
             ))}
           </select>
           <SettingsIcon name="down" />
@@ -156,12 +166,18 @@ export function SettingsBody(content: SettingsBodyProps) {
           onSavePresetAs={actions.onSavePresetAs}
           onRenamePreset={actions.onRenamePreset}
           onDeletePreset={actions.onDeletePreset}
-          onRestoreDefaultAppearance={() => {
-            onRestoreDefaultAppearance()
-            applyPreset('original')
-          }}
         />
         <MixSettings controls={atmosphere} />
+        <div className="settings-restore">
+          <button data-action="restore" className="panel-btn" type="button"
+            title="恢复默认画面、效果和歌词样式，保留个人预设与随机锁定"
+            onClick={() => {
+              onRestoreDefaultAppearance()
+              applyPreset('original')
+            }}>
+            全部恢复默认
+          </button>
+        </div>
       </div>
     </>
   )

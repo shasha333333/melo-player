@@ -38,6 +38,7 @@ export interface Preferences {
   sound: Sound
   coating: Coating
   visualizer: Visualizer
+  highlightColor: string | null
   lyricFont: LyricFont
   wave: WaveSettings
   strength: Record<Layer, number>
@@ -104,6 +105,7 @@ export function preset(background: Mode, amount = DEFAULT_PERCENT): Preferences 
     sound: choice(SOUNDS, background),
     coating: choice(COATINGS, background),
     visualizer: 'original',
+    highlightColor: null,
     lyricFont: { ...DEFAULT_FONT },
     wave: { ...DEFAULT_WAVE },
     strength: { background: amount, lyrics: amount, sound: amount, coating: amount, visualizer: DEFAULT_PERCENT },
@@ -117,7 +119,7 @@ export function preset(background: Mode, amount = DEFAULT_PERCENT): Preferences 
 }
 
 export function matchingPreset(value: Preferences): Mode | 'custom' {
-  if (!isDefaultFont(value.lyricFont) || value.detail || value.lyricLevels || value.arrangement !== 'original' ||
+  if (value.highlightColor || !isDefaultFont(value.lyricFont) || value.detail || value.lyricLevels || value.arrangement !== 'original' ||
       value.colors !== 'original' || value.temperature !== 'original') return 'custom'
   const expected = preset(value.background)
   const matches = layers.every((layer) =>
@@ -148,6 +150,9 @@ export function decodePreferences(raw: string | null): Preferences {
         mix.temperature = typeof value.temperature === 'number' && Number.isFinite(value.temperature)
           ? Math.max(-100, Math.min(100, Math.round(value.temperature))) || 'original'
           : choice(TEMPERATURES, value.temperature)
+        if (typeof value.highlightColor === 'string' && /^#[0-9a-f]{6}$/i.test(value.highlightColor)) {
+          mix.highlightColor = value.highlightColor.toLowerCase()
+        }
         const levels = value.lyricLevels
         if (levels && typeof levels === 'object' && !Array.isArray(levels)) {
           mix.lyricLevels = {

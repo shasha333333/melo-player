@@ -6,7 +6,7 @@ import {
   DEFAULT_FONT, FONT_STACKS, WEIGHTS, isDefaultFont, type LyricFont,
 } from '../atmosphere/lyricFont'
 import { memo, useId } from 'react'
-import { DEFAULT_WAVE, type WaveSettings, defaultLyricLevels, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
+import { DEFAULT_WAVE, type WaveSettings, defaultLyricLevels, editLyrics, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
 import {
   backgroundName, FINISHES, MODE_GROUPS, type LyricStyle,
 } from '../config/modes'
@@ -25,6 +25,7 @@ import {
   CAPTION_STYLES, HIGHLIGHTS, HIGHLIGHT_UNITS, TEXTURES, TIME_DRIVERS, timingHints,
 } from '../config/mixOptions'
 import { temperatureValue } from '../atmosphere/colorSet'
+import { LyricFilters } from './LyricFilters'
 import { SettingsSection } from './SettingsSection'
 
 export interface AppearanceSettingsProps {
@@ -272,9 +273,19 @@ function layerReset(atmosphere: AtmosphereControls, key: Exclude<Layer, 'lyrics'
   }
 }
 
+const highlightSwatches = [
+  ['琥珀', '#ffbb42'],
+  ['薄荷', '#36d8a1'],
+  ['天蓝', '#49baff'],
+  ['紫罗兰', '#ae89ff'],
+  ['玫瑰', '#ff6597'],
+] as const
+
 export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }) {
   const { preferences, setLyrics } = atmosphere
   const { parts, levels } = lyricSettings(preferences)
+  const color = preferences.highlightColor
+  const setColor = (highlightColor: string | null) => atmosphere.applyMix({ ...preferences, highlightColor })
   const font = preferences.lyricFont
   const setFont = (patch: Partial<LyricFont>) =>
     atmosphere.applyMix({ ...preferences, lyricFont: { ...font, ...patch } })
@@ -296,8 +307,10 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
     const unchanged = (Object.keys(patch) as (keyof typeof parts)[])
       .every((field) => parts[field] === base[field])
     return {
-      resetDisabled: unchanged && levels[key] === amount,
-      onReset: () => setLyrics(patch, { [key]: amount }),
+      resetDisabled: unchanged && levels[key] === amount && (key !== 'glow' || !color),
+      onReset: () => key === 'glow'
+        ? atmosphere.applyMix({ ...editLyrics(preferences, patch, { glow: amount }), highlightColor: null })
+        : setLyrics(patch, { [key]: amount }),
     }
   }
 
@@ -324,6 +337,7 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
           应用组合
         </button>
       </SettingsSection>
+      <LyricFilters />
       <SettingsSection name="lyric-layout" title="排版" summary={LINE_LAYOUTS[parts.lines]} {...reset('lines')}>
         <Choice label="歌词排版" choices={LINE_LAYOUTS} value={parts.lines}
           onChange={(lines) => setLyrics({ lines })} />
@@ -365,6 +379,27 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
           onChange={(highlight) => setLyrics(highlight === 'off' ? { glow: false } : { glow: true, highlight })} />
         <Choice label="高亮方式" choices={HIGHLIGHT_UNITS} value={parts.unit}
           onChange={(unit) => setLyrics({ unit })} />
+        <div className="highlight-colors" role="group" aria-label="高亮配色">
+          <div className="toggle-row">
+            <span>高亮配色</span>
+            <span>{color?.toUpperCase() ?? '跟随画面'}</span>
+          </div>
+          <div className="highlight-swatches">
+            <label>
+              <input type="radio" name={id + 'color'} checked={!color} onChange={() => setColor(null)} />
+              跟随
+            </label>
+            {highlightSwatches.map(([name, hex]) => (
+              <input key={hex} type="radio" name={id + 'color'} title={name} aria-label={name}
+                style={{ backgroundColor: hex }} checked={color === hex} onChange={() => setColor(hex)} />
+            ))}
+            <label className="highlight-custom" title="自定义颜色">
+              自定
+              <input type="color" aria-label="自定义高亮颜色" value={color ?? '#ffffff'}
+                onChange={(event) => setColor(event.currentTarget.value)} />
+            </label>
+          </div>
+        </div>
         {parts.glow && slider('glow', '高亮强度')}
       </SettingsSection>
 
