@@ -89,13 +89,15 @@ test('lists the authorized directory queue and switches tracks with arrow keys a
   const settings = page.getByRole('button', { name: '设置', exact: true })
   await settings.click()
   await page.getByRole('combobox', { name: '预设', exact: true }).selectOption('bloom')
+  const stage = page.getByRole('main')
+  await page.getByRole('combobox', { name: '舞台布局' }).selectOption('split')
   await page.getByRole('tab', { name: '效果' }).click()
   await page.getByRole('combobox', { name: '背景', exact: true }).selectOption('ink')
   await page.getByRole('combobox', { name: '可视化', exact: true }).selectOption('wave')
   await settings.click()
   const readMix = () => page.evaluate(() => JSON.parse(localStorage.getItem('melo.atmosphere') ?? 'null'))
   const mix = await readMix()
-  expect(mix).toMatchObject({ background: 'ink', lyrics: 'bloom', visualizer: 'wave' })
+  expect(mix).toMatchObject({ background: 'ink', lyrics: 'bloom', visualizer: 'wave', arrangement: 'split' })
 
   const queue = page.locator('.queue-drawer')
   const rows = queue.locator('.queue-item')
@@ -114,6 +116,7 @@ test('lists the authorized directory queue and switches tracks with arrow keys a
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
   await expect(page.getByText('00:00 / 00:05', { exact: true })).toBeVisible()
   await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true')
+  await expect(stage).toHaveAttribute('data-arrangement', 'split')
   await expect(rows.nth(0)).not.toHaveAttribute('aria-current', 'true')
   await expect(queue.locator('.queue-item__status')).toHaveCount(0)
 
@@ -142,12 +145,15 @@ test('lists the authorized directory queue and switches tracks with arrow keys a
   await expect(rows.nth(0)).toHaveAttribute('aria-current', 'true')
   await expect(queue).toBeVisible()
 
+  // Switching from timed lyrics to an instrumental must keep the rendered layout too.
+  await expect(stage).toHaveAttribute('data-arrangement', 'split')
   await page.keyboard.press('Space')
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
   await page.keyboard.press('r')
   await expect(rows.nth(0)).not.toHaveAttribute('aria-current', 'true')
   await expect(queue.locator('.queue-item[aria-current="true"]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: '继续播放' })).toBeVisible()
+  await expect(stage).toHaveAttribute('data-arrangement', 'split')
   expect(await readMix()).toEqual(mix)
 
   // Simulate a second shortcut trying to click the hidden shuffle button on R.

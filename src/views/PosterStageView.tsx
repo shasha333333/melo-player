@@ -245,8 +245,7 @@ export function PosterStageView({
     reducedMotion,
   }
   const text = verse.display.activeText
-  const hasLyrics = layout.showLyrics && verse.lyrics.kind === 'timed'
-  const arrangement = hasLyrics ? mix.arrangement : 'original'
+  const arrangement = layout.showLyrics ? mix.arrangement : 'original'
   // Leave room for neighbours and the audio strip when a long verse wraps.
   const length = text?.length ?? 0
   const lineSize = arrangement === 'split'

@@ -205,8 +205,8 @@ export const AppearanceSettings = memo(function AppearanceSettings({
           keys.forEach((key) => onSetLayoutVisibility(key, DEFAULT_POSTER_LAYOUT[key]))
         }}>
         <ConfiguredChoice group="arrangement" label="舞台布局" atmosphere={atmosphere} />
-        {arrangement !== 'original' && (
-          <p className="panel-hint">没有同步歌词或隐藏歌词时，暂用经典海报。</p>
+        {arrangement !== 'original' && !layout.showLyrics && (
+          <p className="panel-hint">已隐藏歌词，开启同步歌词后恢复所选布局。</p>
         )}
         <ToggleRow
           label="顶部信息"
