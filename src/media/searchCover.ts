@@ -85,7 +85,6 @@ function fallbackSimplified(text: string): string {
   return out
 }
 
-let converterSource: 'opencc-js' | 'fallback' = 'fallback'
 
 async function getToSimplified(): Promise<Converter> {
   if (converterPromise) return converterPromise
@@ -99,12 +98,10 @@ async function getToSimplified(): Promise<Converter> {
       const createConverter = mod.Converter ?? mod.default?.Converter
       if (typeof createConverter === 'function') {
         const converter = createConverter({ from: 'hk', to: 'cn' })
-        converterSource = 'opencc-js'
         return (text: string) => converter(text)
       }
       throw new Error('Converter export not found')
     } catch (err) {
-      converterSource = 'fallback'
       console.warn('[coverSearch] opencc-js fallback:', err instanceof Error ? err.message : String(err))
       return fallbackSimplified
     }

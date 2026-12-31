@@ -10,6 +10,7 @@ import type { Polarity } from '../theme/posterTheme'
 import type { AtmosphereAudio } from './AtmosphereAudio'
 import { backgroundName, type Finish, type Mode } from '../config/modes'
 import { colorSet } from './colorSet'
+import { lockKeys } from '../config/mixOptions'
 import { readLocks, saveLocks, shuffleMix } from './mixLibrary'
 import { type Lock, type LyricParts } from '../config/mixOptions'
 import { paletteFor } from './painting'
@@ -203,10 +204,19 @@ export function useAtmosphere(
     if (locked || event.defaultPrevented || event.isComposing || event.repeat ||
         event.ctrlKey || event.altKey || event.metaKey) return
     const action = shortcutAction(event)
-    if (action !== 'nextBackground' && action !== 'previousBackground' &&
+    if (action !== 'shuffle' && action !== 'nextBackground' && action !== 'previousBackground' &&
         action !== 'randomBackground' && action !== 'resetMix') return
-    if (event.target instanceof Element && event.target.closest(typingSelector)) return
+    const checkbox = event.target instanceof HTMLInputElement && event.target.type === 'checkbox'
+    if (checkbox ? event.code === 'Space' : event.target instanceof Element && event.target.closest(typingSelector)) return
     event.preventDefault()
+    if (action === 'shuffle') {
+      if (locks.length === lockKeys.length) setCue('已锁定全部项目')
+      else {
+        shuffle()
+        setCue('已随机应用')
+      }
+      return
+    }
     if (action === 'resetMix') {
       applyPreset('original')
       setCue('已还原全部视听设置')

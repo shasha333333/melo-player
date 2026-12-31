@@ -75,7 +75,7 @@ export const LyricsEditor = memo(function LyricsEditor({
         }}
       />
       <div className="lyrics-actions">
-        <button
+        <button data-action="applyLyrics"
           className="panel-btn"
           type="button"
           onClick={() => {
@@ -84,7 +84,7 @@ export const LyricsEditor = memo(function LyricsEditor({
         >
           重新解析并应用
         </button>
-        <button className="panel-btn" type="button" onClick={() => fileInputRef.current?.click()}>
+        <button data-action="fileLyrics" className="panel-btn" type="button" onClick={() => fileInputRef.current?.click()}>
           上传歌词文件
         </button>
         <input

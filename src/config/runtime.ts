@@ -54,6 +54,17 @@ export function validate(config: Config) {
   if (!search || typeof search.order !== 'string' || !Object.hasOwn(coverOrders, search.order) ||
       typeof search.includeArtist !== 'boolean' || !Number.isInteger(search.limit) ||
       search.limit < 1 || search.limit > 10) throw Error('请检查封面搜索配置')
+  const bindings = { ...defaultBindings, ...config.bindings }
+  if (!Object.hasOwn(config.bindings, 'shuffle')) {
+    const old = bindings.randomBackground
+    if (old?.enabled && Array.isArray(old.keys) && old.keys.includes('N')) {
+      const keys = old.keys.filter(key => key !== 'N')
+      bindings.randomBackground = { keys, enabled: keys.length > 0 }
+    } else {
+      bindings.shuffle = { keys: [], enabled: false }
+    }
+  }
+  config = { ...config, bindings }
   const used = new Map<string, string>()
   for (const action of bindingActions) {
     const binding = config.bindings[action]
@@ -95,7 +106,8 @@ export let config = load()
 installBindings(config.bindings)
 
 export function saveConfig(next: Config) {
-  localStorage.setItem(storageKey, JSON.stringify(validate(next)))
+  next = validate(next)
+  localStorage.setItem(storageKey, JSON.stringify(next))
   config = next
   installBindings(next.bindings)
 }

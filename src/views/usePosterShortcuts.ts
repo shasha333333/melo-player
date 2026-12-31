@@ -1,5 +1,5 @@
 import { openConfig } from './config/route'
-import { shortcutAction, shortcutLabel } from '../config/shortcuts'
+import { activateButton, shortcutAction, shortcutLabel } from '../config/shortcuts'
 import { useEffect, useCallback, useEffectEvent, type Dispatch, type SetStateAction } from 'react'
 import type { SongQueueState } from '../queue/songQueue'
 import type { PlaybackStatus } from '../session/MeloPlayerSession'
@@ -82,6 +82,9 @@ export function usePosterShortcuts({
     }
     if (isPureMode) return
 
+    if (action?.startsWith('tab-') || action === 'manage') {
+      setOpenDrawer('settings')
+    }
     if (action === 'config') {
       event.preventDefault()
       openConfig()
@@ -101,7 +104,7 @@ export function usePosterShortcuts({
       const anchor = queue.loadingIndex ?? queue.currentIndex
       const next = anchor + (action === 'previousTrack' ? -1 : 1)
       if (next >= 0 && next < queue.entries.length) onSelectQueueEntry(next)
-    }
+    } else activateButton(action, event)
   })
 
   useEffect(() => {

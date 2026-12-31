@@ -91,6 +91,7 @@ export interface LoadedSong {
   readonly trackInfo: TrackInfo
   readonly poster: PosterCopy
   readonly playback: PlaybackState
+  readonly trackSaveFailed?: boolean
   readonly cover: CoverArtwork | null
   readonly coverAnalysis?: CoverAnalysis | null
   readonly coverLink?: string | null
@@ -128,6 +129,10 @@ export interface MeloPlayerSessionPorts {
   readonly audioEngine: AudioEngine
   readonly coverAnalyzer: CoverAnalyzer
   readonly coverFileReader?: CoverFileReader
+  readonly trackMemory?: {
+    load(file: File): TrackInfo | null
+    save(file: File, info: TrackInfo): void
+  }
   readonly coverMemory?: CoverMemory
   readonly searchCover?: (track: TrackInfo, signal: AbortSignal, saved: string | null) => AsyncIterable<OnlineCover>
   readonly reducedMotion: ReducedMotionPreference
@@ -369,7 +374,9 @@ export class MeloPlayerSession {
         ...value.artwork,
       },
     })
-    void this.findCover(value.trackInfo, value.artwork.coverLink)
+    if (value.artwork.coverLink || value.artwork.coverStorage !== 'saved') {
+      void this.findCover(value.trackInfo, value.artwork.coverLink)
+    }
   }
 
   private beginCoverOperation(): number {
@@ -529,7 +536,9 @@ export class MeloPlayerSession {
     const embeddedCover = inspected.cover ?? null
     const memory = remembered ? await remembered : null
     if (selection !== this.latestSelection) return { kind: 'stale' }
-    const artwork = await resolveArtwork(this.ports.coverAnalyzer, embeddedCover, memory)
+    const artwork = memory && typeof memory !== 'string'
+      ? { ...await resolveArtwork(this.ports.coverAnalyzer, memory, null), coverStorage: 'saved' as const }
+      : await resolveArtwork(this.ports.coverAnalyzer, embeddedCover, typeof memory === 'string' ? memory : null)
     if (selection !== this.latestSelection) return { kind: 'stale' }
 
     let durationSeconds: number
@@ -571,7 +580,7 @@ export class MeloPlayerSession {
     return {
       kind: 'resolved',
       value: {
-        trackInfo: createTrackInfo(file.name, inspected.tags),
+        trackInfo: this.ports.trackMemory?.load(file) ?? createTrackInfo(file.name, inspected.tags),
         embeddedCover,
         artwork,
         durationSeconds,
@@ -637,11 +646,12 @@ export class MeloPlayerSession {
       coverAnalysis: analysis,
       coverColorUnavailable: false,
       coverLink: link ?? null,
+      coverStorage: 'saving',
     })
   }
 
   async restoreEmbeddedCover(signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted || !this.canEditCover() || !this.state.song?.coverLink) return
+    if (signal?.aborted || !this.canEditCover() || !this.state.song?.coverStorage) return
     const operation = this.beginCoverOperation()
     const artwork = await resolveArtwork(this.ports.coverAnalyzer, this.embeddedCover, null)
     if (operation !== this.coverEpoch || signal?.aborted || !this.canEditCover()) return
@@ -657,20 +667,16 @@ export class MeloPlayerSession {
     const source = this.sourceFile
     if (!this.canEditCover() || !source || !song) return
     if (song.coverStorage !== 'save-error' && song.coverStorage !== 'clear-error') return
-    const coverStorage = song.coverLink ? 'saving' : 'clearing'
+    const coverStorage = song.coverStorage === 'save-error' ? 'saving' : 'clearing'
     this.setState({ ...this.state, song: { ...song, coverStorage } })
-    await this.storeArtwork(source, song.cover, song.coverLink ?? null)
+    await this.storeArtwork(source, song.cover, coverStorage === 'saving' ? song.coverLink ?? song.cover : null)
   }
 
   private async commitArtwork(artwork: DisplayArtwork): Promise<void> {
     const song = this.state.song
     const source = this.sourceFile
     if (!song || !source) return
-    // A temporary local replacement supersedes any previous download, even if
-    // removal of that download had failed or was still being committed.
-    const forget = song.coverLink || song.coverStorage === 'clearing' || song.coverStorage === 'clear-error'
-    const coverStorage = artwork.coverStorage === 'saved' ? 'saved'
-      : artwork.coverLink ? 'saving' : forget ? 'clearing' : null
+    const coverStorage = artwork.coverStorage ?? (artwork.coverLink ? 'saving' : 'clearing')
     this.setState({
       ...this.state,
       song: { ...song, ...artwork, coverStorage },
@@ -679,20 +685,22 @@ export class MeloPlayerSession {
         : this.state.theme,
       coverError: null,
     })
-    if (coverStorage === 'saving' || coverStorage === 'clearing') await this.storeArtwork(source, artwork.cover, artwork.coverLink)
+    if (coverStorage === 'saving' || coverStorage === 'clearing') {
+      await this.storeArtwork(source, artwork.cover, coverStorage === 'saving' ? artwork.coverLink ?? artwork.cover : null)
+    }
   }
 
-  private async storeArtwork(source: File, cover: CoverArtwork | null, link: string | null) {
+  private async storeArtwork(source: File, cover: CoverArtwork | null, value: string | CoverArtwork | null) {
     // A newer download can fail before it replaces the displayed image. Only
     // another committed write supersedes the storage result for this artwork.
     const write = ++this.coverWriteEpoch
     let coverStorage: CoverStorage
     try {
       if (!this.ports.coverMemory) throw new Error('Cover storage unavailable')
-      await this.ports.coverMemory.write(source, link)
-      coverStorage = link ? 'saved' : null
+      await this.ports.coverMemory.write(source, value)
+      coverStorage = value ? 'saved' : null
     } catch {
-      coverStorage = link ? 'save-error' : 'clear-error'
+      coverStorage = value ? 'save-error' : 'clear-error'
     }
     const { song } = this.state
     if (write !== this.coverWriteEpoch || this.sourceFile !== source || !song || song.cover !== cover) return
@@ -726,9 +734,13 @@ export class MeloPlayerSession {
       return
     }
 
+    let trackSaveFailed = false
+    try {
+      if (this.sourceFile) this.ports.trackMemory?.save(this.sourceFile, trackInfo)
+    } catch { trackSaveFailed = true }
     this.setState({
       ...this.state,
-      song: { ...song, trackInfo, poster: createPosterCopy(trackInfo) },
+      song: { ...song, trackSaveFailed, trackInfo, poster: createPosterCopy(trackInfo) },
     })
   }
 

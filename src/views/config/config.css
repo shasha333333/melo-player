@@ -68,12 +68,12 @@
   gap: 6px;
 }
 .config-line { min-height: 42px; border-bottom: 1px solid var(--rule) }
-.config-line > span { flex-shrink: 0 }
+.config-line > span { max-width: 47%; overflow-wrap: anywhere }
 .config-keys { display: flex; flex-wrap: wrap; margin-left: auto; gap: 4px; justify-content: end }
 .config-keys span { background: var(--wash); border-radius: 4px; font-size: 12px }
 .config-keys button + button { opacity: .6; padding-left: 1px }
 .config-select { padding: 14px 18px 4px }
-.config-select select { max-width: 47%; height: 28px }
+.config-select select { width: 100%; height: 28px }
 .config-filter {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -138,4 +138,13 @@
   .config-item, .config-panel footer { padding: 6px 9px }
   .config-panel .config-select { padding-top: 4px }
   .config-panel .config-note { margin-block: 2px }
+}
+
+.shortcut-search {
+  margin: 10px 17px 0;
+  padding: 7px 10px;
+  background: var(--wash);
+  color: inherit;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
 }

@@ -4,7 +4,6 @@ import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { categories } from '../config/options'
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 
-import { readLibrary, writeLibrary } from '../atmosphere/mixLibrary'
 import { lockKeys } from '../config/mixOptions'
 import { MODES, MODE_GROUPS, type Mode } from '../config/modes'
 import { matchingPreset } from '../atmosphere/preferences'
@@ -13,7 +12,6 @@ import type { AppearanceSettingsProps } from './AppearanceSettings'
 import { MixSettings } from './MixSettings'
 import { PresetSettings, type PresetSettingsProps } from './PresetSettings'
 import { SettingsIcon } from './SettingsIcon'
-import { SettingsSection } from './SettingsSection'
 
 interface SettingsBodyProps {
   song: ReactNode
@@ -24,17 +22,11 @@ interface SettingsBodyProps {
   settings: PresetSettingsProps & AppearanceSettingsProps & { atmosphere: AtmosphereControls }
 }
 
-function loadLegacyMixes() {
-  try { return readLibrary() } catch { return null }
-}
-
 export function SettingsBody(content: SettingsBodyProps) {
   const id = useId()
   const [tab, setTab] = useRememberedChoice('settings-tab', categories.map(item => item.key), 'appearance')
   const current = categories.findIndex(item => item.key === tab)
   const [managing, setManaging] = useState(false)
-  const [legacy, setLegacy] = useState(loadLegacyMixes)
-  const [legacyError, setLegacyError] = useState('')
   const { atmosphere, presets, associatedPresetId, themeStrategy, motion, layout,
     onApplyPreset, onRestoreDefaultAppearance, ...actions } = content.settings
   const { preferences, applyMix, applyPreset } = atmosphere
@@ -59,18 +51,6 @@ export function SettingsBody(content: SettingsBodyProps) {
   function changeTab(index: number) {
     setManaging(false)
     setTab(categories[index].key)
-  }
-
-  function removeLegacy(index: number) {
-    if (!legacy || !window.confirm('删除旧搭配「' + legacy[index].name + '」？')) return
-    const remaining = legacy.filter((_, i) => i !== index)
-    try {
-      writeLibrary(remaining)
-      setLegacy(remaining)
-      setLegacyError('')
-    } catch {
-      setLegacyError('无法删除旧搭配，请检查本机存储权限。')
-    }
   }
 
   function handleKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -130,14 +110,13 @@ export function SettingsBody(content: SettingsBodyProps) {
           </select>
           <SettingsIcon name="down" />
         </div>
-        <button type="button" title={shuffleLabel} aria-label={shuffleLabel} disabled={allLocked}
+        <button type="button" title={shuffleLabel + '（' + shortcutLabel('shuffle') + '）'} aria-keyshortcuts={SHORTCUTS.shuffle.join(' ')} aria-label={shuffleLabel} disabled={allLocked}
           onClick={(event) => {
-            // Only direct activation may shuffle the mix, never a shortcut forwarding .click().
             if (event.isTrusted) atmosphere.shuffle()
           }}>
           <SettingsIcon name="shuffle" />
         </button>
-        <button type="button" aria-label="管理预设与随机锁定" title="管理预设与随机锁定"
+        <button data-action="manage" type="button" aria-label="管理预设与随机锁定" title="管理预设与随机锁定"
           aria-expanded={managing} aria-controls={id + 'manage'}
           onClick={() => setManaging(!managing)}>
           <SettingsIcon name={managing ? 'close' : 'settings'} />
@@ -149,7 +128,7 @@ export function SettingsBody(content: SettingsBodyProps) {
       </div>
       <div className="settings-nav" role="tablist" aria-label="设置分类" hidden={managing}>
         {categories.map(({ key, label }, index) => (
-          <button type="button" role="tab" key={key} id={id + key}
+          <button data-action={'tab-' + key} type="button" role="tab" key={key} id={id + key}
             aria-selected={current === index} aria-controls={id + key + '-panel'}
             tabIndex={current === index ? 0 : -1} onClick={() => changeTab(index)}
             onKeyDown={(event) => handleKey(event, index)}>
@@ -166,6 +145,7 @@ export function SettingsBody(content: SettingsBodyProps) {
       ))}
       <div id={id + 'manage'} className="settings-scroll" hidden={!managing}>
         <PresetSettings
+          unchanged={!!matches}
           presets={presets}
           mix={preferences}
           associatedPresetId={associatedPresetId}
@@ -182,19 +162,6 @@ export function SettingsBody(content: SettingsBodyProps) {
           }}
         />
         <MixSettings controls={atmosphere} />
-        {legacy === null && <p className="panel-hint">无法读取本机旧搭配，已保留原记录。</p>}
-        {legacy && legacy.length > 0 && (
-          <SettingsSection name="mix-library" title="旧视听搭配" summary={legacy.length + ' 套'} error={legacyError}>
-            <p className="panel-hint">点击应用，再用「另存为」保存完整预设。</p>
-            {legacy.map((item, index) => (
-              <div className="preset-save-row" key={item.name}>
-                <button className="panel-btn" type="button" onClick={() => applyMix(item.value)}>{item.name}</button>
-                <button className="panel-btn" type="button" onClick={() => removeLegacy(index)}>删除</button>
-              </div>
-            ))}
-            {legacyError && <p role="alert" className="panel-hint">{legacyError}</p>}
-          </SettingsSection>
-        )}
       </div>
     </>
   )

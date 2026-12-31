@@ -412,7 +412,7 @@ export function PosterStageView({
               </span>
             )}
           </span>
-          <button
+          <button data-action="notice"
             className="recording-notice__dismiss"
             type="button"
             aria-label="关闭录制提示"
@@ -424,7 +424,7 @@ export function PosterStageView({
       )}
 
       {editing && (
-        <button className="config-play" type="button" onClick={playback.status === 'playing' ? onPause : onPlay}
+        <button data-action="playback" className="config-play" type="button" onClick={playback.status === 'playing' ? onPause : onPlay}
           aria-label={actionLabel}><PlaybackIcon status={playback.status} /> {actionLabel}</button>
       )}
       {!isPureMode && !editing && (
@@ -497,6 +497,7 @@ export function PosterStageView({
             />
           }
           controlsLocked={recordingLocked}
+          trackSaveFailed={song.trackSaveFailed}
           trackInfo={song.trackInfo}
           themeStrategy={theme.strategy}
           motion={motion}

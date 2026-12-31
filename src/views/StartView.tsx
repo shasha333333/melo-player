@@ -54,7 +54,7 @@ export function StartView({
       <p className="app-shell__tagline">本地优先的歌词海报播放器</p>
 
       <div className="start-actions">
-        <button
+        <button data-action="chooseSong"
           className="start-actions__primary"
           type="button"
           onClick={() => {
@@ -92,7 +92,7 @@ export function StartView({
           <section className="start-directory" aria-label="音乐文件夹">
             {directoryState.kind === 'ready' ? (
               <>
-                <button
+                <button data-action="directory"
                   className="start-directory__label start-directory__location"
                   type="button"
                   onClick={onChooseDirectory}
@@ -109,7 +109,7 @@ export function StartView({
                 <p className="start-directory__label">
                   请重新授权访问「{directoryState.directoryName}」，以读取歌曲和同目录 LRC。
                 </p>
-                <button
+                <button data-action="authorize"
                   className="start-actions__secondary"
                   type="button"
                   onClick={onRequestDirectoryAccess}
@@ -123,7 +123,7 @@ export function StartView({
                 <p className="start-actions__error" role="alert">
                   {directoryState.message}
                 </p>
-                <button
+                <button data-action="directory"
                   className="start-actions__secondary"
                   type="button"
                   onClick={onChooseDirectory}
@@ -133,7 +133,7 @@ export function StartView({
                 </button>
               </>
             ) : (
-              <button
+              <button data-action="directory"
                 className="start-actions__secondary"
                 type="button"
                 onClick={onChooseDirectory}

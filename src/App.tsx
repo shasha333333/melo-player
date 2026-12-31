@@ -12,7 +12,7 @@ import { HtmlAudioEngine } from './media/HtmlAudioEngine'
 import { MusicMetadataInspector } from './media/MusicMetadataInspector'
 import { TextLyricsFileReader } from './media/TextLyricsFileReader'
 import type { RecordingPlayback } from './recording/recordingFlow'
-import { BrowserCoverMemory } from './storage/BrowserCoverMemory'
+import { BrowserCoverMemory, trackMemory } from './storage/BrowserCoverMemory'
 import { BrowserAppearanceStorage } from './storage/BrowserAppearanceStorage'
 import { BrowserLastPlayedStorage } from './storage/BrowserLastPlayedStorage'
 import { MeloPlayerSession, type PlaybackStatus } from './session/MeloPlayerSession'
@@ -31,6 +31,7 @@ const session = new MeloPlayerSession({
   audioEngine,
   coverAnalyzer: new CanvasCoverAnalyzer(),
   coverFileReader: new ImageCoverFileReader(),
+  trackMemory,
   coverMemory: new BrowserCoverMemory(),
   searchCover,
   reducedMotion: new ReducedMotionMediaQuery(),

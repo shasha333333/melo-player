@@ -3,11 +3,12 @@ import { rememberPreferences, restorePreferences } from '../../atmosphere/prefer
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ResolvedTheme } from '../../theme/posterTheme'
 import { config, coverOrders, defaults, reconcileMix, saveConfig, validate, type Config } from '../../config/runtime'
-import { shortcutAction } from '../../config/shortcuts'
+import { activateButton, shortcutAction } from '../../config/shortcuts'
 import { SettingsIcon } from '../SettingsIcon'
 import { useConfigExit, type Preview } from './route'
 import { OptionEditor } from './OptionEditor'
 import { ShortcutEditor } from './ShortcutEditor'
+import { useSelectWheel } from '../useSelectWheel'
 import './config.css'
 
 function download(draft: Config) {
@@ -24,6 +25,7 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
   loaded: boolean
   onPreview: (value: Preview | null) => void
 }) {
+  const panelRef = useSelectWheel()
   const [draft, setDraft] = useState(config)
   const [tab, setTab] = useRememberedChoice('config-options', [true, false, 'cover'] as const, false)
   const search = draft.coverSearch
@@ -60,7 +62,9 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
       if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return
-      if (event.key === 'Escape' || shortcutAction(event) === 'config') {
+      const action = shortcutAction(event)
+      activateButton(action, event)
+      if (!event.defaultPrevented && (event.key === 'Escape' || action === 'config')) {
         event.preventDefault()
         exit()
       }
@@ -69,15 +73,15 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
     return () => window.removeEventListener('keydown', key)
   }, [exit])
   return (
-    <aside aria-label="配置管理" className={'control-panel settings-panel config-panel ' + theme.polarity}
+    <aside ref={panelRef} aria-label="配置管理" className={'control-panel settings-panel config-panel ' + theme.polarity}
       style={theme.tokens as CSSProperties}>
       <header className="settings-toolbar">
         <div><small>MELO / CONFIG</small><h2>配置管理</h2></div>
-        <button aria-label="取消并关闭" title="取消并关闭" onClick={() => exit()}><SettingsIcon name="close" /></button>
+        <button data-action="closeConfig" aria-label="取消并关闭" title="取消并关闭" onClick={() => exit()}><SettingsIcon name="close" /></button>
       </header>
       <div role="tablist" aria-label="配置类别" className="settings-nav">
         {([[false, '快捷键'], [true, '可选项'], ['cover', '封面搜索']] as const).map(([key, label]) => (
-          <button role="tab" key={label} aria-selected={tab === key}
+          <button data-action={'config-' + key} role="tab" key={label} aria-selected={tab === key}
             onClick={() => { setTab(key); setMessage(''); onPreview(null) }}>{label}</button>
         ))}
       </div>
@@ -101,8 +105,8 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
                 <option key={i} value={i + 1}>{i + 1} 条结果</option>)}
             </select>
           </label>
-          <p className="config-note">按 iTunes 返回顺序逐张尝试，遇到重复图片会跳过。整轮都不可用时再按下一项搜索，缺少专辑名时跳过专辑。</p>
-          <p className="config-note">下次打开歌曲时生效。已有直链的歌曲直接联网取图，不再搜索。只保存网址，不保存图片。</p>
+          <p className="config-note">按 iTunes 返回顺序逐张尝试，遇到重复图片会跳过。没有匹配项时再按下一项搜索，缺少专辑名时跳过专辑。</p>
+          <p className="config-note">下次打开歌曲时生效。已有直链的歌曲直接联网取图，不再搜索。本地封面优先，在线封面只保存网址。</p>
         </div>
       ) : tab ? <OptionEditor key={revision} options={draft.options} loaded={loaded} onPreview={onPreview}
         change={value => { setDraft({ ...draft, options: value }); setMessage('') }} /> :
@@ -123,11 +127,11 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
               attempt(() => replace(validate(data)))
             } catch { setMessage('请导入有效的 Melo JSON 文件（不超过 500 KB）') }
           }} />
-        <button onClick={() => input.current?.click()}>导入</button>
-        <button onClick={() => attempt(() => download(draft))}>导出</button>
-        <button onClick={() => replace(defaults)}>恢复默认</button>
-        <button onClick={() => exit()}>取消</button>
-        <button className="config-save" onClick={() => attempt(save)}>保存</button>
+        <button data-action="importConfig" onClick={() => input.current?.click()}>导入</button>
+        <button data-action="exportConfig" onClick={() => attempt(() => download(draft))}>导出</button>
+        <button data-action="resetConfig" onClick={() => replace(defaults)}>恢复默认</button>
+        <button data-action="cancelConfig" onClick={() => exit()}>取消</button>
+        <button data-action="saveConfig" className="config-save" onClick={() => attempt(save)}>保存</button>
       </footer>
     </aside>
   )

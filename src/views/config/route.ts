@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { shortcutAction } from '../../config/shortcuts'
+import { activateButton, shortcutAction } from '../../config/shortcuts'
 import type { Group, Item } from '../../config/runtime'
 
 export type Preview = { group: Group; row: Item }
@@ -35,7 +35,7 @@ export function useConfigRoute(loaded: boolean) {
       if (shortcutAction(event) === 'config') {
         event.preventDefault()
         openConfig()
-      }
+      } else activateButton(shortcutAction(event), event)
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)

@@ -180,13 +180,23 @@ export const AppearanceSettings = memo(function AppearanceSettings({
   atmosphere, themeStrategy, layout, onSelectTheme, onSetLayoutVisibility,
 }: VisualProps) {
   const { preferences, select, applyMix } = atmosphere
-  const { arrangement, colors, temperature } = preferences
+  const panelId = useId()
+  const { setPercent } = atmosphere
+  const { arrangement, colors, temperature, background, strength } = preferences
   const warmth = temperatureValue(temperature)
   const temperatureId = useId()
   const keys = Object.keys(DEFAULT_POSTER_LAYOUT) as LayoutToggleKey[]
   const visibleCount = keys.filter((key) => layout[key]).length
   return (
     <>
+      <SettingsSection name="background" title="背景" summary={backgroundName(background)}
+        {...layerReset(atmosphere, 'background')}>
+          <ConfiguredChoice group="background" label="背景" atmosphere={atmosphere} />
+          {background !== 'original' && (
+            <MotionSlider id={panelId + '-scene-power'} label="背景强度" min={0} max={100}
+              percent={strength.background} onChange={(value) => setPercent('background', value)} />
+          )}
+      </SettingsSection>
       <SettingsSection name="palette" title="配色" summary={COLOR_SETS[colors]}
         resetDisabled={themeStrategy === 'follow-cover' && colors === 'original' && !warmth}
         onReset={() => {
@@ -300,6 +310,20 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
 
   return (
     <>
+      <SettingsSection name="lyric-shortcuts" title="快捷组合">
+        <div className="atmo-choice">
+          <label htmlFor={id + '-style'}>歌词样式</label>
+          <select id={id + '-style'} value={styles.findIndex(row => row.id === shortcut) === styleIndex ? shortcut : shortcut + ':' + styleIndex}
+            onChange={event => setStyle(choiceKey(styles[event.currentTarget.selectedIndex]))}>
+            {styles.map((style, i) => <option key={i} value={styles.findIndex(row => row.id === style.id) === i ? style.id : style.id + ':' + i}>{style.name}</option>)}
+          </select>
+        </div>
+        <p className="panel-hint">应用后会替换本页的效果、强度和计时设置。</p>
+        <button data-action="lyricsStyle" type="button" className="panel-btn"
+          onClick={() => setLyrics(lyricStyles[shortcut], defaultLyricLevels)}>
+          应用组合
+        </button>
+      </SettingsSection>
       <SettingsSection name="lyric-layout" title="排版" summary={LINE_LAYOUTS[parts.lines]} {...reset('lines')}>
         <Choice label="歌词排版" choices={LINE_LAYOUTS} value={parts.lines}
           onChange={(lines) => setLyrics({ lines })} />
@@ -376,20 +400,6 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
         <p className="panel-hint panel-hint--muted">负值提前，正值延后。只调整行内高亮。</p>
       </SettingsSection>
 
-      <SettingsSection name="lyric-shortcuts" title="快捷组合">
-        <div className="atmo-choice">
-          <label htmlFor={id + '-style'}>歌词样式</label>
-          <select id={id + '-style'} value={styles.findIndex(row => row.id === shortcut) === styleIndex ? shortcut : shortcut + ':' + styleIndex}
-            onChange={event => setStyle(choiceKey(styles[event.currentTarget.selectedIndex]))}>
-            {styles.map((style, i) => <option key={i} value={styles.findIndex(row => row.id === style.id) === i ? style.id : style.id + ':' + i}>{style.name}</option>)}
-          </select>
-        </div>
-        <p className="panel-hint">应用后会替换本页的效果、强度和计时设置。</p>
-        <button type="button" className="panel-btn"
-          onClick={() => setLyrics(lyricStyles[shortcut], defaultLyricLevels)}>
-          应用组合
-        </button>
-      </SettingsSection>
     </>
   )
 }
@@ -440,14 +450,6 @@ export const EffectsSettings = memo(function EffectsSettings({
 
   return (
     <>
-      <SettingsSection name="background" title="背景" summary={backgroundName(background)}
-        {...layerReset(atmosphere, 'background')}>
-          <ConfiguredChoice group="background" label="背景" atmosphere={atmosphere} />
-          {background !== 'original' && (
-            <MotionSlider id={panelId + '-scene-power'} label="背景强度" min={0} max={100}
-              percent={strength.background} onChange={(value) => setPercent('background', value)} />
-          )}
-      </SettingsSection>
       {EFFECTS.map(({ key, label }) => (
         <SettingsSection key={key} name={key} title={label} {...layerReset(atmosphere, key)}>
           <ConfiguredChoice group={key} label={label} atmosphere={atmosphere} />

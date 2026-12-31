@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { keyName, bindingActions, bindingNames, type Action, type Bindings } from '../../config/shortcuts'
 
 export function ShortcutEditor({ bindings, change }: { bindings: Bindings; change: (value: Bindings) => void }) {
+  const [query, setQuery] = useState('')
   const [capture, setCapture] = useState('')
   const [error, setError] = useState('')
   function update(action: Action, keys: string[], enabled: boolean) {
@@ -32,24 +33,27 @@ export function ShortcutEditor({ bindings, change }: { bindings: Bindings; chang
   }
   return (
     <>
+      <input className="shortcut-search" type="search" aria-label="搜索按钮" placeholder="搜索按钮或按键"
+        value={query} onChange={event => setQuery(event.target.value)} />
       <div className="settings-scroll">
-        <p className="config-note">点击键名后按下新键。用 ＋ 添加，× 清除。</p>
+        <p className="config-note">用 ＋ 添加，× 清除。按钮在可见且可用时响应，多行列表先聚焦目标行。</p>
         {bindingActions.map(action => {
           const { keys, enabled } = bindings[action]
           const label = bindingNames[action]
+          if (![label, ...keys].some(value => value.toLowerCase().includes(query.trim().toLowerCase()))) return null
           return <div className="config-line" key={action}>
             <span>{label}</span>
             <div className="config-keys">
               {[...keys, ...(keys.length < 5 ? [''] : [])].map((key, i) => {
-                const token = action + i
+                const token = action + ':' + i
                 return <span key={token}>
-                  <button aria-label={label + (key ? ' ' + key : ' 添加按键')}
+                  <button data-action={key ? 'editKey' : 'addKey'} aria-label={label + (key ? ' ' + key : ' 添加按键')}
                     onClick={() => { setError(''); setCapture(token) }}
                     onBlur={() => setCapture('')}
                     onKeyDown={event => { if (capture === token) record(event, action, i) }}>
                     {capture === token ? '请按键' : key || '＋'}
                   </button>
-                  {key && <button aria-label={'清除' + label + key}
+                  {key && <button data-action="clearKey" aria-label={'清除' + label + key}
                     onClick={() => update(action, keys.filter(k => k !== key), enabled && keys.length > 1)}>×</button>}
                 </span>
               })}

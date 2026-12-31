@@ -4,7 +4,7 @@ import { SettingsIcon } from './SettingsIcon'
 
 const KEY = 'melo-player.settings-folds.v1'
 
-const DEFAULT_FOLDS = ['motion', 'mix-library', 'lyric-font', 'lyric-shortcuts']
+const DEFAULT_FOLDS = ['motion', 'lyric-font', 'lyric-shortcuts']
 
 function collapsedGroups() {
   try {
@@ -63,7 +63,7 @@ export function SettingsSection({ name, title, summary, error, onReset, resetDis
         {children}
       </details>
       {onReset && (
-        <button className="settings-reset" type="button" title={'恢复默认' + title}
+        <button data-action={'reset-' + name} className="settings-reset" type="button" title={'恢复默认' + title}
           aria-label={'恢复默认' + title} disabled={resetDisabled} onClick={onReset}>
           <SettingsIcon name="reset" />
         </button>

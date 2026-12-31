@@ -173,7 +173,7 @@ export const QueueDrawer = memo(function QueueDrawer({
             })
             return (
               <li key={`${entry.fileName}-${index}`}>
-                <button
+                <button data-action="selectSong"
                   ref={position === scrollPosition ? targetRef : undefined}
                   type="button"
                   className={`queue-item${isCurrent ? ' queue-item--current' : ''}${isActive ? ' queue-item--active' : ''}`}

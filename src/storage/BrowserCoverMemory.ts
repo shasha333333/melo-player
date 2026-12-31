@@ -1,4 +1,5 @@
-import type { CoverMemory } from '../session/ports'
+import type { TrackInfo } from '../session/trackInfo'
+import type { CoverMemory, CoverArtwork } from '../session/ports'
 
 const DATABASE = 'melo-player.cover-memory'
 const STORE = 'track-covers'
@@ -91,13 +92,17 @@ export class BrowserCoverMemory implements CoverMemory {
       // A second paste can enqueue another write while this track is being reopened.
       while (this.pending.has(key)) await this.pending.get(key)?.catch(() => {})
       const value: unknown = await transaction('readonly', (store) => store.get(key))
-      return valid(value) ? value : null
+      if (valid(value)) return value
+      if (value && typeof value === 'object' && 'data' in value &&
+          value.data instanceof Uint8Array && value.data.length &&
+          (!('mimeType' in value) || typeof value.mimeType === 'string')) return value as CoverArtwork
+      return null
     } catch {
       return null
     }
   }
 
-  async write(file: File, value: string | null) {
+  async write(file: File, value: string | CoverArtwork | null) {
     const key = trackKey(file)
     const previous = this.pending.get(key) ?? Promise.resolve()
     const operation = previous.catch(() => {}).then(async () => {
@@ -111,4 +116,20 @@ export class BrowserCoverMemory implements CoverMemory {
       if (this.pending.get(key) === operation) this.pending.delete(key)
     }
   }
+}
+
+export const trackMemory = {
+  load(file: File): TrackInfo | null {
+    try {
+      const info = JSON.parse(localStorage.getItem('melo.track.' + trackKey(file)) ?? 'null')
+      if (typeof info?.title !== 'string' || !info.title.trim()) return null
+      if (['artist', 'album', 'year', 'subtitle', 'serial'].some(
+        key => key in info && typeof info[key] !== 'string',
+      )) return null
+      return info
+    } catch { return null }
+  },
+  save(file: File, info: TrackInfo) {
+    localStorage.setItem('melo.track.' + trackKey(file), JSON.stringify(info))
+  },
 }

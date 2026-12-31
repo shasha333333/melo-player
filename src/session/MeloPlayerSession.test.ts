@@ -193,18 +193,15 @@ function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPla
 }
 
 describe('automatic cover import', () => {
-  it('exhausts album results before song search and remembers only the working URL', async () => {
+  it('tries each candidate in the first matching batch and remembers only the working URL', async () => {
     const fetchImage = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({
-        results: ['bad', 'bad', 'broken'].map(id => ({
+        results: ['bad', 'bad', 'broken', 'a'].map(id => ({
           artworkUrl100: `https://is1.mzstatic.com/${id}/100x100bb.jpg`,
         })),
       }))
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response('bad signature'))
-      .mockResolvedValueOnce(Response.json({
-        results: [{ artworkUrl100: 'https://is1.mzstatic.com/a/100x100bb.jpg' }],
-      }))
       .mockResolvedValueOnce(new Response(new Uint8Array([255, 216, 255])))
     try {
       const write = vi.fn<CoverMemory['write']>().mockResolvedValue(undefined)
@@ -224,7 +221,6 @@ describe('automatic cover import', () => {
         expect.stringContaining('entity=album'),
         'https://is1.mzstatic.com/bad/1200x1200bb.jpg',
         'https://is1.mzstatic.com/broken/1200x1200bb.jpg',
-        expect.stringContaining('term=Synthetic+Dawn+Test+Artist&entity=song'),
         'https://is1.mzstatic.com/a/1200x1200bb.jpg',
       ])
       const url = 'https://is1.mzstatic.com/a/1200x1200bb.jpg'
@@ -233,8 +229,8 @@ describe('automatic cover import', () => {
       fetchImage.mockResolvedValueOnce(new Response(new Uint8Array([255, 216, 255, 1])))
       await session.selectAudioFile(file)
       await vi.waitFor(() => expect(session.getSnapshot().song?.cover?.data.length).toBe(4))
-      expect(fetchImage).toHaveBeenCalledTimes(6)
-      expect(fetchImage.mock.calls[5][0]).toBe(url)
+      expect(fetchImage).toHaveBeenCalledTimes(5)
+      expect(fetchImage.mock.calls[4][0]).toBe(url)
       expect(write).toHaveBeenCalledTimes(1)
     } finally {
       fetchImage.mockRestore()

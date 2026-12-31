@@ -1,5 +1,5 @@
 import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
-import { memo, useEffect, useId, useRef, type ReactNode } from 'react'
+import { memo, useId, type ReactNode } from 'react'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import type { LyricsState } from '../lyrics/lyrics'
 import type { TrackInfo, TrackInfoField } from '../session/MeloPlayerSession'
@@ -11,6 +11,7 @@ import { SettingsIcon } from './SettingsIcon'
 import { SettingsBody } from './SettingsBody'
 import { SettingsSection } from './SettingsSection'
 import { TrackInfoEditor } from './TrackInfoEditor'
+import { useSelectWheel } from './useSelectWheel'
 import './settings.css'
 
 interface SettingsDrawerProps extends SettingsFormProps {
@@ -27,6 +28,7 @@ interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps
   readonly coverTrack: string
   readonly changingTrack: boolean
   readonly controlsLocked: boolean
+  readonly trackSaveFailed?: boolean
   readonly trackInfo: TrackInfo
   readonly lyrics: LyricsState
   readonly lyricsError: string | null
@@ -48,55 +50,6 @@ interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps
   readonly onHideUi: () => void
 }
 
-function useSelectWheel() {
-  const panelRef = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    const panel = panelRef.current
-    if (!panel) return
-    let previous: HTMLSelectElement | null = null
-    let distance = 0
-    let lastTime = 0
-
-    function onWheel(event: WheelEvent) {
-      if (event.defaultPrevented || !event.cancelable || event.ctrlKey || event.metaKey ||
-          event.shiftKey || event.altKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-
-      const target = event.target
-      const select = target instanceof HTMLSelectElement ? target
-        : target instanceof Element ? target.closest('.settings-selector')?.querySelector('select') : null
-      if (!select || select.multiple || select.matches(':disabled') || select.closest('[inert]')
-          || (CSS.supports('selector(select:open)') && select.matches(':open'))) return
-
-      // Keep the pointer over the same field, including at the ends of its option list.
-      event.preventDefault()
-      const direction = Math.sign(event.deltaY)
-      if (select !== previous || event.timeStamp - lastTime > 180 || distance * direction < 0) {
-        distance = 0
-      }
-      previous = select
-      lastTime = event.timeStamp
-      // Accumulate small trackpad deltas, but move at most one option per wheel event.
-      distance += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : direction * 40
-      if (Math.abs(distance) < 40) return
-      distance = 0
-
-      const options = select.options
-      let index = select.selectedIndex + direction
-      while (options[index]?.matches(':disabled')) index += direction
-      if (!options[index]) return
-      select.selectedIndex = index
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    }
-
-    // React's delegated wheel listener is passive, so cancel panel scrolling here.
-    panel.addEventListener('wheel', onWheel, { passive: false })
-    return () => panel.removeEventListener('wheel', onWheel)
-  }, [])
-
-  return panelRef
-}
-
 export function SettingsDrawer(props: SettingsDrawerProps) {
   const {
     isOpen, onToggleOpen, queueDrawer, playbackControl, recordingControl, progressControl,
@@ -106,7 +59,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
   const panelRef = useSelectWheel()
   return (
     <div className="ui-control-anchor">
-      <button
+      <button data-action="settings"
         className="floating-toggle-btn"
         type="button"
         aria-label="设置"
@@ -176,6 +129,7 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
         settings={props}
         song={
           <>
+            {props.trackSaveFailed && <p role="alert" className="panel-hint">歌曲文字未能保存到本机。</p>}
             <TrackInfoEditor
               key={`track-${props.coverTrack}`}
               trackInfo={trackInfo}
@@ -219,7 +173,7 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
           >
             {active && coverTuner}
             <div className="display-actions settings-export-actions">
-              <button
+              <button data-action="exportCover"
                 className="panel-btn"
                 type="button"
                 disabled={props.exportDisabled}
@@ -227,7 +181,7 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
               >
                 导出封面
               </button>
-              <button className="panel-btn" type="button" onClick={onChooseCoverFolder}>
+              <button data-action="folder" className="panel-btn" type="button" onClick={onChooseCoverFolder}>
                 选择保存文件夹
               </button>
             </div>
@@ -245,7 +199,7 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
 
       <div className="settings-display" role="group" aria-label="展示控制">
         <div className="display-actions">
-          <button className="panel-btn" type="button" onClick={onToggleFullscreen}
+          <button data-action="fullscreen" className="panel-btn" type="button" onClick={onToggleFullscreen}
             aria-label={isFullscreen ? '退出全屏' : '进入全屏'}>
             <SettingsIcon name={isFullscreen ? 'exit' : 'fullscreen'} />
             {isFullscreen ? '退出全屏' : '全屏'}

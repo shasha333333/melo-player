@@ -41,7 +41,7 @@ export const CoverEditor = memo(function CoverEditor({
   const error = problem ?? (busy ? null : coverError)
   const saving = coverStorage === 'saving' || coverStorage === 'clearing'
   const storageError = coverStorage === 'save-error' ? '图片已应用，本机保存失败。'
-    : coverStorage === 'clear-error' ? '旧直链清除失败，重开歌曲时可能恢复。' : null
+    : coverStorage === 'clear-error' ? '旧封面清除失败，重开歌曲时可能恢复。' : null
   const summary = saving ? '正在保存' : busy ? '正在导入' : storageError ? '本机存储失败'
     : coverMissing ? '无封面' : coverLink ? '直链已保存' : '已有封面'
 
@@ -148,7 +148,7 @@ export const CoverEditor = memo(function CoverEditor({
             if (!busy) void apply(value)
           }}
         />
-        <button
+        <button data-action="importCover"
           className="panel-btn"
           type="button"
           disabled={locked || busy || !value.trim()}
@@ -158,7 +158,7 @@ export const CoverEditor = memo(function CoverEditor({
         </button>
       </div>
       <div className="cover-actions">
-        <button className="panel-btn" type="button" disabled={locked} onClick={() => fileInput.current?.click()}>
+        <button data-action="localCover" className="panel-btn" type="button" disabled={locked} onClick={() => fileInput.current?.click()}>
           选择本地图片
         </button>
         <input
@@ -178,25 +178,25 @@ export const CoverEditor = memo(function CoverEditor({
         />
       </div>
       <p id={hintId} className="panel-hint panel-hint--muted">
-        直链需允许跨域，限 10 MB，仅保存直链，重开时联网取图。选择或粘贴本地图片仅本次有效。
+        直链需允许跨域，限 10 MB，仅保存直链，重开时联网取图。选择或粘贴的图片保存在本机。
       </p>
-      {(coverLink || saving || storageError) && (
+      {(coverStorage || coverLink) && (
         <div className="cover-memory-status">
           {storageError ? (
             <>
               <span role="alert">{storageError}</span>
-              <button type="button" disabled={locked || busy} onClick={onRetryCoverStorage}>
+              <button data-action="retryCover" type="button" disabled={locked || busy} onClick={onRetryCoverStorage}>
                 {coverStorage === 'save-error' ? '重试保存' : '重试清除'}
               </button>
             </>
           ) : (
             <span role="status">
-              {coverStorage === 'clearing' ? '正在清除直链…'
-                : saving ? '正在保存到本机…' : '仅直链已存到本机'}
+              {coverStorage === 'clearing' ? '正在清除封面…'
+                : saving ? '正在保存到本机…' : coverLink ? '仅直链已存到本机' : '图片已存到本机'}
             </span>
           )}
-          {coverLink && (
-            <button type="button" disabled={locked} onClick={() => void apply(null)}>恢复原封面</button>
+          {(coverLink || coverStorage === 'saved' || coverStorage === 'save-error') && (
+            <button data-action="restoreCover" type="button" disabled={locked} onClick={() => void apply(null)}>恢复原封面</button>
           )}
         </div>
       )}

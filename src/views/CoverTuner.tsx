@@ -171,7 +171,7 @@ export const CoverTuner = memo(function CoverTuner({
           ? '请开启背景或可视化，再固定氛围画面。'
           : '当前没有专辑图。可选「无图排印」，或为歌词剧照选择氛围定格。'}</p>
       )}
-      <button
+      <button data-action="preview"
         type="button"
         className="cover-thumbnail"
         hidden={missing}
@@ -188,7 +188,7 @@ export const CoverTuner = memo(function CoverTuner({
         <div className="cover-zoom">
           <canvas ref={largeRef} width={1} height={1} role="img" aria-label="封面大图"
             onDoubleClick={() => setPreviewHost(null)} />
-          <button type="button" className="panel-btn" aria-label="关闭封面大图"
+          <button data-action="closePreview" type="button" className="panel-btn" aria-label="关闭封面大图"
             onClick={() => setPreviewHost(null)}>×</button>
         </div>,
         previewHost,
@@ -201,7 +201,7 @@ export const CoverTuner = memo(function CoverTuner({
       {still && (
         <>
           {!missing && (
-            <button type="button" className="panel-btn" onClick={onTogglePin}>
+            <button data-action="pin" type="button" className="panel-btn" onClick={onTogglePin}>
               {pinnedAt === null ? '固定当前画面' : '解除定格'}
             </button>
           )}

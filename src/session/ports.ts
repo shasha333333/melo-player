@@ -20,8 +20,8 @@ export interface OnlineCover {
 }
 
 export interface CoverMemory {
-  load(file: File): Promise<string | null>
-  write(file: File, value: string | null): Promise<void>
+  load(file: File): Promise<string | CoverArtwork | null>
+  write(file: File, value: string | CoverArtwork | null): Promise<void>
 }
 
 export interface CoverAnalyzer {

@@ -1,29 +1,8 @@
 import { available, groupKeys } from '../config/runtime'
 import { TEMPERATURES, lockKeys, type Lock } from '../config/mixOptions'
-import { decodePreferences, DEFAULT_WAVE, defaultLyricLevels, type Preferences } from './preferences'
+import { DEFAULT_WAVE, defaultLyricLevels, type Preferences } from './preferences'
 
-const LIBRARY = 'melo.mixes.v1'
 const LOCKS = 'melo.shuffle-locks.v1'
-export interface NamedMix { name: string; value: Preferences }
-
-export function readLibrary(): NamedMix[] {
-  const list: unknown = JSON.parse(localStorage.getItem(LIBRARY) ?? '[]')
-  if (!Array.isArray(list)) throw new Error('Invalid mix list')
-  const result: NamedMix[] = []
-  for (const item of list) {
-    if (!item || typeof item.name !== 'string' || !item.name.trim() ||
-        !item.value || typeof item.value !== 'object') continue
-    result.push({
-      name: item.name,
-      value: decodePreferences(JSON.stringify({ ...item.value, version: 4 })),
-    })
-  }
-  return result
-}
-
-export function writeLibrary(list: NamedMix[]) {
-  localStorage.setItem(LIBRARY, JSON.stringify(list))
-}
 
 export function readLocks(): Lock[] {
   try {
