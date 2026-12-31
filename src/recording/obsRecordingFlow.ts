@@ -53,6 +53,7 @@ export class ObsRecordingFlow {
   private snapshot: RecordingFlowSnapshot = { phase: 'idle', notice: null }
   private readonly listeners = new Set<() => void>()
   private run: ActiveObsRun | null = null
+  private noticeTimer?: ReturnType<typeof setTimeout>
 
   constructor(private readonly deps: ObsRecordingFlowDeps) {}
 
@@ -366,6 +367,10 @@ export class ObsRecordingFlow {
   }
 
   private setSnapshot(next: RecordingFlowSnapshot): void {
+    clearTimeout(this.noticeTimer)
+    if (next.notice?.kind === 'success') {
+      this.noticeTimer = setTimeout(() => this.dismissNotice(), 5000)
+    }
     this.snapshot = next
     for (const listener of [...this.listeners]) {
       listener()

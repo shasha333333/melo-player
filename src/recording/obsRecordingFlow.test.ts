@@ -136,6 +136,32 @@ describe('OBS recording flow', () => {
     expect(harness.events.indexOf('dispose')).toBeLessThan(harness.events.indexOf('leave-stage'))
   })
 
+  it('clears completed recordings at five seconds without dismissing a later error', async () => {
+    vi.useFakeTimers()
+    try {
+      const { flow, playback, backend } = createHarness()
+      const finish = async () => {
+        await flow.start()
+        playback.setStatus('ended')
+        await vi.advanceTimersByTimeAsync(0)
+        expect(flow.getSnapshot().notice?.kind).toBe('success')
+      }
+      await finish()
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(flow.getSnapshot().notice?.kind).toBe('success')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(flow.getSnapshot().notice).toBeNull()
+
+      await finish()
+      vi.mocked(backend.preflight).mockRejectedValueOnce(new Error('offline'))
+      await flow.start()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(flow.getSnapshot().notice?.kind).toBe('error')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reports preflight failures without entering fullscreen/pure mode or starting OBS', async () => {
     const harness = createHarness({
       preflight: vi.fn(async () => {

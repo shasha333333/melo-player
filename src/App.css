@@ -838,6 +838,16 @@
   border-color: rgb(92 128 86 / 55%);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .recording-notice--success {
+    animation: recording-notice-out 250ms ease-in 4750ms forwards;
+  }
+}
+
+@keyframes recording-notice-out {
+  to { opacity: 0; }
+}
+
 .recording-notice__dismiss {
   flex: none;
   width: 24px;
