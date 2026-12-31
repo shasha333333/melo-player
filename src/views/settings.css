@@ -570,6 +570,10 @@
     background: light-dark(#0000000d, #ffffff16);
   }
 
+  .settings-panel option[hidden] {
+    display: none;
+  }
+
   .settings-panel option:disabled {
     opacity: 0.52;
     cursor: default;

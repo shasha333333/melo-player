@@ -16,7 +16,7 @@ export function useSelectWheel() {
 
       const target = event.target
       const select = target instanceof HTMLSelectElement ? target
-        : target instanceof Element ? target.closest('.settings-selector')?.querySelector(':scope > select') : null
+        : target instanceof Element ? target.closest('.settings-selector')?.querySelector<HTMLSelectElement>(':scope > select') : null
       if (!select || select.multiple || select.matches(':disabled') || select.closest('[inert]')
           || (CSS.supports('selector(select:open)') && select.matches(':open'))) return
 
@@ -34,8 +34,13 @@ export function useSelectWheel() {
       distance = 0
 
       const options = select.options
-      let index = select.selectedIndex + direction
-      while (options[index]?.matches(':disabled')) index += direction
+      // A disabled status label (e.g. a modified preset) isn't a wheel position.
+      const anchor = select.dataset.wheelAnchor
+      const savedIndex = anchor
+        ? Array.from(options).findIndex(option => option.value === anchor && !option.disabled)
+        : -1
+      let index = (savedIndex >= 0 ? savedIndex : select.selectedIndex) + direction
+      while (options[index]?.hidden || options[index]?.matches(':disabled')) index += direction
       if (!options[index]) return
       select.selectedIndex = index
       select.dispatchEvent(new Event('change', { bubbles: true }))

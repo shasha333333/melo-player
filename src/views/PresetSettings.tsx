@@ -24,7 +24,7 @@ function submitWithEnter(event: KeyboardEvent<HTMLInputElement>, submit: () => v
 }
 
 export const PresetSettings = memo(function PresetSettings({
-  mix, unchanged,
+  mix, unchanged, currentName,
   presets,
   associatedPresetId,
   presetNotice,
@@ -33,7 +33,7 @@ export const PresetSettings = memo(function PresetSettings({
   onSavePresetAs,
   onRenamePreset,
   onDeletePreset,
-}: Omit<PresetSettingsProps, 'onRestoreDefaultAppearance'> & { mix: Preferences; unchanged: boolean }) {
+}: Omit<PresetSettingsProps, 'onRestoreDefaultAppearance'> & { mix: Preferences; unchanged: boolean; currentName?: string }) {
   const [presetName, setPresetName] = useState('')
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
@@ -53,7 +53,6 @@ export const PresetSettings = memo(function PresetSettings({
   useLayoutEffect(() => {
     if (renameId) renameInput.current?.select()
   }, [renameId])
-  const selected = presets.find((preset) => preset.id === associatedPresetId)
   const saveAs = () => onSavePresetAs(presetName, mix)
   const rename = () => {
     if (renameId === null || cancelRename.current) return
@@ -65,7 +64,7 @@ export const PresetSettings = memo(function PresetSettings({
     setRenameId(null)
   }
   return (
-    <SettingsSection name="presets" title="预设管理" summary={unchanged ? selected?.name : '自定义'} error={presetError}>
+    <SettingsSection name="presets" title="预设管理" summary={currentName ?? '自定义'} error={presetError}>
       <p className="panel-hint">保存当前效果为预设。</p>
       <div className="preset-save-row">
         <input type="text" aria-label="新预设名称" placeholder="输入新预设名称"

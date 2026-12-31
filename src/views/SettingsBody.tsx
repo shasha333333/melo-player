@@ -1,17 +1,28 @@
 import { useRememberedChoice } from '../storage/useRememberedChoice'
 import { openConfig } from './config/route'
 import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
+import { reconcileMix } from '../config/runtime'
 import { categories } from '../config/options'
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { allGroupsLocked } from '../config/mixOptions'
 import { MODES, MODE_GROUPS, type Mode } from '../config/modes'
+import { featuredGroup, featuredPresets } from '../atmosphere/featuredPresets'
 import { matchingPreset } from '../atmosphere/preferences'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import type { AppearanceSettingsProps } from './AppearanceSettings'
 import { MixSettings } from './MixSettings'
 import { PresetSettings, type PresetSettingsProps } from './PresetSettings'
 import { SettingsIcon } from './SettingsIcon'
+
+// Saved presets and live controls can construct the same fields in different orders.
+function sameSettings(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const entries = Object.entries(a)
+  return entries.length === Object.keys(b).length && entries.every(([key, value]) =>
+    Object.hasOwn(b, key) && sameSettings(value, (b as Record<string, unknown>)[key]))
+}
 
 interface SettingsBodyProps {
   song: ReactNode
@@ -31,14 +42,16 @@ export function SettingsBody(content: SettingsBodyProps) {
     onApplyPreset, onRestoreDefaultAppearance, ...actions } = content.settings
   const { preferences, applyMix, applyPreset } = atmosphere
   const selected = presets.find((item) => item.id === associatedPresetId)
+  const [lastChoice, setLastChoice] = useState('')
+  const featured = layout.showLyrics ? featuredPresets.find(item =>
+    item.theme === themeStrategy && sameSettings(reconcileMix(item.mix), preferences)) : undefined
   const matches = selected && !selected.builtIn && selected.theme.strategy === themeStrategy &&
-    JSON.stringify(selected.layout) === JSON.stringify(layout) &&
-    JSON.stringify(selected.motion) === JSON.stringify(motion) &&
-    selected.mix && JSON.stringify(selected.mix) === JSON.stringify(preferences)
+    sameSettings(selected.layout, layout) && sameSettings(selected.motion, motion) &&
+    selected.mix && sameSettings(reconcileMix(selected.mix), preferences)
   const mode = matchingPreset(preferences)
-  const value = matches && selected ? 'user:' + selected.id : mode
+  const value = matches && selected ? 'user:' + selected.id : featured?.id ?? mode
 
-  const presetTitle = matches ? selected?.name : MODES.find((item) => item.id === mode)?.name
+  const presetTitle = matches ? selected?.name : featured?.name ?? MODES.find((item) => item.id === mode)?.name
 
   const personal = presets.filter(p => !p.builtIn)
   const pageSize = 6
@@ -48,14 +61,15 @@ export function SettingsBody(content: SettingsBodyProps) {
       id: 'user:' + p.id, name: p.name, hint: p.name,
     })),
   }))
-  const groups = [...personalGroups, ...MODE_GROUPS.slice(1)]
-  const [groupLabel, setGroupLabel] = useState('')
+  const groups = [...personalGroups, featuredGroup, ...MODE_GROUPS.slice(1)]
+  const [groupLabel, setGroupLabel] = useState(featured && !matches ? featuredGroup.label : '')
   const group = groups.find(g => g.label === groupLabel) ?? groups[0]
   const showCurrent = value !== 'original' && !group.entries.some(item => item.id === value)
 
   function choosePreset(presetId: string) {
     const item = presets.find((p) => p.id === presetId)
     if (!item) return
+    setLastChoice('user:' + item.id)
     onApplyPreset(item.id)
     if (item.builtIn) applyPreset('original')
     else if (item.mix) applyMix(item.mix)
@@ -107,12 +121,19 @@ export function SettingsBody(content: SettingsBodyProps) {
             </select>
           </label>
           <span className="preset-group-caption" aria-hidden="true">{group.label}</span>
-          <select aria-label="预设" title={presetTitle ?? '自定义'} value={value} onChange={(event) => {
-            const next = event.currentTarget.value
-            if (next.startsWith('user:')) choosePreset(next.slice(5))
-            else applyPreset(next as Mode)
-          }}>
-            {showCurrent && <option disabled value={value}>{presetTitle ?? '自定义'}</option>}
+          <select aria-label="预设" data-wheel-anchor={showCurrent ? lastChoice : undefined}
+            title={presetTitle ?? '自定义'} value={value} onChange={(event) => {
+              const next = event.currentTarget.value
+              if (next.startsWith('user:')) return choosePreset(next.slice(5))
+              setLastChoice(next)
+              const composition = featuredPresets.find(item => item.id === next)
+              if (composition) {
+                if (themeStrategy !== composition.theme) actions.onSelectTheme(composition.theme)
+                if (!layout.showLyrics) actions.onSetLayoutVisibility('showLyrics', true)
+                applyMix(composition.mix)
+              } else applyPreset(next as Mode)
+            }}>
+            <option hidden disabled value={showCurrent ? value : ''}>{presetTitle ?? '自定义'}</option>
             <option value="original">原版</option>
             {group.entries.map(item => (
               <option key={item.id} value={item.id} title={item.hint}>{item.name}</option>
@@ -156,6 +177,7 @@ export function SettingsBody(content: SettingsBodyProps) {
       <div id={id + 'manage'} className="settings-scroll" hidden={!managing}>
         <PresetSettings
           unchanged={!!matches}
+          currentName={presetTitle}
           presets={presets}
           mix={preferences}
           associatedPresetId={associatedPresetId}
