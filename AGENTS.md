@@ -12,6 +12,14 @@ Use the five default triage state names: `needs-triage`, `needs-info`, `ready-fo
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## 目录组织规则
+
+- 根目录只保留工程入口、必要配置和项目级规范。新增文件优先放入对应的子目录。
+- 业务代码放在 `src/` 的对应功能模块中。
+- 说明文档放在 `docs/`。功能规格和开发票据沿用 `.scratch/<feature-slug>/`。
+- 开发辅助工具和脚本放在 `scripts/`。
+- 临时文件、本地实验和巡检产物放在 `.scratch/local/`，不提交到 Git。
+
 ## 测试成本控制
 
 本项目采用风险驱动验证，不以测试数量、覆盖率或测试文件数量为目标。
