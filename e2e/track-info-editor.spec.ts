@@ -20,6 +20,7 @@ async function openSettings(page: Page) {
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
+  await panel.getByRole('tab', { name: '歌曲' }).click()
   return panel
 }
 
@@ -143,8 +144,8 @@ test('keeps manual song text when switching theme and appearance controls', asyn
   await subtitleInput.fill('Kept Subtitle')
   await subtitleInput.blur()
 
-  await panel.getByRole('tab', { name: '外观' }).click()
-  await panel.getByRole('button', { name: '暗场' }).click()
+  await panel.getByRole('tab', { name: '画面' }).click()
+  await panel.getByRole('combobox', { name: '明暗主题' }).selectOption('dark-gallery')
   await expect(page.getByRole('main', { name: '歌词海报舞台' })).toHaveAttribute(
     'data-polarity',
     'dark-gallery',
@@ -155,10 +156,12 @@ test('keeps manual song text when switching theme and appearance controls', asyn
   await expect(titleInput).toHaveValue('Kept Through Theme')
   await expect(subtitleInput).toHaveValue('Kept Subtitle')
 
-  await panel.getByRole('tab', { name: '外观' }).click()
+  await panel.getByRole('tab', { name: '效果' }).click()
+  await panel.getByRole('heading', { name: '呼吸动效' }).click()
   await panel.getByRole('checkbox', { name: '4. 压印斜向扫光' }).uncheck()
-  await panel.getByRole('checkbox', { name: '单语 LRC 歌词' }).uncheck()
-  await panel.getByRole('button', { name: '亮纸' }).click()
+  await panel.getByRole('tab', { name: '画面' }).click()
+  await panel.getByRole('checkbox', { name: '同步歌词' }).uncheck()
+  await panel.getByRole('combobox', { name: '明暗主题' }).selectOption('light-paper')
 
   await expect(page.getByRole('main', { name: '歌词海报舞台' })).toHaveAttribute(
     'data-theme-strategy',

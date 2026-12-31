@@ -135,6 +135,7 @@ test('saves only timed applied lyrics beside a directory song and restores them 
   const settingsButton = page.getByRole('button', { name: '设置' })
   await settingsButton.click()
   const panel = page.getByRole('complementary', { name: '设置面板' })
+  await panel.getByRole('tab', { name: '歌曲' }).click()
   const editor = panel.getByRole('textbox', { name: '歌词原文' })
   const applyButton = panel.getByRole('button', { name: '重新解析并应用' })
 
@@ -167,6 +168,7 @@ test('saves only timed applied lyrics beside a directory song and restores them 
   await expect(page.getByRole('button', { name: '选择本地歌曲' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '播放' })).toBeVisible()
   await page.getByRole('button', { name: '设置' }).click()
+  await panel.getByRole('tab', { name: '歌曲' }).click()
   await expect(page.getByRole('textbox', { name: '歌词原文' })).toHaveValue(replacementLyrics)
 
   await page.evaluate(() => localStorage.setItem('melo-player-test-hide-audio', 'true'))

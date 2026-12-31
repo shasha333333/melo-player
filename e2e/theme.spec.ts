@@ -38,6 +38,7 @@ async function openSettings(page: Page): Promise<Locator> {
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
+  await panel.getByRole('tab', { name: '歌曲' }).click()
   return panel
 }
 
@@ -66,13 +67,10 @@ test('shows an embedded light cover and derives the follow-cover light-paper tin
   await expect.poll(() => computedStyle(stage, 'background-image')).toContain('rgb(238, 229, 212)')
 
   const panel = await openSettings(page)
-  await panel.getByRole('tab', { name: '外观' }).click()
-  const followCover = panel.getByRole('button', { name: '跟随封面' })
-  const lightPaper = panel.getByRole('button', { name: '亮纸' })
-  const darkGallery = panel.getByRole('button', { name: '暗场' })
-  await expect(followCover).toHaveAttribute('aria-pressed', 'true')
-  await expect(lightPaper).toHaveAttribute('aria-pressed', 'false')
-  await expect(darkGallery).toHaveAttribute('aria-pressed', 'false')
+  await panel.getByRole('tab', { name: '画面' }).click()
+  const theme = panel.getByRole('combobox', { name: '明暗主题' })
+  await expect(theme).toHaveValue('follow-cover')
+  await expect(theme.getByRole('option')).toHaveText(['跟随封面', '亮纸', '暗场'])
   await expect(panel.getByText('未检测到内嵌封面')).toHaveCount(0)
 
   await page.getByRole('button', { name: '设置' }).click()
@@ -104,11 +102,8 @@ test('shows a neutral placeholder and a non-blocking missing-cover hint when the
 
   const panel = await openSettings(page)
   await expect(panel.getByText('未检测到内嵌封面，当前显示中性占位封面。')).toBeVisible()
-  await panel.getByRole('tab', { name: '外观' }).click()
-  await expect(panel.getByRole('button', { name: '跟随封面' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await panel.getByRole('tab', { name: '画面' }).click()
+  await expect(panel.getByRole('combobox', { name: '明暗主题' })).toHaveValue('follow-cover')
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '播放' })).toBeEnabled()
 })
@@ -136,18 +131,15 @@ test('applies dark-gallery tokens for a dark cover and switches manual themes wi
   await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0, 0.647)')
 
   const panel = await openSettings(page)
-  await panel.getByRole('tab', { name: '外观' }).click()
-  const followCover = panel.getByRole('button', { name: '跟随封面' })
-  const lightPaper = panel.getByRole('button', { name: '亮纸' })
-  const darkGallery = panel.getByRole('button', { name: '暗场' })
-  await expect(followCover).toHaveAttribute('aria-pressed', 'true')
+  await panel.getByRole('tab', { name: '画面' }).click()
+  const theme = panel.getByRole('combobox', { name: '明暗主题' })
+  await expect(theme).toHaveValue('follow-cover')
 
-  await lightPaper.click()
+  await theme.selectOption('light-paper')
   await expect(stage).toHaveAttribute('data-theme-strategy', 'light-paper')
   await expect(stage).toHaveAttribute('data-polarity', 'light-paper')
   await expect(stage).not.toHaveClass(/dark-gallery/)
-  await expect(lightPaper).toHaveAttribute('aria-pressed', 'true')
-  await expect(followCover).toHaveAttribute('aria-pressed', 'false')
+  await expect(theme).toHaveValue('light-paper')
   expect(await cssVariable(stage, '--bg-center')).toBe('#f4f2ec')
   expect(await cssVariable(stage, '--bg-edge')).toBe('#eae6dc')
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('66, 58, 46')
@@ -156,21 +148,21 @@ test('applies dark-gallery tokens for a dark cover and switches manual themes wi
     .poll(() => computedStyle(coverFrame, 'box-shadow'))
     .toContain('rgba(66, 58, 46, 0.153)')
 
-  await darkGallery.click()
+  await theme.selectOption('dark-gallery')
   await expect(stage).toHaveAttribute('data-theme-strategy', 'dark-gallery')
   await expect(stage).toHaveAttribute('data-polarity', 'dark-gallery')
   await expect(stage).toHaveClass(/dark-gallery/)
-  await expect(darkGallery).toHaveAttribute('aria-pressed', 'true')
+  await expect(theme).toHaveValue('dark-gallery')
   expect(await cssVariable(stage, '--bg-center')).toBe('#161513')
   expect(await cssVariable(stage, '--bg-edge')).toBe('#0a0908')
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('0, 0, 0')
   await expect.poll(() => computedStyle(stage, 'background-image')).toContain('rgb(22, 21, 19)')
   await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0, 0.647)')
 
-  await followCover.click()
+  await theme.selectOption('follow-cover')
   await expect(stage).toHaveAttribute('data-theme-strategy', 'follow-cover')
   await expect(stage).toHaveAttribute('data-polarity', 'dark-gallery')
-  await expect(followCover).toHaveAttribute('aria-pressed', 'true')
+  await expect(theme).toHaveValue('follow-cover')
   expect(await cssVariable(stage, '--bg-center')).toBe('#181e28')
   expect(await cssVariable(stage, '--bg-edge')).toBe('#090c11')
   expect(await cssVariable(stage, '--shadow-rgb')).toBe('0, 0, 0')
@@ -185,8 +177,8 @@ test('forces dark-gallery manually from a light cover and returns to the light d
   const coverFrame = page.getByRole('img', { name: 'Mosaic Morning 的封面' }).locator('..')
   const panel = await openSettings(page)
 
-  await panel.getByRole('tab', { name: '外观' }).click()
-  await panel.getByRole('button', { name: '暗场' }).click()
+  await panel.getByRole('tab', { name: '画面' }).click()
+  await panel.getByRole('combobox', { name: '明暗主题' }).selectOption('dark-gallery')
   await expect(stage).toHaveAttribute('data-theme-strategy', 'dark-gallery')
   await expect(stage).toHaveAttribute('data-polarity', 'dark-gallery')
   await expect(stage).toHaveClass(/dark-gallery/)
@@ -198,7 +190,7 @@ test('forces dark-gallery manually from a light cover and returns to the light d
   await expect.poll(() => computedStyle(coverFrame, 'box-shadow')).toContain('rgba(0, 0, 0, 0.647)')
   await expect(page.getByRole('img', { name: 'Mosaic Morning 的封面' })).toBeVisible()
 
-  await panel.getByRole('button', { name: '跟随封面' }).click()
+  await panel.getByRole('combobox', { name: '明暗主题' }).selectOption('follow-cover')
   await expect(stage).toHaveAttribute('data-theme-strategy', 'follow-cover')
   await expect(stage).toHaveAttribute('data-polarity', 'light-paper')
   await expect(stage).not.toHaveClass(/dark-gallery/)

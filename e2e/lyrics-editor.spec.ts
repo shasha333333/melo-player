@@ -20,6 +20,7 @@ async function openSettings(page: Page) {
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
+  await panel.getByRole('tab', { name: '歌曲' }).click()
   return panel
 }
 

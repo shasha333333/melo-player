@@ -33,7 +33,7 @@ try {
     const panel = page.getByRole('complementary', { name: '设置面板' })
     await panel.waitFor({ state: 'visible' })
     await page.screenshot({ path: join(outDir, 'drawer-light.png') })
-    await panel.getByRole('checkbox', { name: '底部 1px 幽灵呼吸线' }).check()
+    await panel.getByRole('checkbox', { name: '底部呼吸线' }).check()
     await page.getByRole('button', { name: '设置' }).click()
 
     await page.getByRole('button', { name: '播放' }).click()

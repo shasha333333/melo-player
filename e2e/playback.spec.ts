@@ -69,6 +69,7 @@ test('preserves spaces in text controls without triggering playback', async ({ p
   await openSong(page, 'long-tone.mp3')
   await page.getByRole('button', { name: '设置' }).click()
   const panel = page.getByRole('complementary', { name: '设置面板' })
+  await panel.getByRole('tab', { name: '歌曲' }).click()
   const titleInput = panel.getByRole('textbox', { name: '标题', exact: true })
   const lyricsEditor = panel.getByRole('textbox', { name: '歌词原文' })
 

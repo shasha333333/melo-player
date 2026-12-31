@@ -57,14 +57,19 @@ test('keeps core controls keyboard reachable with visible names and focus styles
 
   const panel = page.getByRole('complementary', { name: '设置面板' })
   await expect(panel).toBeVisible()
-  await panel.getByRole('tab', { name: '外观' }).click()
+  await panel.getByRole('tab', { name: '画面' }).click()
   await expect(settings).toHaveAttribute('aria-expanded', 'true')
 
-  const themeButton = panel.getByRole('button', { name: '暗场', exact: true })
-  await themeButton.focus()
+  const theme = panel.getByRole('combobox', { name: '明暗主题' })
+  await theme.focus()
+  await expect(theme).toBeFocused()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('End')
   await page.keyboard.press('Enter')
-  await expect(themeButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(theme).toHaveValue('dark-gallery')
 
+  await panel.getByRole('tab', { name: '效果' }).click()
+  await panel.getByRole('heading', { name: '呼吸动效' }).click()
   const slider = panel.getByRole('slider', { name: '窗影浓度' })
   await slider.focus()
   await page.keyboard.press('ArrowRight')
