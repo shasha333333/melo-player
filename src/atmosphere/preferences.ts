@@ -113,6 +113,7 @@ export function preset(background: Mode, amount = DEFAULT_PERCENT): Preferences 
       leak: background === 'film' ? amount : 0,
       matte: background === 'cinema' ? amount : 0,
       grain: background === 'original' ? 0 : Math.round(amount * (background === 'film' ? 1 : 0.54)),
+      coverDepth: 40,
       vignette: background === 'original' ? 45 : Math.round(45 + amount * 0.4),
     },
   }

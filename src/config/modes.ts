@@ -127,6 +127,7 @@ export const FINISHES = {
   matte: '宽银幕遮幅',
   grain: '静态细颗粒',
   vignette: '画面暗角',
+  coverDepth: '封面立体阴影',
 } as const
 
 export type Coating = keyof typeof COATINGS

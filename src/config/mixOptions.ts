@@ -101,6 +101,7 @@ export const LOCK_LABELS = {
   backgroundPower: '背景强度', coatingPower: '封面强度', soundPower: '听感强度',
   visualizerPower: '可视化强度', waveOpacity: '波形透明度',
   leak: '胶片漏光', matte: '宽银幕遮幅', grain: '静态细颗粒', vignette: '画面暗角',
+  coverDepth: '封面立体阴影',
   lines: '歌词排版', entrance: '切行动画', glow: '高亮样式', unit: '高亮方式',
   texture: '文字质感', strip: '字幕背景', driver: '时间驱动', offsetMs: '高亮偏移',
   lyricPower: '歌词各项强度',
@@ -110,7 +111,7 @@ export const lockKeys = Object.keys(LOCK_LABELS) as Lock[]
 
 export const lockDetails = {
   colors: ['palette', 'temperature'],
-  finish: ['leak', 'matte', 'grain', 'vignette'],
+  finish: ['leak', 'matte', 'grain', 'vignette', 'coverDepth'],
   lyrics: ['lines', 'entrance', 'glow', 'unit', 'texture', 'strip', 'driver', 'offsetMs', 'lyricPower'],
 } as const satisfies Record<string, readonly Lock[]>
 

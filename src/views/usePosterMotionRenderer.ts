@@ -35,7 +35,7 @@ export function usePosterMotionRenderer(
 
     const coverFrame = coverFrameRef.current
     if (coverFrame !== null) {
-      coverFrame.style.boxShadow = frame.coverShadowBreath.boxShadow
+      coverFrame.style.setProperty('--cover-motion-shadow', frame.coverShadowBreath.boxShadow)
     }
 
     const coverSheen = coverSheenRef.current

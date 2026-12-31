@@ -382,16 +382,26 @@
   will-change: box-shadow;
 }
 
-.poster-stage[data-polarity='light-paper'] .cover-frame {
+/* Contact, near and diffuse shadows scale with the sleeve, even in compact layouts.
+   The motion renderer only updates the final pair of ambient shadows. */
+.poster-stage .cover-frame {
+  --depth-unit: calc(var(--art-size, min(45vh, 25.5vw)) * 0.01);
+  --depth-alpha: var(--cover-depth, 0);
+  --depth-offset: calc(var(--depth-unit) * (0.45 + var(--cover-depth, 0)));
   box-shadow:
-    0 26px 56px rgba(var(--shadow-rgb), 0.14),
-    0 6px 16px rgba(var(--shadow-rgb), 0.07);
+    calc(0.3 * var(--depth-offset)) calc(0.6 * var(--depth-offset))
+      calc(0.9 * var(--depth-unit)) rgba(var(--shadow-rgb), calc(0.42 * var(--depth-alpha))),
+    calc(1.4 * var(--depth-offset)) calc(2 * var(--depth-offset))
+      calc(3.2 * var(--depth-unit)) calc(-0.8 * var(--depth-unit))
+      rgba(var(--shadow-rgb), calc(0.32 * var(--depth-alpha))),
+    calc(3 * var(--depth-offset)) calc(5 * var(--depth-offset))
+      calc(7 * var(--depth-unit)) calc(-2 * var(--depth-unit))
+      rgba(var(--shadow-rgb), calc(0.24 * var(--depth-alpha))),
+    var(--cover-motion-shadow, 0 0 transparent);
 }
 
 .poster-stage[data-polarity='dark-gallery'] .cover-frame {
-  box-shadow:
-    0 28px 64px rgba(var(--shadow-rgb), 0.62),
-    0 6px 18px rgba(var(--shadow-rgb), 0.35);
+  --depth-alpha: calc(1.45 * var(--cover-depth, 0));
 }
 
 .cover-image {

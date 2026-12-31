@@ -254,6 +254,7 @@ export function useAtmosphere(
     }),
     '--coating-mix': strength.coating / 100,
     '--visualizer-mix': visualizerOpacity / 100,
+    '--cover-depth': finish.coverDepth / 100,
     '--grain-mix': finish.grain / 100,
     '--vignette-mix': finish.vignette / 100,
     '--leak-mix': finish.leak / 100,
