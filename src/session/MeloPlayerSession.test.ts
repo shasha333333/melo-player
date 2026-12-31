@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { searchCover } from '../media/searchCover'
 import { ObsRecordingFlow } from '../recording/obsRecordingFlow'
 import {
   MeloPlayerSession,
@@ -18,6 +19,7 @@ import type {
   CoverArtwork,
   CoverFileReadResult,
   CoverFileReader,
+  CoverMemory,
   EmbeddedLyrics,
   InspectedAudio,
   LyricsFileReadResult,
@@ -189,6 +191,56 @@ function createSession(overrides: Partial<MeloPlayerSessionPorts> = {}): MeloPla
     ...overrides,
   })
 }
+
+describe('automatic cover import', () => {
+  it('replaces embedded art with the first large image and reuses the cache', async () => {
+    const fetchImage = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({
+        results: [{ artworkUrl100: 'https://is1.mzstatic.com/a/100x100bb.jpg' }],
+      }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([255, 216, 255])))
+    try {
+      const write = vi.fn<CoverMemory['write']>().mockResolvedValue(undefined)
+      const file = createAudioFile()
+      const session = createSession({
+        mediaInspector: createInspectorReturning(Promise.resolve(createInspectedAudio({}, {
+          data: new Uint8Array([1]),
+        }))),
+        searchCover,
+        coverMemory: { load: async () => write.mock.calls[0]?.[1] ?? null, write },
+      })
+      await session.selectAudioFile(file)
+      await vi.waitFor(() => expect(session.getSnapshot().song?.coverStorage).toBe('saved'))
+      expect(new URL(String(fetchImage.mock.calls[0][0])).searchParams.get('term'))
+        .toBe('Synthetic Dawn Test Artist')
+      const url = 'https://is1.mzstatic.com/a/1200x1200bb.jpg'
+      expect(session.getSnapshot().song?.coverLink).toBe(url)
+      await session.selectAudioFile(file)
+      expect(session.getSnapshot().song?.coverLink).toBe(url)
+      expect(fetchImage).toHaveBeenCalledTimes(2)
+    } finally {
+      fetchImage.mockRestore()
+    }
+  })
+
+  it('cancels pending searches on song changes and manual replacement', async () => {
+    const signals: AbortSignal[] = []
+    const manual = { data: new Uint8Array([1]) }
+    const session = createSession({
+      searchCover: (_, signal) => new Promise((resolve) => {
+        signals.push(signal)
+        signal.addEventListener('abort', () => resolve(null))
+      }),
+      coverFileReader: { read: async () => ({ ok: true, cover: manual }) },
+    })
+    await session.selectAudioFile(createAudioFile())
+    await session.selectAudioFile(createAudioFile('next.mp3'))
+    expect(signals[0].aborted).toBe(true)
+    await session.replaceCover(new File(['image'], 'manual.png'))
+    expect(signals[1].aborted).toBe(true)
+    expect(session.getSnapshot().song?.cover).toBe(manual)
+  })
+})
 
 function createMemoryAppearanceStorage(initial: unknown | null = null) {
   let snapshot: unknown | null = initial

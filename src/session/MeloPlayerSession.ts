@@ -129,6 +129,7 @@ export interface MeloPlayerSessionPorts {
   readonly coverAnalyzer: CoverAnalyzer
   readonly coverFileReader?: CoverFileReader
   readonly coverMemory?: CoverMemory
+  readonly searchCover?: (track: TrackInfo, signal: AbortSignal) => Promise<RememberedCover | null>
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
   readonly lyricsSidecar?: LyricsSidecarStorage
@@ -217,6 +218,7 @@ export class MeloPlayerSession {
   private latestSelection = 0
   private playbackEpoch = 0
   private lyricsEpoch = 0
+  private coverSearch: AbortController | undefined
   private coverEpoch = 0
   private coverWriteEpoch = 0
   private lyricsSidecarWriteQueue: Promise<void> = Promise.resolve()
@@ -269,7 +271,7 @@ export class MeloPlayerSession {
     this.audioFileSource = source
     ++this.playbackEpoch
     ++this.lyricsEpoch
-    ++this.coverEpoch
+    this.beginCoverOperation()
     this.sourceFile = null
     this.embeddedCover = null
     this.queueFiles = []
@@ -367,6 +369,36 @@ export class MeloPlayerSession {
         ...value.artwork,
       },
     })
+    if (!value.artwork.coverLink) void this.findCover(value.trackInfo)
+  }
+
+  private beginCoverOperation(): number {
+    this.coverSearch?.abort()
+    this.coverSearch = undefined
+    return ++this.coverEpoch
+  }
+
+  private async findCover(track: TrackInfo): Promise<void> {
+    if (!this.ports.searchCover || !this.canEditCover()) return
+    const controller = new AbortController()
+    this.coverSearch = controller
+    const { signal } = controller
+    try {
+      const result = await this.ports.searchCover(track, signal)
+      if (!result || signal.aborted || !this.canEditCover()) return
+      const coverAnalysis = await this.ports.coverAnalyzer.analyze(result.cover)
+      if (signal.aborted || !this.canEditCover()) return
+      await this.commitArtwork({
+        cover: result.cover,
+        coverLink: result.url,
+        coverAnalysis,
+        coverColorUnavailable: false,
+      })
+    } catch {
+      // A failed lookup or invalid image leaves the current artwork intact.
+    } finally {
+      if (this.coverSearch === controller) this.coverSearch = undefined
+    }
   }
 
   async selectQueueEntry(index: number): Promise<void> {
@@ -387,7 +419,7 @@ export class MeloPlayerSession {
         ++this.latestSelection
         ++this.playbackEpoch
         ++this.lyricsEpoch
-        ++this.coverEpoch
+        this.beginCoverOperation()
         this.pendingQueueAutoplay = false
         this.setState({
           ...this.state,
@@ -426,7 +458,7 @@ export class MeloPlayerSession {
     const selection = ++this.latestSelection
     ++this.playbackEpoch
     ++this.lyricsEpoch
-    ++this.coverEpoch
+    this.beginCoverOperation()
     this.setState({
       ...this.state,
       errorMessage: null,
@@ -551,7 +583,7 @@ export class MeloPlayerSession {
   async replaceCover(file: File, link?: string, signal?: AbortSignal): Promise<void> {
     if (!this.canEditCover() || signal?.aborted) return
     const selection = this.latestSelection
-    const operation = ++this.coverEpoch
+    const operation = this.beginCoverOperation()
     const current = () => selection === this.latestSelection && operation === this.coverEpoch &&
       !signal?.aborted && this.canEditCover()
     this.setState({ ...this.state, coverError: null })
@@ -605,7 +637,7 @@ export class MeloPlayerSession {
 
   async restoreEmbeddedCover(signal?: AbortSignal): Promise<void> {
     if (signal?.aborted || !this.canEditCover() || !this.state.song?.coverLink) return
-    const operation = ++this.coverEpoch
+    const operation = this.beginCoverOperation()
     const artwork = await resolveArtwork(this.ports.coverAnalyzer, this.embeddedCover, null)
     if (operation !== this.coverEpoch || signal?.aborted || !this.canEditCover()) return
     await this.commitArtwork(artwork)

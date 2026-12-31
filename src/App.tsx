@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 import './App.css'
 import { ReducedMotionMediaQuery } from './environment/ReducedMotionMediaQuery'
+import { searchCover } from './media/searchCover'
 import { CanvasCoverAnalyzer } from './media/CanvasCoverAnalyzer'
 import { BrowserAudioDirectory, type AudioDirectoryState } from './media/BrowserAudioDirectory'
 import { ImageCoverFileReader } from './media/ImageCoverFileReader'
@@ -31,6 +32,7 @@ const session = new MeloPlayerSession({
   coverAnalyzer: new CanvasCoverAnalyzer(),
   coverFileReader: new ImageCoverFileReader(),
   coverMemory: new BrowserCoverMemory(),
+  searchCover,
   reducedMotion: new ReducedMotionMediaQuery(),
   lyricsFileReader,
   lyricsSidecar: audioDirectory,
