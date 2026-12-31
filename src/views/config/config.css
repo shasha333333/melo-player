@@ -88,6 +88,8 @@
 .config-item input { min-width: 0; width: 60% }
 .config-item input:not([type]) { cursor: text; border-bottom: 1px solid var(--rule); text-align: end }
 .config-panel .toggle-row input { width: 31px; cursor: pointer }
+.config-panel .toggle-row:has(input:disabled) { opacity: .45 }
+.config-panel .toggle-row input:disabled { cursor: not-allowed }
 .config-actions, .config-panel footer { font-size: 12px; flex-wrap: wrap }
 .config-actions button:first-of-type, .config-panel footer button:nth-last-child(2) { margin-left: auto }
 .config-panel button.config-save, .config-panel button.config-save:hover {

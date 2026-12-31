@@ -86,7 +86,7 @@ export function OptionEditor({ options, change, loaded, onPreview }: {
         <div className="config-actions">
           <label className="toggle-row">启用<input type="checkbox" checked={active.enabled}
             onChange={() => patch({ enabled: !active.enabled })} /></label>
-          <label className="toggle-row">参与随机<input type="checkbox" checked={active.random}
+          <label className="toggle-row">参与随机<input type="checkbox" checked={active.random} disabled={!active.enabled}
             onChange={() => patch({ random: !active.random })} /></label>
           <button aria-label="上移" disabled={!index} onClick={() => move(index, index - 1)}>↑</button>
           <button aria-label="下移" disabled={index === rows.length - 1} onClick={() => move(index, index + 1)}>↓</button>
