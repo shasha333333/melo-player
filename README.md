@@ -2,10 +2,12 @@
 
 把一首本地歌曲放进浏览器，封面、歌名和同步歌词就能组成一张 16∶9 的动态海报。可以把它投到副屏上听歌，也可以用本机 OBS 把完整播放过程录成视频。
 
+[开发接口速查](docs/api.md) · [模块边界](docs/architecture.md) · [开发进度](docs/progress.md)
+
 ## 第一次打开
 
 1. 按下方[安装与运行](#安装与运行)启动项目，用桌面版 Chrome 或 Edge 打开开发地址。
-2. 先选一首带封面和时间轴歌词的歌。没有内嵌歌词时，可以手动导入 LRC 文件。授权整个音乐目录后，还可以切歌和搜索队列。
+2. 先选一首带封面和时间轴歌词的歌。没有内嵌歌词时，可在「设置 → 歌曲 → 歌词」导入 LRC 文件。歌词字体、高亮和计时在「设置 → 歌词」调整。授权整个音乐目录后，还可以切歌和搜索队列。
 3. 按 `H` 隐藏操作控件，按空格暂停或继续。播放和看歌词无需安装 OBS，也不用创建配置文件。
 
 <img width="3840" height="2160" alt="Melo Player 歌词海报播放界面" src="https://github.com/user-attachments/assets/2743fe19-c16f-4f26-8d38-2fc951f7b778" />
@@ -68,6 +70,18 @@ npm run preview   # 默认 http://127.0.0.1:4173
 3. 在本机运行或重启 `npm run dev`，选歌后按 `V` 录制。
 
 如果按 `V` 后提示缺少配置，先检查文件名和启动命令。开发服务器会向浏览器提供配置内容，请勿向其他设备开放，也不要把密码写入示例文件。
+
+## 开发目录
+
+| 位置 | 用途 |
+| --- | --- |
+| [src/App.tsx](src/App.tsx) 与 [src/session/](src/session/) | 组装浏览器依赖，管理选歌、播放、队列和编辑状态 |
+| [src/views/](src/views/) 与 [src/atmosphere/](src/atmosphere/) | 海报、设置面板、视觉渲染与听感 |
+| [src/export/](src/export/) 与 [src/recording/](src/recording/) | 封面 PNG 与 OBS 录制 |
+| [docs/](docs/) 与 [.scratch/](.scratch/) | 使用说明、接口、架构决策与分功能票据 |
+| [e2e/](e2e/) 与 [scripts/](scripts/) | 浏览器回归、合成音频与布局巡检 |
+
+单元测试与源码同目录，Vitest 共用 [Vite 配置](vite.config.ts)。浏览器测试使用 [e2e/playwright.config.ts](e2e/playwright.config.ts)，失败跟踪保存在本机的 `.scratch/local/test-results/`。Prettier 选项在 [package.json](package.json) 中。运行单个浏览器测试可用 `npm run test:e2e -- lyrics.spec.ts`。
 
 ## 质量检查
 

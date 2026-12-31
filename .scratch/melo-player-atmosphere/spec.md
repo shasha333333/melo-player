@@ -8,13 +8,13 @@
 
 | 票据 | 关注点 | 状态 |
 | --- | --- | --- |
-| [01 · 会话装载重构](issues/01-session-loading.md) | 统一提交新曲，保留播放意图与录制规则 | 可实施 |
-| [02 · 渲染资源回收](issues/02-scene-resource-lifetime.md) | 初始化中途失败也能撤销已分配资源 | 可实施 |
+| [01 · 会话装载重构](issues/01-session-loading.md) | 统一提交新曲，保留播放意图与录制规则 | 已实现 |
+| [02 · 渲染资源回收](issues/02-scene-resource-lifetime.md) | 初始化中途失败也能撤销已分配资源 | 已实现 |
 | [03 · 连续切换过渡](issues/03-interrupted-dissolve.md) | 淡化中再次切换时从可见帧衔接 | 可实施 |
-| [04 · 音效支路回收](issues/04-audio-tail-budget.md) | 连续定位后控制噪声与卷积节点数量 | 可实施 |
+| [04 · 音效支路回收](issues/04-audio-tail-budget.md) | 连续定位后控制噪声与卷积节点数量 | 已实现 |
 | [05 · 折叠摘要](issues/05-settings-draft-summary.md) | 标明未应用歌词与正在编辑的预设名 | 可实施 |
 | [06 · 逐字光带](issues/06-lyric-light-timing.md) | 让背景光带与词间停顿同步 | 可实施 |
 | [07 · 封面副本管理](issues/07-cover-archive.md) | 确定占用摘要、清理与迁移边界 | 待讨论 |
 | [08 · 氛围静帧导出](issues/08-atmosphere-still.md) | [歌词剧照](../melo-player-cover/spec.md) 保留完整宽屏画布 | 已实现 |
 
-建议先做 01 和 02，分别处理歌曲状态与渲染资源。03 至 06 可独立安排。07 保留讨论。
+2026-12-31 更新。01、02、04、08 已实现。03、05、06 可独立安排，07 保留讨论。

@@ -1,6 +1,7 @@
 # 01 · 收拢选歌与队列切歌的装载逻辑
 
 Status: ready-for-agent
+Resolution: implemented
 
 ## 为什么要做
 
@@ -22,3 +23,5 @@ Status: ready-for-agent
 ## Comments
 
 2026-12-30　按本轮收工范围记录，未开始改动。[关联进度](../../../docs/progress.md)
+
+2026-12-31　首次选择和队列切换共用 commitSong，分别保留 ready 与 paused 初始状态。目录枚举、播放意图与过期选择拦截仍在入口处理。见[验证记录](../../../docs/progress.md)。

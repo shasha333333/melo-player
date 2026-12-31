@@ -5,7 +5,7 @@ Melo Player is a local-first player that turns a song into a real-time lyric pos
 ## Language
 
 **Melo Player**:
-The local-first lyric poster player. The White Album is its built-in showcase, not its fixed identity.
+The local-first lyric poster player. The original White Album prototype is a local design reference.
 _Avoid_: White Album 页面, 音乐视频生成器, 可视化工具
 
 **歌词海报 (Lyric Poster)**:
@@ -37,7 +37,7 @@ The only reachable 播放队列 play mode in this version: a naturally ended Son
 _Avoid_: 自动连播, 循环模式
 
 **预设 (Preset)**:
-A reusable appearance configuration for a Lyric Poster, covering its theme, layout and motion. Applying a Preset copies its current values into the poster; later edits to either side stay independent.
+A reusable appearance configuration for a Lyric Poster, covering theme, layout, motion and, for new user presets, the audiovisual mix including lyric styling. Applying a Preset copies its current values into the poster; later edits to either side stay independent.
 _Avoid_: 模板, 皮肤, 主题
 
 **工作外观 (Working Appearance)**:
@@ -45,7 +45,7 @@ The editable look of the current Lyric Poster: a copy of a Preset that is auto-s
 _Avoid_: 当前主题, 草稿预设
 
 **内置演示 (Showcase)**:
-The packaged, audio-less White Album presentation driven by a synchronized demo timeline. It is a visual baseline and a secondary entry from the start screen, never the default screen for a Song.
+A retired proposal for an audio-less presentation. The current application opens a local Song and ships no demo timeline.
 _Avoid_: 默认海报, 示例模板
 
 **跟随封面 (Follow cover)**:

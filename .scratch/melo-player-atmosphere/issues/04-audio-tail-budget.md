@@ -1,6 +1,7 @@
 # 04 · 限制连续定位时并存的音效支路
 
 Status: ready-for-agent
+Resolution: implemented
 
 [AtmosphereAudio](../../../src/atmosphere/AtmosphereAudio.ts)在定位时为黑胶和房间建立新支路，旧支路淡出后定时释放。短时间内反复提交定位，可能同时保留多条噪声或卷积支路。
 
@@ -11,3 +12,5 @@ Status: ready-for-agent
 ## Comments
 
 2026-12-30　沿用既有音量、滤波与混响参数，不增加听感开关。
+
+2026-12-31　同一轮同步定位仅处理最后一次请求，最多保留一条淡出支路。已验证连续定位和重置，以及播放中反复切换黑胶和房间效果。见[验证记录](../../../docs/progress.md)。

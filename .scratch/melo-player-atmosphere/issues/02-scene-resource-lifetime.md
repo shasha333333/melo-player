@@ -1,6 +1,7 @@
 # 02 · 回收渲染器初始化中途创建的资源
 
 Status: ready-for-agent
+Resolution: implemented
 
 [舞台宿主](../../../src/atmosphere/sceneHost.ts)会在创建失败时尝试低负载版本。若第一块画板或 GPU 通道已就绪，而后一个资源创建失败，宿主此时还拿不到模式返回的 `dispose`。
 
@@ -11,3 +12,5 @@ Status: ready-for-agent
 ## Comments
 
 2026-12-30　针对异常退出路径的加固，尚未确认实际发生资源泄漏。
+
+2026-12-31　同步工厂失败时先按分配的逆序释放画板与 GPU 通道。单测验证回收顺序，浏览器模拟透镜初始化失败后验证移除、重试和卸载。见[验证记录](../../../docs/progress.md)。
