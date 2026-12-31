@@ -1,3 +1,4 @@
+import { useRememberedChoice } from '../../storage/useRememberedChoice'
 import { rememberPreferences, restorePreferences } from '../../atmosphere/preferences'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ResolvedTheme } from '../../theme/posterTheme'
@@ -24,7 +25,7 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
   onPreview: (value: Preview | null) => void
 }) {
   const [draft, setDraft] = useState(config)
-  const [options, setOptions] = useState(false)
+  const [options, setOptions] = useRememberedChoice('config-options', [true, false], false)
   const [message, setMessage] = useState('')
   const [revision, setRevision] = useState(0)
   const input = useRef<HTMLInputElement>(null)

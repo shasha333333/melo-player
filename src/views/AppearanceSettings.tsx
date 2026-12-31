@@ -1,10 +1,11 @@
+import { useRememberedChoice } from '../storage/useRememberedChoice'
 import { applyItem, available, defaults as configDefaults, type Group, type Item } from '../config/runtime'
 import { THEMES, EFFECTS, highlightOptions, captionOptions, FONT_FAMILIES, FONT_WEIGHTS } from '../config/options'
 import { SHORTCUTS } from '../config/shortcuts'
 import {
   DEFAULT_FONT, FONT_STACKS, WEIGHTS, isDefaultFont, type LyricFont,
 } from '../atmosphere/lyricFont'
-import { memo, useId, useState } from 'react'
+import { memo, useId } from 'react'
 import { DEFAULT_WAVE, type WaveSettings, defaultLyricLevels, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
 import {
   backgroundName, FINISHES, MODE_GROUPS, type LyricStyle,
@@ -41,6 +42,10 @@ export interface AppearanceSettingsProps {
 
 const defaults = preset('original')
 
+function choiceKey(row: Item) {
+  return row.id + ':' + row.name
+}
+
 function ConfiguredChoice({ group, label, atmosphere }: {
   group: Exclude<Group, 'lyrics'>
   label: string
@@ -52,8 +57,9 @@ function ConfiguredChoice({ group, label, atmosphere }: {
   const current = preferences[group]
   const power = group === 'colors' || group === 'arrangement' ? undefined
     : group === 'visualizer' && current === 'wave' ? preferences.wave.opacity : preferences.strength[group]
-  const [picked, setPicked] = useState<Item | null>(null)
-  const selected = (picked && rows.includes(picked) && picked.id === current && (!picked.power || picked.power === power) ? picked : null)
+  const [choice, setChoice] = useRememberedChoice('option-' + group, rows.map(choiceKey), '')
+  const picked = rows.find(row => choiceKey(row) === choice)
+  const selected = (picked && picked.id === current && (!picked.power || picked.power === power) ? picked : null)
     ?? rows.find(row => row.id === current && row.power === power)
     ?? rows.find(row => row.id === current && !row.power) ?? rows.find(row => row.id === current)
   const token = (row: Item) => rows.find(other => other.id === row.id) === row ? row.id : row.id + ':' + rows.indexOf(row)
@@ -68,7 +74,7 @@ function ConfiguredChoice({ group, label, atmosphere }: {
       onChange={event => {
         const row = rows.find(item => token(item) === event.currentTarget.value)
         if (row) {
-          setPicked(row)
+          setChoice(choiceKey(row))
           applyMix(applyItem(preferences, group, row))
         }
       }}>
@@ -264,7 +270,8 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
     atmosphere.applyMix({ ...preferences, lyricFont: { ...font, ...patch } })
   const cinema = parts.lines === 'cinema'
   const styles = available('lyrics')
-  const [styleIndex, setStyleIndex] = useState(0)
+  const [style, setStyle] = useRememberedChoice('lyric-shortcut', styles.map(choiceKey), choiceKey(styles[0]))
+  const styleIndex = styles.findIndex(row => choiceKey(row) === style)
   const shortcut = styles[styleIndex].id as LyricStyle
   const id = useId()
 
@@ -373,7 +380,7 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
         <div className="atmo-choice">
           <label htmlFor={id + '-style'}>歌词样式</label>
           <select id={id + '-style'} value={styles.findIndex(row => row.id === shortcut) === styleIndex ? shortcut : shortcut + ':' + styleIndex}
-            onChange={event => setStyleIndex(event.currentTarget.selectedIndex)}>
+            onChange={event => setStyle(choiceKey(styles[event.currentTarget.selectedIndex]))}>
             {styles.map((style, i) => <option key={i} value={styles.findIndex(row => row.id === style.id) === i ? style.id : style.id + ':' + i}>{style.name}</option>)}
           </select>
         </div>

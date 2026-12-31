@@ -1,3 +1,4 @@
+import { useRememberedChoice } from '../storage/useRememberedChoice'
 import { openConfig } from './config/route'
 import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { categories } from '../config/options'
@@ -29,7 +30,8 @@ function loadLegacyMixes() {
 
 export function SettingsBody(content: SettingsBodyProps) {
   const id = useId()
-  const [current, setCurrent] = useState(() => categories.findIndex(({ key }) => key === 'appearance'))
+  const [tab, setTab] = useRememberedChoice('settings-tab', categories.map(item => item.key), 'appearance')
+  const current = categories.findIndex(item => item.key === tab)
   const [managing, setManaging] = useState(false)
   const [legacy, setLegacy] = useState(loadLegacyMixes)
   const [legacyError, setLegacyError] = useState('')
@@ -56,7 +58,7 @@ export function SettingsBody(content: SettingsBodyProps) {
 
   function changeTab(index: number) {
     setManaging(false)
-    setCurrent(index)
+    setTab(categories[index].key)
   }
 
   function removeLegacy(index: number) {

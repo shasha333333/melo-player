@@ -1,3 +1,4 @@
+import { useRememberedChoice } from '../../storage/useRememberedChoice'
 import { useRef, useState } from 'react'
 import { defaults, groups, groupKeys, type Config, type Group, type Item } from '../../config/runtime'
 import type { Preview } from './route'
@@ -8,8 +9,8 @@ export function OptionEditor({ options, change, loaded, onPreview }: {
   loaded: boolean
   onPreview: (value: Preview | null) => void
 }) {
-  const [group, setGroup] = useState<Group>('background')
-  const [enabled, setEnabled] = useState(true)
+  const [group, setGroup] = useRememberedChoice('config-group', groupKeys, 'background')
+  const [enabled, setEnabled] = useRememberedChoice('config-enabled', [true, false], true)
   const [index, select] = useState(-1)
   const list = useRef<HTMLDivElement>(null)
   const rows = options[group]

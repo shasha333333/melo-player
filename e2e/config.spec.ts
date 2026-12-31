@@ -67,10 +67,17 @@ test('direct entry, shortcut conflict, variant and JSON round trip', async ({ pa
   await page.getByRole('tab', { name: '效果' }).click()
   await page.getByRole('combobox', { name: '背景', exact: true }).selectOption({ label: '淡墨' })
   await expect(page.getByRole('slider', { name: '背景强度' })).toHaveValue('50')
+  await page.reload()
+  await chooseSong(page)
+  await button('设置').click()
+  await expect(page.getByRole('tab', { name: '效果' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('combobox', { name: '背景', exact: true }).locator('option:checked')).toHaveText('淡墨')
   await button('设置').click()
   await page.keyboard.press('j')
   await expect(page).toHaveURL(/\/config$/)
   await page.reload()
+  await expect(page.getByRole('tab', { name: '可选项' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: '快捷键' }).click()
   await expect(button('配置管理 J')).toBeVisible()
   await page.getByLabel('导入配置文件').setInputFiles({
     name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{}'),
@@ -117,6 +124,12 @@ test('respects manual availability and empty random pools', async ({ page }) => 
   await expect(visualizer).toHaveValue('original')
   await visualizer.selectOption('wave')
   await expect(visualizer).toHaveValue('wave')
+  await page.getByRole('button', { name: '配置管理' }).click()
+  await expect(page.getByLabel('选项分类')).toHaveValue('visualizer')
+  await button('未启用 1').click()
+  await page.reload()
+  await expect(page.getByLabel('选项分类')).toHaveValue('visualizer')
+  await expect(button('未启用 1')).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('saving replaces a disabled current effect immediately and preserves the other layers', async ({ page }) => {
