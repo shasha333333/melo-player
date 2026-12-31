@@ -1,5 +1,8 @@
+import {
+  DEFAULT_FONT, FONT_FAMILIES, FONT_STACKS, FONT_WEIGHTS, WEIGHTS, isDefaultFont, type LyricFont,
+} from '../atmosphere/lyricFont'
 import { memo, useId, useState } from 'react'
-import { defaultLyricLevels, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
+import { DEFAULT_WAVE, type WaveSettings, defaultLyricLevels, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
 import {
   backgroundName, COATINGS, FINISHES, LYRIC_STYLES, MODE_GROUPS, SOUNDS, VISUALIZERS, type LyricStyle, type Mode,
 } from '../atmosphere/modes'
@@ -13,7 +16,10 @@ import {
   type PosterMotionSettings,
 } from '../motion/posterMotion'
 import type { ThemeStrategy } from '../theme/posterTheme'
-import { ARRANGEMENTS, COLOR_SETS, ENTRANCES, LINE_LAYOUTS, lyricStyles } from '../atmosphere/mixOptions'
+import {
+  ARRANGEMENTS, COLOR_SETS, ENTRANCES, LINE_LAYOUTS, lyricStyles,
+  CAPTION_STYLES, HIGHLIGHTS, HIGHLIGHT_UNITS, TEXTURES, TIME_DRIVERS,
+} from '../atmosphere/mixOptions'
 import { temperatureValue } from '../atmosphere/colorSet'
 import { SettingsSection } from './SettingsSection'
 
@@ -198,26 +204,49 @@ function layerReset(atmosphere: AtmosphereControls, key: Exclude<Layer, 'lyrics'
   const { preferences: p, applyMix } = atmosphere
   return {
     resetDisabled: p[key] === 'original' &&
-      p.strength[key] === defaults.strength[key],
+      p.strength[key] === defaults.strength[key] &&
+      (key !== 'visualizer' || (Object.keys(DEFAULT_WAVE) as (keyof WaveSettings)[])
+        .every((field) => p.wave[field] === DEFAULT_WAVE[field])),
     onReset: () => applyMix({
       ...p, [key]: 'original',
+      ...(key === 'visualizer' && { wave: { ...DEFAULT_WAVE } }),
       strength: { ...p.strength, [key]: defaults.strength[key] },
     }),
   }
 }
 
+const highlightOptions = { off: '关闭', ...HIGHLIGHTS }
+const captionOptions = { off: '关闭', ...CAPTION_STYLES }
+const timingHints = {
+  original: '优先用逐词时间戳，缺少或无效时按字数和标点估算。',
+  stamps: '只用增强 LRC 行内时间戳。没有有效标记的行保持静态。',
+  estimate: '根据本句时长、字数和标点分配时间，忽略行内标记。',
+  linear: '按本句时长均匀推进，忽略行内标记和标点停顿。',
+}
+
 export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }) {
   const { preferences, setLyrics } = atmosphere
   const { parts, levels } = lyricSettings(preferences)
+  const font = preferences.lyricFont
+  const setFont = (patch: Partial<LyricFont>) =>
+    atmosphere.applyMix({ ...preferences, lyricFont: { ...font, ...patch } })
+  const cinema = parts.lines === 'cinema'
   const [shortcut, setShortcut] = useState<LyricStyle>('original')
   const id = useId()
 
   function reset(key: keyof LyricLevels) {
-    const value = lyricStyles.original[key]
+    const base = lyricStyles.original
     const amount = defaultLyricLevels[key]
+    const patch = key === 'glow'
+      ? { glow: base.glow, highlight: base.highlight, unit: base.unit }
+      : key === 'strip'
+        ? { strip: base.strip, backdrop: base.backdrop }
+        : { [key]: base[key] }
+    const unchanged = (Object.keys(patch) as (keyof typeof parts)[])
+      .every((field) => parts[field] === base[field])
     return {
-      resetDisabled: parts[key] === value && levels[key] === amount,
-      onReset: () => setLyrics({ [key]: value }, { [key]: amount }),
+      resetDisabled: unchanged && levels[key] === amount,
+      onReset: () => setLyrics(patch, { [key]: amount }),
     }
   }
 
@@ -237,32 +266,105 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
         {parts.lines === 'orbit' && slider('lines', '环绕强度')}
       </SettingsSection>
 
+      <SettingsSection name="lyric-font" title="字体"
+        summary={`${FONT_FAMILIES[font.family]} · ${font.size}%`}
+        resetDisabled={isDefaultFont(font)} onReset={() => setFont(DEFAULT_FONT)}>
+        <div className="lyric-font-sample" aria-hidden="true" style={{
+          fontFamily: FONT_STACKS[font.family] ?? (cinema
+            ? '"Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif'
+            : '"Cormorant Garamond", "Noto Serif SC", serif'),
+          fontWeight: WEIGHTS[font.weight] ?? (preferences.arrangement === 'immersive' && !cinema ? 600 : 500),
+          fontSize: 16 * font.size / 100,
+          letterSpacing: `${(cinema ? 0.038 : preferences.arrangement === 'original' ? 0.07 : 0.04) + font.spacing / 100}em`,
+        }}>清风 · Melo</div>
+        <Choice label="字体" choices={FONT_FAMILIES} value={font.family}
+          onChange={(family) => setFont({ family })} />
+        <Choice label="字重" choices={FONT_WEIGHTS} value={font.weight}
+          onChange={(weight) => setFont({ weight })} />
+        <MotionSlider id={id + 'font-size'} label="字号" min={75} max={150} percent={font.size}
+          onChange={(size) => setFont({ size })} />
+        <MotionSlider id={id + 'font-spacing'} label="字距微调" min={-5} max={20} percent={font.spacing}
+          onChange={(spacing) => setFont({ spacing })} />
+      </SettingsSection>
+
       <SettingsSection name="lyric-transition" title="动画" summary={ENTRANCES[parts.entrance]} {...reset('entrance')}>
         <Choice label="切行动画" choices={ENTRANCES} value={parts.entrance}
           onChange={(entrance) => setLyrics({ entrance })} />
         {parts.entrance !== 'still' && slider('entrance', '动画强度')}
       </SettingsSection>
 
-      <SettingsSection name="lyric-glow" title="逐字效果"
-        summary={parts.glow ? levels.glow + '%' : '关闭'} {...reset('glow')}>
-        <ToggleRow label="逐字柔光" checked={parts.glow} onChange={(glow) => setLyrics({ glow })} />
-        {parts.glow && slider('glow', '柔光强度')}
+      <SettingsSection name="lyric-glow" title="高亮效果"
+        summary={parts.glow ? HIGHLIGHT_UNITS[parts.unit] + ' · ' + HIGHLIGHTS[parts.highlight] : '关闭'}
+        {...reset('glow')}>
+        <Choice label="高亮样式" choices={highlightOptions} value={parts.glow ? parts.highlight : 'off'}
+          onChange={(highlight) => setLyrics(highlight === 'off' ? { glow: false } : { glow: true, highlight })} />
+        <Choice label="高亮方式" choices={HIGHLIGHT_UNITS} value={parts.unit}
+          onChange={(unit) => setLyrics({ unit })} />
+        {parts.glow && slider('glow', '高亮强度')}
+      </SettingsSection>
+
+      <SettingsSection name="lyric-texture" title="文字质感"
+        summary={TEXTURES[parts.texture]} {...reset('texture')}>
+        <Choice label="文字效果" choices={TEXTURES} value={parts.texture}
+          onChange={(texture) => setLyrics({ texture })} />
+        {parts.texture !== 'original' && slider('texture', '质感强度')}
       </SettingsSection>
 
       <SettingsSection name="lyric-strip" title="字幕背景"
-        summary={parts.strip ? levels.strip + '%' : '关闭'} {...reset('strip')}>
-        <ToggleRow label="字幕底条" checked={parts.strip} onChange={(strip) => setLyrics({ strip })} />
-        {parts.strip && slider('strip', '底条不透明度')}
+        summary={parts.strip ? CAPTION_STYLES[parts.backdrop] : '关闭'} {...reset('strip')}>
+        <Choice label="背景样式" choices={captionOptions} value={parts.strip ? parts.backdrop : 'off'}
+          onChange={(backdrop) => setLyrics(backdrop === 'off' ? { strip: false } : { strip: true, backdrop })} />
+        {parts.strip && slider('strip', '背景不透明度')}
+      </SettingsSection>
+
+      <SettingsSection name="lyric-timing" title="时间驱动" summary={TIME_DRIVERS[parts.driver]}
+        resetDisabled={parts.driver === 'original' && parts.offsetMs === 0}
+        onReset={() => setLyrics({ driver: 'original', offsetMs: 0 })}>
+        <Choice label="高亮计时" choices={TIME_DRIVERS} value={parts.driver}
+          onChange={(driver) => setLyrics({ driver })} />
+        <p className="panel-hint panel-hint--muted">{timingHints[parts.driver]}</p>
+        <div className="slider-row">
+          <div className="slider-meta">
+            <label htmlFor={id + '-offset'}>高亮偏移</label>
+            <span>{parts.offsetMs > 0 ? '+' : ''}{parts.offsetMs} ms</span>
+          </div>
+          <input className="range-input" id={id + '-offset'} type="range" min={-500} max={500}
+            step={10} value={parts.offsetMs} aria-valuetext={parts.offsetMs + ' 毫秒'}
+            onChange={(event) => setLyrics({ offsetMs: event.currentTarget.valueAsNumber })} />
+        </div>
+        <p className="panel-hint panel-hint--muted">负值提前，正值延后。只调整行内高亮。</p>
       </SettingsSection>
 
       <SettingsSection name="lyric-shortcuts" title="快捷组合">
         <Choice label="歌词样式" choices={LYRIC_STYLES} value={shortcut} onChange={setShortcut} />
-        <p className="panel-hint">应用后会替换上方四项设置及强度。</p>
+        <p className="panel-hint">应用后会替换本页的效果、强度和计时设置。</p>
         <button type="button" className="panel-btn"
           onClick={() => setLyrics(lyricStyles[shortcut], defaultLyricLevels)}>
           应用组合
         </button>
       </SettingsSection>
+    </>
+  )
+}
+
+function WaveControls({ atmosphere }: { atmosphere: AtmosphereControls }) {
+  const id = useId()
+  const { preferences, applyMix } = atmosphere
+  const { wave } = preferences
+  function change(patch: Partial<WaveSettings>) {
+    applyMix({ ...preferences, wave: { ...wave, ...patch } })
+  }
+
+  return (
+    <>
+      <MotionSlider id={id + '-amplitude'} label="波形振幅" min={0} max={100}
+        percent={wave.amplitude} onChange={(amplitude) => change({ amplitude })} />
+      <MotionSlider id={id + '-smoothing'} label="平滑度" min={0} max={100}
+        percent={wave.smoothing} onChange={(smoothing) => change({ smoothing })} />
+      <MotionSlider id={id + '-opacity'} label="透明度" min={0} max={100}
+        percent={wave.opacity} onChange={(opacity) => change({ opacity })} />
+      <ToggleRow label="自动增益" checked={wave.autoGain} onChange={(autoGain) => change({ autoGain })} />
+      <p className="panel-hint panel-hint--muted">自动增益随歌曲响度缓慢调整波形，不改变音量。</p>
     </>
   )
 }
@@ -326,7 +428,9 @@ export const EffectsSettings = memo(function EffectsSettings({
               {Object.entries(choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </div>
-          {key === 'visualizer' && sharedVu ? (
+          {key === 'visualizer' && visualizer === 'wave' ? (
+            <WaveControls atmosphere={atmosphere} />
+          ) : key === 'visualizer' && sharedVu ? (
             <p className="panel-hint">背景已包含 VU，请用背景强度调节。</p>
           ) : preferences[key] !== 'original' && (
             <MotionSlider id={panelId + key + '-power'} label={label + '强度'} min={0} max={100}
@@ -334,9 +438,6 @@ export const EffectsSettings = memo(function EffectsSettings({
           )}
           {key === 'coating' && coating !== 'original' && !atmosphere.hasCover && (
             <p className="panel-hint">添加封面后自动应用折射。</p>
-          )}
-          {key === 'visualizer' && visualizer === 'wave' && strength.visualizer > 0 && (
-            <p className="panel-hint">波形使用底部呼吸线的位置。</p>
           )}
           {key === 'sound' && atmosphere.bypassed && (
             <p className="panel-hint" role="status">当前无法使用音效，保留原声和画面。</p>

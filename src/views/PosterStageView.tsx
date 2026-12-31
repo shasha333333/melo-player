@@ -233,6 +233,7 @@ export function PosterStageView({
   const verse: VerseProps = {
     ...words,
     entranceAmount: atmosphere.entranceAmount,
+    highlightTiming: parts,
     seconds: playback.positionSeconds,
     duration: playback.durationSeconds,
     reducedMotion,
@@ -246,7 +247,11 @@ export function PosterStageView({
     ? Math.min(2.45, Math.max(1.05, 21 / Math.sqrt(length + 1)))
     : Math.min(3.55, Math.max(1.05, 24 / Math.sqrt(length + 1)))
   const highlighted = Highlight ? <Highlight {...verse} /> : text
-  const caption = parts.strip ? <span className="verse-caption">{highlighted}</span> : highlighted
+  const textured = parts.texture === 'original' ? highlighted
+    : <span className="verse-texture" data-texture={parts.texture}>{highlighted}</span>
+  const caption = parts.strip
+    ? <span className="verse-caption" data-backdrop={parts.backdrop}>{textured}</span>
+    : textured
   const styled = Entrance ? <Entrance {...verse}>{caption}</Entrance> : caption
   const startRecording = () => {
     setOpenDrawer(null)
@@ -273,6 +278,7 @@ export function PosterStageView({
         data-lines={parts.lines}
         data-entrance={parts.entrance}
         data-glow={parts.glow || undefined}
+        data-highlight={parts.glow && !reducedMotion ? parts.highlight : undefined}
         data-strip={parts.strip || undefined}
         style={atmosphere.style}
         data-polarity={theme.polarity}
@@ -370,7 +376,7 @@ export function PosterStageView({
                 reducedMotion={reducedMotion || parts.entrance === 'still'}
                 text={text}
               >
-                {layout.showLyrics && (Entrance || Highlight || parts.strip) ? styled : null}
+                {layout.showLyrics && (Entrance || Highlight || parts.strip || parts.texture !== 'original') ? styled : null}
               </LyricLineTransition>
             </div>
             <div

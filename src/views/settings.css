@@ -9,7 +9,7 @@
   --soft-ink: color-mix(in srgb, var(--panel-ink) 78%, transparent);
   width: var(--settings-width);
   max-width: none;
-  height: 800px;
+  height: 850px;
   max-height: calc(100dvh - 36px);
   right: calc(100% + var(--settings-gap));
   padding: 0;
@@ -770,4 +770,13 @@
     top: var(--dock-height);
     max-height: calc(100vh - 56px - var(--dock-height));
   }
+}
+
+.lyric-font-sample {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1.4;
 }

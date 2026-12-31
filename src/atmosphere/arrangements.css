@@ -59,13 +59,13 @@
   }
 
   .lyric-active {
-    font-size: var(--line-size);
+    font-size: calc(var(--line-size) * var(--lyric-scale, 1));
     line-height: 1.42;
-    letter-spacing: 0.04em;
+    letter-spacing: calc(0.04em + var(--lyric-spacing, 0em));
   }
 
   .lyric-prev {
-    font-size: calc(1.4 * var(--u));
+    font-size: calc(calc(1.4 * var(--u)) * var(--lyric-scale, 1));
     line-height: 1.36;
     min-height: 1.4em;
     display: -webkit-box;
@@ -79,7 +79,7 @@
   }
 
   .verse-neighbours {
-    font-size: calc(1.15 * var(--u));
+    font-size: calc(calc(1.15 * var(--u)) * var(--lyric-scale, 1));
   }
 }
 
@@ -161,8 +161,8 @@
     width: 38%;
   }
 
-  .lyric-prev { font-size: calc(1.6 * var(--u)); }
-  .lyric-active { font-weight: 600; }
+  .lyric-prev { font-size: calc(calc(1.6 * var(--u)) * var(--lyric-scale, 1)); }
+  .lyric-active { font-weight: var(--lyric-weight, 600); }
 
   .atmo-vu {
     top: 8%;

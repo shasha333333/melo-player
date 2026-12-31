@@ -1,3 +1,4 @@
+import { FONT_STACKS, WEIGHTS } from './lyricFont'
 import {
   useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, useSyncExternalStore,
   type CSSProperties,
@@ -135,6 +136,8 @@ export function useAtmosphere(
     () => failed('background', '背景加载失败，已恢复原版背景。'), true)
   const { parts: chosen, levels } = useMemo(() => lyricSettings(preferences), [preferences])
   const parts: LyricParts = {
+    ...chosen,
+    texture: levels.texture > 0 ? chosen.texture : 'original',
     lines: !levels.lines && (chosen.lines === 'spring' || chosen.lines === 'orbit') ? 'original' : chosen.lines,
     entrance: levels.entrance ? chosen.entrance : 'still',
     glow: chosen.glow && levels.glow > 0,
@@ -151,15 +154,17 @@ export function useAtmosphere(
   const fade = useLayer(lyricRegistry, parts.entrance === 'cinema' ? 'cinema' : null,
     () => failedLyrics({ entrance: 'original' }, '淡入淡出加载失败，已恢复轻移。'))
   const glow = useLayer(lyricRegistry, parts.glow ? 'bloom' : null,
-    () => failedLyrics({ glow: false }, '逐字柔光加载失败，已关闭柔光。'))
+    () => failedLyrics({ glow: false }, '歌词高亮加载失败，已关闭高亮。'))
   const audioLayer = useLayer(soundRegistry, sound === 'original' || !soundAmount ? null : sound,
     () => failed('sound', '听感加载失败，已恢复原声。'))
 
   const lens = useLayer(coatingRegistry,
     coating === 'original' || !strength.coating || !song.cover ? null : coating,
     () => failed('coating', '封面效果加载失败，已恢复原图。'))
+  const font = preferences.lyricFont
+  const visualizerOpacity = visualizer === 'wave' ? preferences.wave.opacity : strength.visualizer
   const instrument = useLayer(visualizerRegistry,
-    visualizer === 'original' || !strength.visualizer ? null : visualizer,
+    visualizer === 'original' || !visualizerOpacity ? null : visualizer,
     () => failed('visualizer', '可视化加载失败，已关闭仪表。'))
   const active = scene.active
   const definition = active?.definition
@@ -223,23 +228,28 @@ export function useAtmosphere(
       '--ink-lyric-prev': `color-mix(in srgb, ${palette.ink} 58%, transparent)`,
     }),
     '--coating-mix': strength.coating / 100,
-    '--visualizer-mix': strength.visualizer / 100,
+    '--visualizer-mix': visualizerOpacity / 100,
     '--grain-mix': finish.grain / 100,
     '--vignette-mix': finish.vignette / 100,
     '--leak-mix': finish.leak / 100,
     '--matte-mix': finish.matte / 100,
     '--atmo-mix': amount,
+    '--lyric-font': FONT_STACKS[font.family],
+    '--lyric-weight': WEIGHTS[font.weight],
+    '--lyric-scale': font.size / 100,
+    '--lyric-spacing': `${font.spacing / 100}em`,
     '--lyric-lines': levels.lines / 100,
     '--lyric-entrance': levels.entrance / 100,
     '--lyric-glow': levels.glow / 100,
     '--lyric-strip': levels.strip + '%',
+    '--lyric-texture': levels.texture / 100,
     '--atmo-main': palette.main,
     '--atmo-accent': palette.accent,
     '--atmo-shade': palette.shade,
     '--atmo-light': palette.light,
     '--atmo-ink': palette.ink,
     '--atmo-ground': palette.ground,
-  }) as CSSProperties, [amount, strength, finish, palette, customColor, levels])
+  }) as CSSProperties, [amount, strength, finish, palette, customColor, levels, visualizerOpacity, font])
 
   const loading = scene.loading || audioLayer.loading || lens.loading || instrument.loading ||
     spring.loading || orbit.loading || fade.loading || glow.loading
@@ -251,6 +261,7 @@ export function useAtmosphere(
   }), [preferences, hasCover, applyPreset, applyMix, setLyrics, locks, toggleLock, resetLocks, shuffle,
     select, setPercent, randomize, error, loading, bypassed])
   const effects = {
+    waveSettings: visualizer === 'wave' ? preferences.wave : undefined,
     coating: lens.active?.definition ?? null,
     // A full-size VU background already draws this exact pair of meters.
     visualizer: instrument.active?.id === active?.id ? null : instrument.active?.definition ?? null,

@@ -2,7 +2,8 @@ import type { AtmosphereAudio } from './AtmosphereAudio'
 import { FrameClock, type Tick } from './frameClock'
 import type { Meter } from './meters'
 import { HEIGHT, WIDTH, type Palette } from './painting'
-import type { EffectModule, Frame, ModeModule, Renderer, Studio } from './studio'
+import type { WaveSettings } from './preferences'
+import type { EffectModule, EffectRenderer, Frame, ModeModule, Renderer, Studio } from './studio'
 import { fitScale } from './surfaces'
 
 export interface SceneOptions {
@@ -14,13 +15,14 @@ export interface SceneOptions {
 }
 
 export interface SceneEffects {
+  waveSettings?: WaveSettings
   coating: EffectModule | null
   visualizer: EffectModule | null
 }
 
 function attachment(isCoating = false) {
   let module: EffectModule | null = null
-  let renderer: Renderer | null = null
+  let renderer: EffectRenderer | null = null
   function dispose() {
     renderer?.dispose()
     renderer = null
@@ -43,6 +45,9 @@ function attachment(isCoating = false) {
         }
       }
       return true
+    },
+    setWaveSettings(settings: WaveSettings) {
+      renderer?.setWaveSettings?.(settings)
     },
     get ready() { return !!renderer },
     draw(frame: Frame) {
@@ -119,10 +124,14 @@ export function mountScene(canvas: HTMLCanvasElement, options: SceneOptions) {
   function update(tick: Tick, effects = currentEffects, force = false) {
     if (disposed || !ctx) return
     latest = tick
+    const previousWave = currentEffects.waveSettings
     currentEffects = effects
     if (!studio) return
     const changedCoating = coating.sync(effects.coating, studio)
     const changedVisualizer = visualizer.sync(effects.visualizer, studio)
+    if (effects.waveSettings && (changedVisualizer || previousWave !== effects.waveSettings)) {
+      visualizer.setWaveSettings(effects.waveSettings)
+    }
     const hasOutput = !!renderer || coating.ready || visualizer.ready
     const requested = tick.playing && !still && hasOutput
     const wantsStereo = stereo || !!effects.visualizer?.resources?.stereo

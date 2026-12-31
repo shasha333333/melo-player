@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
+import type { LyricParts } from './mixOptions'
+import type { WaveSettings } from './preferences'
 import type { Brush, Palette } from './painting'
 
 export interface Signals {
@@ -55,6 +57,7 @@ export interface InlineStamp {
 
 export interface VerseProps {
   entranceAmount?: number
+  highlightTiming?: Pick<LyricParts, 'unit' | 'driver' | 'offsetMs'>
   stamps?: readonly InlineStamp[]
   display: LyricDisplay
   lyrics: LyricsState
@@ -103,7 +106,11 @@ export interface LyricModule {
   NeighbourVerse?: ComponentType<VerseProps>
 }
 
+export interface EffectRenderer extends Renderer {
+  setWaveSettings?(settings: WaveSettings): void
+}
+
 export interface EffectModule {
-  createEffect(studio: Studio): Renderer | null
+  createEffect(studio: Studio): EffectRenderer | null
   readonly resources?: { readonly stereo?: boolean }
 }

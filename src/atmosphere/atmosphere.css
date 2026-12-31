@@ -217,9 +217,10 @@
   align-items: baseline;
   column-gap: 1.2em;
   color: var(--atmo-ink);
-  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
-  font-size: clamp(11px, 1vw, 18px);
-  letter-spacing: 0.046em;
+  font-weight: var(--lyric-weight, inherit);
+  font-family: var(--lyric-font, 'Cormorant Garamond', 'Noto Serif SC', serif);
+  font-size: calc(clamp(11px, 1vw, 18px) * var(--lyric-scale, 1));
+  letter-spacing: calc(0.046em + var(--lyric-spacing, 0em));
   line-height: 1.16;
   pointer-events: none;
   opacity: var(--neighbour-opacity);
@@ -266,7 +267,8 @@
   transform: translateX(-50%);
   opacity: var(--lyric-lines);
   fill: var(--atmo-ink);
-  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
+  font-weight: var(--lyric-weight, inherit);
+  font-family: var(--lyric-font, 'Cormorant Garamond', 'Noto Serif SC', serif);
 }
 
 [data-atmosphere='cinema'] .atmo-layer > canvas {
@@ -286,9 +288,9 @@
 
 [data-lines='cinema'] .lyric-active__line {
   text-wrap: balance;
-  font-family: 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
-  font-weight: 500;
-  letter-spacing: 0.038em;
+  font-family: var(--lyric-font, 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif);
+  font-weight: var(--lyric-weight, 500);
+  letter-spacing: calc(0.038em + var(--lyric-spacing, 0em));
   overflow-wrap: anywhere;
 }
 
@@ -302,19 +304,98 @@
   -webkit-box-decoration-break: clone;
 }
 
-[data-glow='true'] .lyric-active {
-  text-shadow: 0 0 0.58em color-mix(in srgb, var(--atmo-main) calc(32% * var(--lyric-glow)), transparent);
+.verse-caption[data-backdrop='glass'] {
+  display: inline-block;
+  max-width: 100%;
+  padding-inline: 0.55em;
+  border-radius: 0.38em;
+  background: color-mix(in srgb, var(--strip) 55%, transparent);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 17%), 0 0.12em 0.5em rgb(0 0 0 / 8%);
+  backdrop-filter: blur(12px) saturate(135%);
+  text-shadow: 0 1px 0.18em rgb(0 0 0 / 28%);
+}
+
+.verse-caption[data-backdrop='gradient'] {
+  padding-inline: 0.85em;
+  background: linear-gradient(90deg, transparent, var(--strip) 0.9em, var(--strip) calc(100% - 0.9em), transparent);
+  box-shadow: none;
+}
+
+.verse-texture[data-texture='halo'] {
+  --type-shadow: 0 0 0.22em color-mix(in srgb, currentColor calc(54% * var(--lyric-texture)), transparent),
+    0 0 0.78em color-mix(in srgb, var(--atmo-accent) calc(93% * var(--lyric-texture)), transparent);
+  text-shadow: var(--type-shadow);
+}
+
+.verse-texture[data-texture='shadow'] {
+  --type-shadow: 0 0.085em 0.14em color-mix(in srgb, var(--atmo-shade) calc(82% * var(--lyric-texture)), transparent);
+  text-shadow: var(--type-shadow);
+}
+
+.verse-texture[data-texture='outline'] {
+  -webkit-text-stroke: calc(0.095em * var(--lyric-texture)) color-mix(in srgb, currentColor 40%, var(--atmo-accent));
+  paint-order: stroke fill;
+}
+
+.verse-texture[data-texture='soft'] {
+  filter: blur(calc(0.055em * var(--lyric-texture)));
 }
 
 .melo-glyphs > span {
   --lit: clamp(0, (var(--sweep) - var(--at)) / var(--halo-width), 1);
   --halo: calc(2 * min(var(--lit), 1 - var(--lit)) * var(--lyric-glow));
+  --unlit: calc((1 - var(--lit)) * var(--lyric-glow));
+  --accent: color-mix(in srgb, var(--atmo-accent) calc(78% * var(--lyric-glow)), currentColor);
+  opacity: calc(1 - 0.55 * var(--unlit));
+}
+
+[data-highlight='original'] .melo-glyphs > span {
   position: relative;
-  top: calc((1 - var(--lit)) * 0.12em * var(--lyric-glow));
-  opacity: calc(1 - (1 - var(--lit)) * 0.55 * var(--lyric-glow));
+  top: calc(0.12em * var(--unlit));
   text-shadow:
+    var(--type-shadow, 0 0 transparent),
     0 0 0.22em color-mix(in srgb, var(--atmo-accent) calc(72% * var(--halo)), transparent),
     0 0 0.67em color-mix(in srgb, var(--atmo-main) calc(96% * var(--halo)), transparent);
+}
+
+[data-highlight='rise'] .melo-glyphs > span {
+  position: relative;
+  top: calc(0.38em * var(--unlit));
+  opacity: calc(1 - 0.94 * var(--unlit));
+}
+
+[data-highlight='zoom'] .melo-glyphs > span {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+  transform: scale(calc(1 + 0.17 * var(--halo) - 0.06 * var(--unlit)));
+  transform-origin: center 80%;
+}
+
+[data-highlight='fill'] .melo-glyphs > span {
+  --edge: calc(var(--lit) * 100%);
+  background-image: linear-gradient(90deg, var(--accent) var(--edge), currentColor var(--edge));
+}
+
+[data-highlight='sweep'] .melo-glyphs > span {
+  --edge: calc(var(--lit) * 150% - 25%);
+  background-image: linear-gradient(102deg, currentColor calc(var(--edge) - 25%),
+    var(--accent) var(--edge), currentColor calc(var(--edge) + 25%));
+  text-shadow: var(--type-shadow, 0 0 transparent),
+    0 0 0.34em color-mix(in srgb, var(--atmo-accent) calc(80% * var(--halo)), transparent);
+  opacity: 1;
+}
+
+:is([data-highlight='fill'], [data-highlight='sweep']) .melo-glyphs > span {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@media (forced-colors: active) {
+  :is([data-highlight='fill'], [data-highlight='sweep']) .melo-glyphs > span {
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

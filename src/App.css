@@ -585,18 +585,19 @@
 .lyric-prev {
   min-height: 1.2em;
   color: var(--ink-lyric-prev);
-  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
-  font-size: clamp(12px, 1.06vw, 19px);
+  font-weight: var(--lyric-weight, inherit);
+  font-family: var(--lyric-font, 'Cormorant Garamond', 'Noto Serif SC', serif);
+  font-size: calc(clamp(12px, 1.06vw, 19px) * var(--lyric-scale, 1));
   font-style: italic;
-  letter-spacing: 0.05em;
+  letter-spacing: calc(0.05em + var(--lyric-spacing, 0em));
 }
 
 .lyric-active {
   color: var(--ink-lyric);
-  font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;
-  font-size: clamp(15px, 1.5vw, 28px);
-  font-weight: 500;
-  letter-spacing: 0.07em;
+  font-family: var(--lyric-font, 'Cormorant Garamond', 'Noto Serif SC', serif);
+  font-size: calc(clamp(15px, 1.5vw, 28px) * var(--lyric-scale, 1));
+  font-weight: var(--lyric-weight, 500);
+  letter-spacing: calc(0.07em + var(--lyric-spacing, 0em));
   line-height: 1.4;
 }
 

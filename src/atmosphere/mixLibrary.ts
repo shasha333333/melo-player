@@ -1,6 +1,6 @@
 import { COATINGS, LYRIC_STYLES, MODES, SOUNDS, VISUALIZERS } from './modes'
 import { ARRANGEMENTS, COLOR_SETS, TEMPERATURES, lockKeys, type Lock } from './mixOptions'
-import { decodePreferences, defaultLyricLevels, type Preferences } from './preferences'
+import { decodePreferences, DEFAULT_WAVE, defaultLyricLevels, type Preferences } from './preferences'
 
 const LIBRARY = 'melo.mixes.v1'
 const LOCKS = 'melo.shuffle-locks.v1'
@@ -51,13 +51,19 @@ export function shuffleMix(current: Preferences, locks: readonly Lock[]): Prefer
   const next = { ...current, strength: { ...current.strength } }
   if (!locks.includes('background')) next.background = pick(MODES.map((m) => m.id), current.background)
   if (!locks.includes('coating')) next.coating = different(COATINGS, current.coating)
-  if (!locks.includes('visualizer')) next.visualizer = different(VISUALIZERS, current.visualizer)
+  if (!locks.includes('visualizer')) {
+    next.visualizer = different(VISUALIZERS, current.visualizer)
+    if (next.visualizer === 'wave' && !current.wave.opacity) {
+      next.wave = { ...current.wave, opacity: DEFAULT_WAVE.opacity }
+    }
+  }
   if (!locks.includes('lyrics')) {
     next.lyrics = different(LYRIC_STYLES, current.lyrics)
     next.detail = null
     if (next.lyricLevels) {
       const { lines, entrance, glow, strip } = next.lyricLevels
       next.lyricLevels = {
+        ...next.lyricLevels,
         lines: lines || defaultLyricLevels.lines,
         entrance: entrance || defaultLyricLevels.entrance,
         glow: glow || defaultLyricLevels.glow,

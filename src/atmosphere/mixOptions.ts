@@ -30,14 +30,36 @@ export const ENTRANCES = {
   still: '无动画',
 } as const
 
+export const HIGHLIGHTS = {
+  original: '柔光', fill: '渐进填色', rise: '浮起显现', zoom: '微放大', sweep: '光带扫过',
+} as const
+export const HIGHLIGHT_UNITS = { original: '逐字', word: '逐词', line: '整行' } as const
+export const TEXTURES = {
+  original: '关闭', halo: '辉光', outline: '描边', shadow: '投影', soft: '柔焦',
+} as const
+export const CAPTION_STYLES = { original: '半透明底条', glass: '毛玻璃', gradient: '渐变遮罩' } as const
+export const TIME_DRIVERS = {
+  original: '自动匹配', stamps: '仅时间戳', estimate: '节奏估算', linear: '匀速推进',
+} as const
+
 export interface LyricParts {
   lines: keyof typeof LINE_LAYOUTS
   entrance: keyof typeof ENTRANCES
   glow: boolean
+  highlight: keyof typeof HIGHLIGHTS
+  unit: keyof typeof HIGHLIGHT_UNITS
+  texture: keyof typeof TEXTURES
   strip: boolean
+  backdrop: keyof typeof CAPTION_STYLES
+  driver: keyof typeof TIME_DRIVERS
+  offsetMs: number
 }
 
-const plain: LyricParts = { lines: 'original', entrance: 'original', glow: false, strip: false }
+const plain: LyricParts = {
+  lines: 'original', entrance: 'original',
+  glow: false, highlight: 'original', unit: 'original', texture: 'original',
+  strip: false, backdrop: 'original', driver: 'original', offsetMs: 0,
+}
 export const lyricStyles: Record<LyricStyle, LyricParts> = {
   original: plain,
   orbit: { ...plain, lines: 'orbit' },
@@ -49,8 +71,7 @@ export const lyricStyles: Record<LyricStyle, LyricParts> = {
 export function lyricSelection(parts: LyricParts) {
   for (const id of Object.keys(lyricStyles) as LyricStyle[]) {
     const candidate = lyricStyles[id]
-    if (candidate.lines === parts.lines && candidate.entrance === parts.entrance &&
-        candidate.glow === parts.glow && candidate.strip === parts.strip) {
+    if ((Object.keys(plain) as (keyof LyricParts)[]).every((key) => candidate[key] === parts[key])) {
       return { lyrics: id, detail: null }
     }
   }
