@@ -1,3 +1,4 @@
+import { getToSimplified, type Converter } from './chineseText'
 import { config, type CoverSearchConfig } from '../config/runtime'
 import type { OnlineCover } from '../session/ports'
 import type { TrackInfo } from '../session/trackInfo'
@@ -16,98 +17,6 @@ type SearchField = 'album' | 'title'
 type CoverSearchRules = CoverSearchConfig & {
   country?: string
   debug?: boolean
-}
-
-type Converter = (text: string) => string
-
-// 仅作依赖缺失或加载失败时的最小去重兜底
-const FALLBACK_T2S = new Map<string, string>([
-  ['孫', '孙'],
-  ['黃', '黄'],
-  ['偉', '伟'],
-  ['來', '来'],
-  ['國', '国'],
-  ['倫', '伦'],
-  ['樂', '乐'],
-  ['愛', '爱'],
-  ['陳', '陈'],
-  ['張', '张'],
-  ['劉', '刘'],
-  ['楊', '杨'],
-  ['葉', '叶'],
-  ['鍾', '钟'],
-  ['龍', '龙'],
-  ['雲', '云'],
-  ['夢', '梦'],
-  ['聲', '声'],
-  ['聽', '听'],
-  ['說', '说'],
-  ['電', '电'],
-  ['機', '机'],
-  ['錄', '录'],
-  ['現', '现'],
-  ['場', '场'],
-  ['專', '专'],
-  ['輯', '辑'],
-  ['臺', '台'],
-  ['灣', '湾'],
-  ['港', '港'],
-  ['關', '关'],
-  ['開', '开'],
-  ['無', '无'],
-  ['裡', '里'],
-  ['後', '后'],
-  ['為', '为'],
-  ['們', '们'],
-  ['這', '这'],
-  ['個', '个'],
-  ['會', '会'],
-  ['對', '对'],
-  ['時', '时'],
-  ['過', '过'],
-  ['還', '还'],
-  ['點', '点'],
-  ['發', '发'],
-  ['見', '见'],
-  ['實', '实'],
-  ['經', '经'],
-  ['問', '问'],
-  ['題', '题'],
-])
-
-let converterPromise: Promise<Converter> | null = null
-
-function fallbackSimplified(text: string): string {
-  let out = ''
-  for (const ch of text) {
-    out += FALLBACK_T2S.get(ch) ?? ch
-  }
-  return out
-}
-
-
-async function getToSimplified(): Promise<Converter> {
-  if (converterPromise) return converterPromise
-
-  converterPromise = (async () => {
-    try {
-      const mod = (await import('opencc-js')) as {
-        Converter?: (opts: { from: string; to: string }) => (text: string) => string
-        default?: { Converter?: (opts: { from: string; to: string }) => (text: string) => string }
-      }
-      const createConverter = mod.Converter ?? mod.default?.Converter
-      if (typeof createConverter === 'function') {
-        const converter = createConverter({ from: 'hk', to: 'cn' })
-        return (text: string) => converter(text)
-      }
-      throw new Error('Converter export not found')
-    } catch (err) {
-      console.warn('[coverSearch] opencc-js fallback:', err instanceof Error ? err.message : String(err))
-      return fallbackSimplified
-    }
-  })()
-
-  return converterPromise
 }
 
 function logCoverSearch(
@@ -178,6 +87,7 @@ async function queryItunes(
   },
   signal: AbortSignal,
   debug: boolean,
+  onFailure: () => void,
 ): Promise<Record<string, unknown>[]> {
   const query = new URLSearchParams({
     term: params.term,
@@ -202,6 +112,7 @@ async function queryItunes(
       referrerPolicy: 'no-referrer',
     })
     if (!response.ok) {
+      onFailure()
       logCoverSearch(debug, 'warn', 'query.http_error', {
         status: response.status,
         url: requestUrl,
@@ -229,6 +140,7 @@ async function queryItunes(
 
     return rows
   } catch (err) {
+    onFailure()
     logCoverSearch(debug, 'warn', 'query.fetch_error', {
       error: err instanceof Error ? err.message : String(err),
       url: requestUrl,
@@ -237,7 +149,16 @@ async function queryItunes(
   }
 }
 
-async function* candidates(track: TrackInfo, signal: AbortSignal, rules: CoverSearchRules) {
+export interface CoverCandidate {
+  url: string
+  preview: string
+  album: string
+  artist: string
+}
+
+async function* candidates(
+  track: TrackInfo, signal: AbortSignal, rules: CoverSearchRules, manual = false,
+): AsyncGenerator<CoverCandidate> {
   const debug = rules.debug ?? true
   const toSimplified = await getToSimplified()
   const seen = new Set<string>()
@@ -246,13 +167,17 @@ async function* candidates(track: TrackInfo, signal: AbortSignal, rules: CoverSe
     ? [rules.country]
     : [undefined, 'HK', 'TW']
 
+  // Automatic lookup keeps the first matching batch. Manual lookup can fill
+  // its gallery across several fields and regions, counting distinct artwork.
+  const order = manual && rules.order === 'off' ? 'albumFirst' : rules.order
   let yielded = 0
+  let failed = false
 
   for (const country of countries) {
-    if (signal.aborted || yielded > 0) break
+    if (signal.aborted || (!manual && yielded > 0)) break
 
-    for (const field of fields[rules.order]) {
-      if (signal.aborted || yielded > 0) break
+    for (const field of fields[order]) {
+      if (signal.aborted || (!manual && yielded > 0)) break
 
       const rawTerm = track[field]
       if (!rawTerm) continue
@@ -265,9 +190,10 @@ async function* candidates(track: TrackInfo, signal: AbortSignal, rules: CoverSe
       const entity = field === 'album' ? 'album' : 'song'
 
       const rows = await queryItunes(
-        { term: searchTerm, entity, limit: rules.limit, country },
+        { term: searchTerm, entity, limit: manual ? Math.max(10, rules.limit * 2) : 5, country },
         signal,
         debug,
+        () => { failed = true },
       )
 
       for (const record of rows) {
@@ -275,7 +201,9 @@ async function* candidates(track: TrackInfo, signal: AbortSignal, rules: CoverSe
 
         const { artworkUrl100: artwork, artistName } = record
 
-        if (useArtist && !isArtistMatch(artist, artistName, toSimplified)) {
+        const artistAlias = manual && typeof artistName === 'string' &&
+          [artist, artistName].every(name => /^(周杰[伦倫]|jay\s*chou)$/i.test(name.trim()))
+        if (useArtist && !artistAlias && !isArtistMatch(artist, artistName, toSimplified)) {
           logCoverSearch(debug, 'info', 'candidate.skip_artist', {
             country: country ?? 'default',
             expectedArtist: artist,
@@ -298,9 +226,12 @@ async function* candidates(track: TrackInfo, signal: AbortSignal, rules: CoverSe
         const image = new URL(artwork)
         if (image.protocol !== 'https:' || !image.hostname.endsWith('.mzstatic.com')) continue
 
+        const preview = image.href.replace('/100x100bb.', '/300x300bb.')
         image.pathname = image.pathname.replace(/\/100x100bb\./, '/1200x1200bb.')
-        if (seen.has(image.href)) continue
-        seen.add(image.href)
+        // Apple can serve the same artwork through different regional CDN hosts.
+        const identity = manual ? image.pathname : image.href
+        if (seen.has(identity)) continue
+        seen.add(identity)
         yielded += 1
 
         logCoverSearch(debug, 'info', 'candidate.yield', {
@@ -310,12 +241,17 @@ async function* candidates(track: TrackInfo, signal: AbortSignal, rules: CoverSe
           collectionName: record.collectionName,
           href: image.href,
         })
-        yield image.href
+        yield {
+          url: image.href, preview,
+          album: typeof record.collectionName === 'string' ? record.collectionName : term,
+          artist: typeof artistName === 'string' ? artistName : artist,
+        }
       }
     }
   }
 
   if (yielded === 0 && !signal.aborted) {
+    if (manual && failed) throw Error('Cover search unavailable')
     logCoverSearch(debug, 'warn', 'candidates.empty', {
       order: rules.order,
       artist: track.artist,
@@ -323,6 +259,10 @@ async function* candidates(track: TrackInfo, signal: AbortSignal, rules: CoverSe
       title: track.title,
     })
   }
+}
+
+export function searchCoverCandidates(track: TrackInfo, signal: AbortSignal) {
+  return candidates(track, signal, { ...config.coverSearch, debug: false }, true)
 }
 
 export async function* searchCover(
@@ -343,7 +283,8 @@ export async function* searchCover(
     title: track.title,
   })
 
-  for await (const link of useSaved && saved ? [saved] : candidates(track, signal, rules)) {
+  for await (const candidate of saved ? [{ url: saved }] : candidates(track, signal, rules)) {
+    const link = candidate.url
     if (signal.aborted) return
     try {
       logCoverSearch(debug, 'info', 'cover.fetch_start', { url: link, fromSaved: useSaved })

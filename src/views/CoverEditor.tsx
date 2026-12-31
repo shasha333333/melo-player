@@ -2,6 +2,8 @@ import { memo, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readCoverLink } from '../media/coverLink'
 import { supportedCoverType } from '../media/coverFormats'
 import type { CoverStorage } from '../session/songArtwork'
+import type { TrackInfo } from '../session/trackInfo'
+import { CoverCandidates } from './CoverCandidates'
 import { SettingsSection } from './SettingsSection'
 
 function clipboardLink(data: DataTransfer) {
@@ -14,6 +16,8 @@ function clipboardLink(data: DataTransfer) {
 }
 
 export interface CoverEditorProps {
+  readonly trackInfo: TrackInfo
+  onBrowseCovers: () => void
   coverMissing: boolean
   coverColorUnavailable: boolean
   coverError: string | null
@@ -22,14 +26,16 @@ export interface CoverEditorProps {
   onRetryCoverStorage: () => void
   onClearCoverError: () => void
   locked: boolean
-  onReplaceCover: (file: File, link?: string, signal?: AbortSignal) => Promise<void>
+  onReplaceCover: (file: File, link?: string, signal?: AbortSignal) => Promise<boolean>
   onRestoreCover: (signal?: AbortSignal) => Promise<void>
 }
 
 export const CoverEditor = memo(function CoverEditor({
-  coverMissing, coverColorUnavailable, coverError, coverLink, coverStorage, locked,
+  trackInfo, onBrowseCovers, coverMissing, coverColorUnavailable, coverError, coverLink, coverStorage, locked,
   onReplaceCover, onRestoreCover, onRetryCoverStorage, onClearCoverError,
 }: CoverEditorProps) {
+  const [browsing, setBrowsing] = useState<TrackInfo | null>(null)
+  const [searchId, setSearchId] = useState(0)
   const [draft, edit] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, report] = useState<string | null>(null)
@@ -52,6 +58,7 @@ export const CoverEditor = memo(function CoverEditor({
 
   useLayoutEffect(() => {
     if (locked) {
+      setBrowsing(null)
       cancel()
       setBusy(false)
     }
@@ -63,11 +70,12 @@ export const CoverEditor = memo(function CoverEditor({
     setBusy(false)
     report(null)
     onClearCoverError()
+    setBrowsing(null)
     edit(text)
   }
 
   // Downloads, local files and restoration share a single cancellation boundary.
-  async function apply(source: File | string | null) {
+  async function apply(source: File | string | null, candidate = false) {
     if (locked || (busy && typeof source === 'string' && source === value)) return
     cancel()
     onClearCoverError()
@@ -76,13 +84,20 @@ export const CoverEditor = memo(function CoverEditor({
     const { signal } = controller
     setBusy(true)
     report(null)
-    edit(typeof source === 'string' ? source : null)
+    if (!candidate) {
+      setBrowsing(null)
+      edit(typeof source === 'string' ? source : null)
+    }
     try {
       if (typeof source === 'string') {
         const result = await readCoverLink(source, signal)
         if (signal.aborted) return
-        edit(result.url)
-        await onReplaceCover(result.file, result.url, signal)
+        if (!candidate) edit(result.url)
+        const applied = await onReplaceCover(result.file, result.url, signal)
+        if (candidate && applied && !signal.aborted) {
+          edit(null)
+          setBrowsing(null)
+        }
       } else if (source) {
         await onReplaceCover(source, undefined, signal)
       } else {
@@ -161,6 +176,16 @@ export const CoverEditor = memo(function CoverEditor({
         <button data-action="localCover" className="panel-btn" type="button" disabled={locked} onClick={() => fileInput.current?.click()}>
           选择本地图片
         </button>
+        <button data-action="searchCover" className="panel-btn" type="button"
+          disabled={locked || busy || saving} onClick={() => {
+            onBrowseCovers()
+            report(null)
+            onClearCoverError()
+            setSearchId(id => id + 1)
+            setBrowsing(trackInfo)
+          }}>
+          重新搜索
+        </button>
         <input
           ref={fileInput}
           className="visually-hidden"
@@ -177,6 +202,10 @@ export const CoverEditor = memo(function CoverEditor({
           }}
         />
       </div>
+      {browsing === trackInfo && !locked && (
+        <CoverCandidates key={searchId} track={trackInfo} current={coverLink}
+          busy={busy} onChoose={url => void apply(url, true)} onClose={() => setBrowsing(null)} />
+      )}
       <p id={hintId} className="panel-hint panel-hint--muted">
         直链需允许跨域，限 10 MB，仅保存直链，重开时联网取图。选择或粘贴的图片保存在本机。
       </p>

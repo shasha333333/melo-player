@@ -1,3 +1,4 @@
+import { LyricsSearchSettings } from './LyricsSearchSettings'
 import { useRememberedChoice } from '../../storage/useRememberedChoice'
 import { rememberPreferences, restorePreferences } from '../../atmosphere/preferences'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -27,7 +28,12 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
 }) {
   const panelRef = useSelectWheel()
   const [draft, setDraft] = useState(config)
-  const [tab, setTab] = useRememberedChoice('config-options', [true, false, 'cover'] as const, false)
+  const [tab, setTab] = useRememberedChoice('config-options', [true, false, 'cover', 'lyrics'] as const, false)
+  const lyrics = draft.lyricsSearch
+  function changeLyrics(patch: Partial<Config['lyricsSearch']>) {
+    setDraft({ ...draft, lyricsSearch: { ...lyrics, ...patch } })
+    setMessage('')
+  }
   const search = draft.coverSearch
   function changeSearch(patch: Partial<Config['coverSearch']>) {
     setDraft({ ...draft, coverSearch: { ...search, ...patch } })
@@ -80,12 +86,14 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
         <button data-action="closeConfig" aria-label="取消并关闭" title="取消并关闭" onClick={() => exit()}><SettingsIcon name="close" /></button>
       </header>
       <div role="tablist" aria-label="配置类别" className="settings-nav">
-        {([[false, '快捷键'], [true, '可选项'], ['cover', '封面搜索']] as const).map(([key, label]) => (
+        {([[false, '快捷键'], [true, '可选项'], ['cover', '封面搜索'], ['lyrics', '歌词搜索']] as const).map(([key, label]) => (
           <button data-action={'config-' + key} role="tab" key={label} aria-selected={tab === key}
             onClick={() => { setTab(key); setMessage(''); onPreview(null) }}>{label}</button>
         ))}
       </div>
-      {tab === 'cover' ? (
+      {tab === 'lyrics' ? (
+        <LyricsSearchSettings value={lyrics} change={changeLyrics} />
+      ) : tab === 'cover' ? (
         <div className="settings-scroll config-cover">
           <label className="config-line">搜索顺序
             <select value={search.order} onChange={event =>
@@ -95,18 +103,18 @@ export function ConfigPanel({ theme, loaded, onPreview }: {
             </select>
           </label>
           <label className="config-line">搜索时加上歌手
-            <input type="checkbox" checked={search.includeArtist} disabled={search.order === 'off'}
+            <input type="checkbox" checked={search.includeArtist}
               onChange={event => changeSearch({ includeArtist: event.target.checked })} />
           </label>
-          <label className="config-line">每轮最多取
-            <select value={search.limit} disabled={search.order === 'off'}
+          <label className="config-line">重新搜索候选数
+            <select value={search.limit}
               onChange={event => changeSearch({ limit: Number(event.target.value) })}>
               {Array.from({ length: 10 }, (_, i) =>
-                <option key={i} value={i + 1}>{i + 1} 条结果</option>)}
+                <option key={i} value={i + 1}>{i + 1} 张</option>)}
             </select>
           </label>
-          <p className="config-note">按 iTunes 返回顺序逐张尝试，遇到重复图片会跳过。没有匹配项时再按下一项搜索，缺少专辑名时跳过专辑。</p>
-          <p className="config-note">下次打开歌曲时生效。已有直链的歌曲直接联网取图，不再搜索。本地封面优先，在线封面只保存网址。</p>
+          <p className="config-note">在「歌曲 → 封面素材」点「重新搜索」，左右滑动查看候选。数量为去重后的上限，匹配不足时会少于设定值。</p>
+          <p className="config-note">候选数只影响手动搜索。关闭自动搜索后仍可手动搜索，默认先搜专辑再搜歌名。确认使用后才会替换原封面。</p>
         </div>
       ) : tab ? <OptionEditor key={revision} options={draft.options} loaded={loaded} onPreview={onPreview}
         change={value => { setDraft({ ...draft, options: value }); setMessage('') }} /> :

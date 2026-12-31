@@ -23,9 +23,32 @@ export const coverOrders = {
 export interface CoverSearchConfig {
   order: keyof typeof coverOrders
   includeArtist: boolean
+  /** Maximum distinct previews in manual search. */
   limit: number
 }
+export const lyricSources = {
+  sidecar: '同目录 LRC', embedded: '内嵌歌词', saved: '已保存直链', online: '在线搜索',
+}
+export type LyricSource = keyof typeof lyricSources
+export const onlineOrders = {
+  enhancedFirst: '增强优先', standardFirst: '普通优先', enhanced: '仅增强', standard: '仅普通',
+}
+export interface LyricsSearchConfig {
+  display: 'simplified' | 'original' | 'traditional'
+  auto: boolean
+  sources: LyricSource[]
+  order: keyof typeof onlineOrders
+  includeArtist: boolean
+  matchAlbum: boolean
+  tolerance: number
+  limit: number
+  preferSimplified: boolean
+  remember: boolean
+  rememberOffset: boolean
+  stripVersion: boolean
+}
 export interface Config {
+  lyricsSearch: LyricsSearchConfig
   coverSearch: CoverSearchConfig
   version: 1
   bindings: Bindings
@@ -40,6 +63,11 @@ function list(choices: Record<string, string>) {
 }
 export const defaults: Config = {
   version: 1, bindings: defaultBindings,
+  lyricsSearch: {
+    display: 'simplified', preferSimplified: true, auto: true, order: 'enhancedFirst',
+    sources: ['sidecar', 'embedded', 'saved', 'online'], includeArtist: true, matchAlbum: true,
+    tolerance: 3, limit: 5, remember: true, rememberOffset: true, stripVersion: true,
+  },
   coverSearch: { order: 'albumFirst', includeArtist: true, limit: 5 },
   options: {
     background: MODES.map(({ id }) => item(id, backgroundName(id))),
@@ -50,6 +78,18 @@ export const defaults: Config = {
 export function validate(config: Config) {
   if (config?.version !== 1 || !config.bindings || !config.options) throw Error('无法识别配置版本')
   if (config.coverSearch === undefined) config = { ...config, coverSearch: defaults.coverSearch }
+  const lyrics = { ...defaults.lyricsSearch, ...config.lyricsSearch }
+  const sources = lyrics.sources
+  if (!['simplified', 'original', 'traditional'].includes(lyrics.display) ||
+      typeof lyrics.order !== 'string' || !Object.hasOwn(onlineOrders, lyrics.order) ||
+      !Array.isArray(sources) || sources.length !== Object.keys(lyricSources).length ||
+      new Set(sources).size !== sources.length || !sources.every(key => Object.hasOwn(lyricSources, key)) ||
+      !Number.isInteger(lyrics.tolerance) || lyrics.tolerance < 1 || lyrics.tolerance > 30 ||
+      !Number.isInteger(lyrics.limit) || lyrics.limit < 1 || lyrics.limit > 20 ||
+      [lyrics.auto, lyrics.includeArtist, lyrics.matchAlbum, lyrics.remember, lyrics.rememberOffset,
+        lyrics.stripVersion, lyrics.preferSimplified].some(value => typeof value !== 'boolean'))
+    throw Error('请检查歌词搜索配置')
+  config = { ...config, lyricsSearch: lyrics }
   const search = config.coverSearch
   if (!search || typeof search.order !== 'string' || !Object.hasOwn(coverOrders, search.order) ||
       typeof search.includeArtist !== 'boolean' || !Number.isInteger(search.limit) ||

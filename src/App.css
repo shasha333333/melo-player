@@ -1252,22 +1252,11 @@
   gap: 6px;
 }
 
-.preset-list {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.preset-row,
 .preset-save-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
-}
-
-.preset-save-row {
-  grid-template-columns: minmax(0, 1fr) auto;
   margin: 6px 0;
 }
 
@@ -1515,3 +1504,9 @@
   }
 }
 
+
+.lyric-line .lyric-active__line,
+.lyric-line .lyric-prev__line,
+.lyric-line .melo-glyphs {
+  white-space: pre-line;
+}

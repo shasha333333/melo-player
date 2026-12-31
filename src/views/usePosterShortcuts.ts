@@ -82,6 +82,10 @@ export function usePosterShortcuts({
     }
     if (isPureMode) return
 
+    if (action === 'searchLyrics' || action === 'enhancedLyrics') {
+      setOpenDrawer('settings')
+      document.querySelector<HTMLButtonElement>('button[data-action="tab-song"]')?.click()
+    }
     if (action?.startsWith('tab-') || action === 'manage') {
       setOpenDrawer('settings')
     }

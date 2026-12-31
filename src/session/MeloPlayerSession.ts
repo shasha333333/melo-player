@@ -1,3 +1,6 @@
+import { config, lyricSources, type LyricSource } from '../config/runtime'
+import type { LyricCandidate, SearchMode } from '../media/searchLyrics'
+import { readLyricMemory, rememberLyricLink, rememberLyricOffset } from '../storage/lyricMemory'
 import type { Preferences } from '../atmosphere/preferences'
 import type {
   AudioEngine,
@@ -23,6 +26,7 @@ import type {
 import { resolveArtwork, type CoverStorage, type DisplayArtwork } from './songArtwork'
 import { resolveGhostLine, type GhostLineFrame } from '../motion/ghostLine'
 import {
+  EMPTY_LYRIC_DISPLAY,
   getLyricsTextProblem,
   MISSING_LYRICS,
   parseLyrics,
@@ -100,6 +104,18 @@ export interface LoadedSong {
   readonly coverColorUnavailable: boolean
 }
 
+export interface LyricTools {
+  readonly source: string
+  readonly offsetMs: number
+  readonly hasLink: boolean
+  readonly results: readonly LyricCandidate[]
+  readonly preview: LyricCandidate | null
+  readonly searching: SearchMode | null
+}
+
+const idleSearch = { results: [], preview: null, searching: null } as const
+const initialLyricTools: LyricTools = { ...idleSearch, source: '', offsetMs: 0, hasLink: false }
+
 export interface MeloPlayerSessionState {
   readonly screen: SessionScreen
   readonly loadingFileName: string | null
@@ -119,6 +135,7 @@ export interface MeloPlayerSessionState {
   readonly motionFrame: PosterMotionFrame
   readonly ghostLineFrame: GhostLineFrame
   readonly lyrics: LyricsState
+  readonly lyricTools: LyricTools
   readonly lyricDisplay: LyricDisplay
   readonly lyricsError: string | null
   readonly coverError: string | null
@@ -134,6 +151,7 @@ export interface MeloPlayerSessionPorts {
     save(file: File, info: TrackInfo): void
   }
   readonly coverMemory?: CoverMemory
+  readonly searchLyrics?: typeof import('../media/searchLyrics').searchLyrics
   readonly searchCover?: (track: TrackInfo, signal: AbortSignal, saved: string | null) => AsyncIterable<OnlineCover>
   readonly reducedMotion: ReducedMotionPreference
   readonly lyricsFileReader: LyricsFileReader
@@ -166,12 +184,14 @@ const INITIAL_STATE_INPUT: MeloPlayerSessionStateInput = {
   energy: 0,
   reducedMotion: false,
   lyrics: MISSING_LYRICS,
+  lyricTools: initialLyricTools,
   lyricsError: null,
   coverError: null,
 }
 
 function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessionState {
   const timeSeconds = next.song?.playback.positionSeconds ?? 0
+  const lyricTime = timeSeconds - next.lyricTools.offsetMs / 1000
   return {
     ...next,
     motionFrame: resolveMotionFrame(next.motion, {
@@ -187,7 +207,8 @@ function resolveSessionState(next: MeloPlayerSessionStateInput): MeloPlayerSessi
       energy: next.energy,
       reducedMotion: next.reducedMotion,
     }),
-    lyricDisplay: resolveLyricDisplay(next.lyrics, timeSeconds),
+    lyricDisplay: lyricTime < 0 ? EMPTY_LYRIC_DISPLAY :
+      resolveLyricDisplay(next.lyricTools.preview?.lyrics ?? next.lyrics, lyricTime),
   }
 }
 
@@ -208,7 +229,8 @@ interface ResolvedSongFile {
   readonly embeddedCover: CoverArtwork | null
   readonly artwork: DisplayArtwork
   readonly durationSeconds: number
-  readonly lyrics: LyricsState
+  readonly embedded: LyricsState
+  readonly sidecar: LyricsState
 }
 
 type ResolveSongFileResult =
@@ -223,6 +245,9 @@ export class MeloPlayerSession {
   private latestSelection = 0
   private playbackEpoch = 0
   private lyricsEpoch = 0
+  private originalLyrics: LyricsState = MISSING_LYRICS
+  private originalSource = ''
+  private lyricsSearch: AbortController | undefined
   private coverSearch: AbortController | undefined
   private coverEpoch = 0
   private coverWriteEpoch = 0
@@ -275,7 +300,7 @@ export class MeloPlayerSession {
     const selection = ++this.latestSelection
     this.audioFileSource = source
     ++this.playbackEpoch
-    ++this.lyricsEpoch
+    this.beginLyricsOperation()
     this.beginCoverOperation()
     this.sourceFile = null
     this.embeddedCover = null
@@ -294,6 +319,7 @@ export class MeloPlayerSession {
       energy: 0,
       reducedMotion: this.state.reducedMotion,
       lyrics: MISSING_LYRICS,
+      lyricTools: initialLyricTools,
       lyricsError: null,
       coverError: null,
     })
@@ -355,6 +381,15 @@ export class MeloPlayerSession {
   ): void {
     this.sourceFile = file
     this.embeddedCover = value.embeddedCover
+    const rules = config.lyricsSearch
+    const memory = readLyricMemory(file)
+    const sources: LyricSource[] = memory.pinned && memory.url
+      ? ['saved', ...rules.sources.filter(source => source !== 'saved')] : rules.sources
+    const local = sources.find(source =>
+      (source === 'sidecar' || source === 'embedded') && value[source].kind === 'timed')
+    this.originalLyrics = local === 'sidecar' ? value.sidecar : value.embedded
+    this.originalSource = this.originalLyrics.kind === 'missing' ? '' : lyricSources[local ?? 'embedded']
+    const beforeLocal = local ? sources.slice(0, sources.indexOf(local)) : sources
     this.setState({
       ...this.state,
       screen: 'poster',
@@ -362,7 +397,11 @@ export class MeloPlayerSession {
       errorMessage: null,
       theme: resolveTheme(this.state.theme.strategy, value.artwork.coverAnalysis),
       energy: 0,
-      lyrics: value.lyrics,
+      lyrics: this.originalLyrics,
+      lyricTools: {
+        ...initialLyricTools, source: this.originalSource, hasLink: !!memory.url,
+        offsetMs: rules.rememberOffset ? memory.offsetMs : 0,
+      },
       lyricsError: null,
       coverError: null,
       queue,
@@ -376,6 +415,116 @@ export class MeloPlayerSession {
     })
     if (value.artwork.coverLink || value.artwork.coverStorage !== 'saved') {
       void this.findCover(value.trackInfo, value.artwork.coverLink)
+    }
+    if (rules.auto && this.ports.searchLyrics) {
+      const lookups = beforeLocal.filter(source => source === 'online' || (source === 'saved' && memory.url))
+      if (lookups.length) void this.findLyrics('auto', lookups.map(source => source === 'saved' ? memory.url : null))
+    }
+  }
+
+  private beginLyricsOperation() {
+    this.lyricsSearch?.abort()
+    this.lyricsSearch = undefined
+    const tools = this.state.lyricTools
+    if (tools.searching || tools.results.length || tools.preview) {
+      this.setState({ ...this.state, lyricTools: { ...tools, ...idleSearch } })
+    }
+    return ++this.lyricsEpoch
+  }
+
+  private setLyricTools(patch: Partial<LyricTools>) {
+    this.setState({ ...this.state, lyricTools: { ...this.state.lyricTools, ...patch } })
+  }
+
+  async searchOnlineLyrics(mode: 'refresh' | 'enhanced'): Promise<void> {
+    if (!this.canEditLyrics() || this.recordingActive || this.state.queue.loadingIndex !== null) return
+    this.beginLyricsOperation()
+    this.clearLyricsError()
+    if ((mode === 'enhanced' || config.lyricsSearch.order === 'enhanced') &&
+        config.lyricsSearch.includeArtist && !this.state.song?.trackInfo.artist?.trim()) {
+      this.showLyricsError('请先填写艺术家或关闭「搜索时加上歌手」。')
+      return
+    }
+    await this.findLyrics(mode)
+  }
+
+  private async findLyrics(mode: SearchMode, attempts: (string | null)[] = [null], manual = false) {
+    const song = this.state.song
+    const search = this.ports.searchLyrics
+    if (!this.sourceFile || !song || !search || this.recordingActive) return
+    const controller = new AbortController()
+    this.lyricsSearch = controller
+    this.setLyricTools({ searching: mode })
+    try {
+      for (const link of attempts) {
+        let results: LyricCandidate[]
+        try {
+          results = await search(song.trackInfo, controller.signal, mode, song.playback.durationSeconds, link ?? undefined)
+        } catch {
+          if (controller.signal.aborted || this.recordingActive) return
+          if (manual) this.showLyricsError('无法读取同步歌词，请检查直链、时间戳和跨域权限。')
+          else if (mode !== 'auto') this.showLyricsError('歌词搜索失败，请检查网络后重试。当前歌词未更改。')
+          continue
+        }
+        if (controller.signal.aborted || this.recordingActive || !this.canEditLyrics()) return
+        if (!results.length) continue
+        if (mode !== 'auto') this.setLyricTools({ results })
+        else this.applyOnlineLyric(results[0], manual, !!link && !manual)
+        return
+      }
+      if (mode !== 'auto' && !this.state.lyricsError) this.showLyricsError('未找到匹配的同步歌词，已保留当前歌词。')
+    } finally {
+      if (this.lyricsSearch === controller) {
+        this.lyricsSearch = undefined
+        this.setLyricTools({ searching: null })
+      }
+    }
+  }
+
+  private applyOnlineLyric(item: LyricCandidate, chosen: boolean, fromSaved: boolean) {
+    this.commitLyrics(item.lyrics, fromSaved ? '已保存直链' : item.source)
+    if (!this.sourceFile || fromSaved || !config.lyricsSearch.remember) return
+    try {
+      rememberLyricLink(this.sourceFile, item.url, chosen)
+      this.setLyricTools({ hasLink: true })
+    } catch { this.showLyricsError('歌词已应用，但无法保存直链。') }
+  }
+
+  chooseLyric(action: 'preview' | 'apply' | 'cancel' | 'restore' | 'forget', item?: LyricCandidate) {
+    if (!this.canEditLyrics() || this.recordingActive || this.state.queue.loadingIndex !== null) return
+    if (action === 'preview' || action === 'apply') {
+      if (!item || !this.state.lyricTools.results.includes(item)) return
+      if (action === 'preview') {
+        this.setLyricTools({ preview: this.state.lyricTools.preview === item ? null : item })
+      } else {
+        this.beginLyricsOperation()
+        this.applyOnlineLyric(item, true, false)
+      }
+      return
+    }
+    this.beginLyricsOperation()
+    this.clearLyricsError()
+    if (action === 'cancel' || !this.sourceFile) return
+    if (action === 'restore') {
+      this.setState({
+        ...this.state, lyrics: this.originalLyrics,
+        lyricTools: { ...this.state.lyricTools, source: this.originalSource },
+      })
+    }
+    try {
+      rememberLyricLink(this.sourceFile, null, false)
+      this.setLyricTools({ hasLink: false })
+    } catch { this.showLyricsError('无法清除保存的歌词直链。') }
+  }
+
+  setLyricOffset(value: number) {
+    if (!this.sourceFile || !this.canEditLyrics() || this.recordingActive ||
+        this.state.queue.loadingIndex !== null || !Number.isFinite(value)) return
+    const offsetMs = Math.max(-10000, Math.min(10000, Math.round(value)))
+    this.setLyricTools({ offsetMs })
+    if (config.lyricsSearch.rememberOffset || !offsetMs) {
+      try { rememberLyricOffset(this.sourceFile, offsetMs) }
+      catch { this.showLyricsError('本次偏移已应用，但无法保存到本机。') }
     }
   }
 
@@ -430,7 +579,7 @@ export class MeloPlayerSession {
       if (queue.loadingIndex !== null) {
         ++this.latestSelection
         ++this.playbackEpoch
-        ++this.lyricsEpoch
+        this.beginLyricsOperation()
         this.beginCoverOperation()
         this.pendingQueueAutoplay = false
         this.setState({
@@ -469,7 +618,7 @@ export class MeloPlayerSession {
 
     const selection = ++this.latestSelection
     ++this.playbackEpoch
-    ++this.lyricsEpoch
+    this.beginLyricsOperation()
     this.beginCoverOperation()
     this.setState({
       ...this.state,
@@ -514,6 +663,7 @@ export class MeloPlayerSession {
 
   setRecordingActive(active: boolean): void {
     this.recordingActive = active
+    if (active && (this.lyricsSearch || this.state.lyricTools.results.length)) this.beginLyricsOperation()
   }
 
   private async resolveSongFile(
@@ -556,7 +706,8 @@ export class MeloPlayerSession {
       return { kind: 'audio-failed' }
     }
 
-    let lyrics = parseLyrics(inspected.lyrics?.rawText)
+    const embedded = parseLyrics(inspected.lyrics?.rawText)
+    let sidecar: LyricsState = MISSING_LYRICS
     if (source === 'directory' && this.ports.lyricsSidecar !== undefined) {
       let sidecarResult: Awaited<ReturnType<LyricsSidecarStorage['read']>>
       try {
@@ -572,7 +723,7 @@ export class MeloPlayerSession {
       if (sidecarResult.ok && sidecarResult.text !== null) {
         const sidecarLyrics = parseLyrics(sidecarResult.text)
         if (sidecarLyrics.kind === 'timed') {
-          lyrics = sidecarLyrics
+          sidecar = sidecarLyrics
         }
       }
     }
@@ -584,7 +735,8 @@ export class MeloPlayerSession {
         embeddedCover,
         artwork,
         durationSeconds,
-        lyrics,
+        embedded,
+        sidecar,
       },
     }
   }
@@ -594,8 +746,13 @@ export class MeloPlayerSession {
       this.state.queue.loadingIndex === null && !this.recordingActive
   }
 
-  async replaceCover(file: File, link?: string, signal?: AbortSignal): Promise<void> {
-    if (!this.canEditCover() || signal?.aborted) return
+  stopAutomaticCoverSearch(): void {
+    this.coverSearch?.abort()
+    this.coverSearch = undefined
+  }
+
+  async replaceCover(file: File, link?: string, signal?: AbortSignal): Promise<boolean> {
+    if (!this.canEditCover() || signal?.aborted) return false
     const selection = this.latestSelection
     const operation = this.beginCoverOperation()
     const current = () => selection === this.latestSelection && operation === this.coverEpoch &&
@@ -605,7 +762,7 @@ export class MeloPlayerSession {
     const reader = this.ports.coverFileReader
     if (reader === undefined) {
       this.showCoverError('当前无法读取封面图片，原封面未更改。')
-      return
+      return false
     }
 
     let result: CoverFileReadResult
@@ -615,17 +772,17 @@ export class MeloPlayerSession {
       if (current()) {
         this.showCoverError(`无法读取图片文件「${file.name}」，当前封面未更改。请重新选择图片。`)
       }
-      return
+      return false
     }
 
-    if (!current()) return
+    if (!current()) return false
     if (!result.ok) {
       const message =
         result.reason === 'empty'
           ? `图片文件「${file.name}」为空，当前封面未更改。请选择有效的 PNG、JPEG 或 WebP 图片。`
           : `图片文件「${file.name}」格式不受支持，当前封面未更改。请选择 PNG、JPEG 或 WebP 图片。`
       this.showCoverError(message)
-      return
+      return false
     }
 
     let analysis: CoverAnalysis
@@ -637,10 +794,10 @@ export class MeloPlayerSession {
           `图片文件「${file.name}」无法解码或取色，当前封面未更改。请选择有效的 PNG、JPEG 或 WebP 图片。`,
         )
       }
-      return
+      return false
     }
 
-    if (!current()) return
+    if (!current()) return false
     await this.commitArtwork({
       cover: result.cover,
       coverAnalysis: analysis,
@@ -648,6 +805,7 @@ export class MeloPlayerSession {
       coverLink: link ?? null,
       coverStorage: 'saving',
     })
+    return current()
   }
 
   async restoreEmbeddedCover(signal?: AbortSignal): Promise<void> {
@@ -796,7 +954,11 @@ export class MeloPlayerSession {
       return
     }
 
-    ++this.lyricsEpoch
+    this.beginLyricsOperation()
+    if (/^https?:\/\/\S+$/i.test(rawText.trim()) && this.ports.searchLyrics) {
+      void this.findLyrics('auto', [rawText.trim()], true)
+      return
+    }
     const problem = getLyricsTextProblem(rawText)
     if (problem === 'empty') {
       this.showLyricsError('歌词文本为空，当前歌词未更改。请输入带上时间戳的歌词或纯文本歌词。')
@@ -827,7 +989,7 @@ export class MeloPlayerSession {
     }
 
     const selection = this.latestSelection
-    const epoch = ++this.lyricsEpoch
+    const epoch = this.beginLyricsOperation()
     let result: LyricsFileReadResult
     try {
       result = await this.ports.lyricsFileReader.read(file)
@@ -857,7 +1019,7 @@ export class MeloPlayerSession {
       return
     }
 
-    this.commitLyrics(parseLyrics(result.text))
+    this.commitLyrics(parseLyrics(result.text), '本地上传')
   }
 
   clearLyricsError(): void {
@@ -1345,6 +1507,7 @@ export class MeloPlayerSession {
       energy: this.state.energy,
       reducedMotion: this.state.reducedMotion,
       lyrics: MISSING_LYRICS,
+      lyricTools: initialLyricTools,
       lyricsError: null,
     })
   }
@@ -1353,7 +1516,7 @@ export class MeloPlayerSession {
     return this.state.screen === 'poster' && this.state.song !== null
   }
 
-  private commitLyrics(lyrics: LyricsState): void {
+  private commitLyrics(lyrics: LyricsState, source = '手动编辑'): void {
     if (lyrics.kind === 'missing') {
       this.showLyricsError('没有可读的歌词内容，当前歌词未更改。请检查歌词文本后重试。')
       return
@@ -1362,6 +1525,7 @@ export class MeloPlayerSession {
     this.setState({
       ...this.state,
       lyrics,
+      lyricTools: { ...this.state.lyricTools, ...idleSearch, source },
       lyricsError: null,
     })
   }

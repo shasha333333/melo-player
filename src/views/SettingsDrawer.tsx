@@ -1,3 +1,4 @@
+import type { LyricControls } from './LyricsEditor'
 import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { memo, useId, type ReactNode } from 'react'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
@@ -23,7 +24,7 @@ interface SettingsDrawerProps extends SettingsFormProps {
   readonly progressControl: ReactNode
 }
 
-interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps, Omit<CoverEditorProps, 'locked'> {
+interface SettingsFormProps extends LyricControls, AppearanceSettingsProps, PresetSettingsProps, Omit<CoverEditorProps, 'locked'> {
   readonly atmosphere: AtmosphereControls
   readonly coverTrack: string
   readonly changingTrack: boolean
@@ -35,6 +36,7 @@ interface SettingsFormProps extends AppearanceSettingsProps, PresetSettingsProps
   readonly isFullscreen: boolean
   readonly fullscreenError: string | null
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
+  readonly onSearchLyrics: (mode: 'refresh' | 'enhanced') => Promise<void>
   readonly onApplyLyricsText: (rawText: string) => void
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
@@ -138,6 +140,8 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
 
             <CoverEditor
               key={props.coverTrack}
+              trackInfo={trackInfo}
+              onBrowseCovers={props.onBrowseCovers}
               coverMissing={coverMissing}
               coverColorUnavailable={props.coverColorUnavailable}
               coverError={props.coverError}
@@ -154,6 +158,11 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
               key={`lyrics-${props.coverTrack}`}
               lyrics={lyrics}
               lyricsError={lyricsError}
+              lyricTools={props.lyricTools}
+              songDuration={props.songDuration}
+              onChooseLyric={props.onChooseLyric}
+              onSetLyricOffset={props.onSetLyricOffset}
+              onSearchLyrics={props.onSearchLyrics}
               onApplyLyricsText={onApplyLyricsText}
               onReplaceLyricsFile={onReplaceLyricsFile}
               onClearLyricsError={onClearLyricsError}

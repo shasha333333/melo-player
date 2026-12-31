@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 import './App.css'
 import { ReducedMotionMediaQuery } from './environment/ReducedMotionMediaQuery'
+import { searchLyrics } from './media/searchLyrics'
 import { searchCover } from './media/searchCover'
 import { CanvasCoverAnalyzer } from './media/CanvasCoverAnalyzer'
 import { BrowserAudioDirectory, type AudioDirectoryState } from './media/BrowserAudioDirectory'
@@ -34,6 +35,7 @@ const session = new MeloPlayerSession({
   trackMemory,
   coverMemory: new BrowserCoverMemory(),
   searchCover,
+  searchLyrics,
   reducedMotion: new ReducedMotionMediaQuery(),
   lyricsFileReader,
   lyricsSidecar: audioDirectory,
@@ -88,9 +90,13 @@ const posterActions = {
   onSetCoverShadowBreathAmplitude: session.setCoverShadowBreathAmplitude.bind(session),
   onSetPaperGrainOpacity: session.setPaperGrainOpacity.bind(session),
   onSetLayoutVisibility: session.setLayoutVisibility.bind(session),
+  onSetLyricOffset: session.setLyricOffset.bind(session),
+  onChooseLyric: session.chooseLyric.bind(session),
+  onSearchLyrics: session.searchOnlineLyrics.bind(session),
   onApplyLyricsText: session.applyLyricsText.bind(session),
   onReplaceLyricsFile: (file: File) => { void session.replaceLyricsFile(file) },
   onClearLyricsError: session.clearLyricsError.bind(session),
+  onBrowseCovers: session.stopAutomaticCoverSearch.bind(session),
   onReplaceCover: session.replaceCover.bind(session),
   onRestoreCover: session.restoreEmbeddedCover.bind(session),
   onClearCoverError: session.clearCoverError.bind(session),
@@ -156,6 +162,7 @@ function PlayingPoster() {
         ghostLineFrame={snapshot.ghostLineFrame}
         reducedMotion={snapshot.reducedMotion}
         lyricDisplay={snapshot.lyricDisplay}
+        lyricTools={snapshot.lyricTools}
         lyrics={snapshot.lyrics}
         lyricsError={snapshot.lyricsError}
         coverError={snapshot.coverError}

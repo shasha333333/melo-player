@@ -83,7 +83,7 @@ export function StartView({
             {errorMessage}
           </p>
         )}
-        <p className="start-actions__hint">自动搜封面时会向 iTunes 发送配置选用的专辑、歌名（缺失时用文件名）或歌手。音频留在本机。</p>
+        <p className="start-actions__hint">搜封面和歌词时会向 iTunes、LRCLIB 发送歌曲信息，增强歌词从 GitHub 的 AMLL 库读取。音频留在本机。</p>
         {directoryState.kind === 'unsupported' ? (
           <p className="start-actions__hint">
             当前浏览器不支持音乐目录授权；仍可选择单首歌曲，但无法保存同目录 LRC。

@@ -42,7 +42,7 @@
 .config-panel .settings-toolbar { justify-content: space-between; padding: 17px 5px 4px 9px }
 .config-panel small { font-size: 10px; letter-spacing: .14em; opacity: .66 }
 .config-panel h2 { margin: 3px 0; font-weight: 500; letter-spacing: .09em; font-size: 19px }
-.config-panel .settings-nav { grid-template-columns: repeat(3, 1fr) }
+.config-panel .settings-nav { grid-template-columns: repeat(4, 1fr) }
 .config-cover .config-line { padding: 6px 0; cursor: pointer }
 .config-cover select option { background: var(--panel-bg); color: var(--panel-ink) }
 .config-cover .config-note { margin-top: 16px; line-height: 1.7 }
@@ -148,3 +148,7 @@
   border: 1px solid var(--rule);
   border-radius: 6px;
 }
+
+.config-cover .lyric-source { cursor: grab; min-height: 32px; padding-block: 0 }
+.config-cover .lyric-source:hover { background: var(--wash) }
+.config-cover input[type=range] { min-width: 0; flex: 1; max-width: 40% }

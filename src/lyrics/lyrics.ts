@@ -100,7 +100,7 @@ export function getLyricsTextProblem(rawText: string): LyricsTextProblem | null 
  * timestamp repeats the cleaned line text. Entries are sorted by time and stay
  * in source order for equal times.
  */
-export function parseLyrics(rawText: string | undefined): LyricsState {
+export function parseLyrics(rawText: string | undefined, keepBlankLines = false): LyricsState {
   if (rawText === undefined || rawText.trim().length === 0) {
     return { kind: 'missing' }
   }
@@ -109,7 +109,7 @@ export function parseLyrics(rawText: string | undefined): LyricsState {
   let order = 0
   for (const line of rawText.split(LINE_BREAK_PATTERN)) {
     const { timestamps, text } = classifyLyricLine(line)
-    if (timestamps.length === 0 || text.length === 0) {
+    if (timestamps.length === 0 || (!keepBlankLines && text.length === 0)) {
       continue
     }
 

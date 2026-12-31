@@ -16,7 +16,7 @@ export function useSelectWheel() {
 
       const target = event.target
       const select = target instanceof HTMLSelectElement ? target
-        : target instanceof Element ? target.closest('.settings-selector')?.querySelector('select') : null
+        : target instanceof Element ? target.closest('.settings-selector')?.querySelector(':scope > select') : null
       if (!select || select.multiple || select.matches(':disabled') || select.closest('[inert]')
           || (CSS.supports('selector(select:open)') && select.matches(':open'))) return
 

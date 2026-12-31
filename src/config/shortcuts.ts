@@ -28,6 +28,11 @@ const buttonNames = {
   'fullscreen': '全屏',
   'manage': '管理预设与随机锁定',
   'importCover': '导入封面',
+  'searchCover': '重新搜索封面',
+  'previousCover': '上一张候选封面',
+  'nextCover': '下一张候选封面',
+  'chooseCover': '使用这张封面',
+  'closeCovers': '关闭封面候选',
   'localCover': '选择本地图片',
   'retryCover': '重试封面存储',
   'restoreCover': '恢复原封面',
@@ -71,6 +76,19 @@ const buttonNames = {
   'tab-output': '切换到导出',
   'config-false': '切换到快捷键',
   'config-true': '切换到可选项',
+  'config-lyrics': '切换到歌词搜索',
+  'lyricsEarlyBig': '歌词提前 500ms',
+  'lyricsEarly': '歌词提前 50ms',
+  'lyricsSync': '恢复歌词同步',
+  'lyricsLate': '歌词延后 50ms',
+  'lyricsLateBig': '歌词延后 500ms',
+  'cancelLyrics': '取消歌词搜索或预览',
+  'previewLyrics': '预览候选歌词',
+  'chooseLyrics': '应用候选歌词',
+  'restoreLyrics': '恢复原歌词',
+  'forgetLyrics': '清除歌词直链',
+  'searchLyrics': '重新搜索歌词',
+  'enhancedLyrics': '查找增强歌词',
   'config-cover': '切换到封面搜索',
   'reset-background': '恢复默认背景',
   'reset-palette': '恢复默认配色',
@@ -81,6 +99,7 @@ const buttonNames = {
   'reset-finish': '恢复默认光影与质感',
   'reset-motion': '恢复默认呼吸动效',
   'reset-lyric-layout': '恢复默认歌词排版',
+  'reset-lyric-filter': '恢复默认歌词过滤',
   'reset-lyric-font': '恢复默认字体',
   'reset-lyric-transition': '恢复默认歌词动画',
   'reset-lyric-glow': '恢复默认高亮效果',
@@ -109,20 +128,28 @@ export const defaultBindings = Object.fromEntries(bindingActions.map(action => {
 // Repeated controls act on the focused row. Never silently pick the first of several targets.
 export function activateButton(action: Action | undefined, event: KeyboardEvent) {
   if (!action) return
-  const global = action.startsWith('tab-') || action === 'manage' || action === 'fullscreen' ||
+  const lyricSearch = action === 'searchLyrics' || action === 'enhancedLyrics'
+  const global = lyricSearch || action.startsWith('lyrics') || action.startsWith('tab-') || action === 'manage' || action === 'fullscreen' ||
     action === 'localCover' || action === 'fileLyrics' || action === 'folder' || action === 'exportCover'
+  const targetAction = action === 'renamePreset' ? 'applyPreset' : action
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(
-    'button[data-action="' + action + '"]:enabled',
+    'button[data-action="' + targetAction + '"]:enabled',
   )).filter(button => !button.closest('[inert]') && (global || button.getClientRects().length))
   const keyAction = action === 'editKey' || action === 'clearKey'
   const row = event.target instanceof Element
-    ? event.target.closest(keyAction ? '.config-keys span' : '.preset-row, .config-line, li') : null
+    ? event.target.closest(keyAction ? '.config-keys span' : '.preset-row, .config-line, .lyric-result, li') : null
   const target = buttons.find(button => button === event.target || row?.contains(button))
     ?? (buttons.length === 1 ? buttons[0] : undefined)
   if (!target) return
   event.preventDefault()
+  if (lyricSearch) {
+    const details = target.closest('details')
+    if (details) details.open = true
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'nearest' }))
+  }
   if (keyAction || action === 'addKey') target.focus()
-  target.click()
+  if (action === 'renamePreset') target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  else target.click()
 }
 
 export const SHORTCUTS = {} as Record<Action, string[]>

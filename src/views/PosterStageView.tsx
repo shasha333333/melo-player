@@ -1,3 +1,4 @@
+import type { LyricControls } from './LyricsEditor'
 import { useContext } from 'react'
 import { EditorContext } from './config/route'
 import { DESIGNS } from '../config/options'
@@ -43,9 +44,10 @@ import { useObsRecordingFlow } from './useObsRecordingFlow'
 import { VerticalProgressBar } from './VerticalProgressBar'
 
 interface PosterStageViewProps extends
+  Omit<LyricControls, 'songDuration'>,
   Omit<AppearanceSettingsProps, 'themeStrategy'>,
   PresetSettingsProps,
-  Pick<CoverEditorProps, 'onReplaceCover' | 'onRestoreCover' | 'onClearCoverError' | 'onRetryCoverStorage' | 'coverError'> {
+  Pick<CoverEditorProps, 'onBrowseCovers' | 'onReplaceCover' | 'onRestoreCover' | 'onClearCoverError' | 'onRetryCoverStorage' | 'coverError'> {
   readonly song: LoadedSong
   readonly energy: number
   readonly atmosphereAudio: AtmosphereAudio
@@ -65,6 +67,7 @@ interface PosterStageViewProps extends
   readonly recordingPlayback: RecordingPlayback
   readonly getObsRecordingMarkerTarget: () => ObsRecordingMarkerTarget | null
   readonly onSetTrackInfoField: (field: TrackInfoField, value: string) => void
+  readonly onSearchLyrics: (mode: 'refresh' | 'enhanced') => Promise<void>
   readonly onApplyLyricsText: (rawText: string) => void
   readonly onReplaceLyricsFile: (file: File) => void
   readonly onClearLyricsError: () => void
@@ -179,8 +182,10 @@ export function PosterStageView({
     const { title, artist, album } = trackInfoRef.current
     return buildObsFileName({ title, artist, album })
   }, [])
+  const displayedLyrics = settings.lyricTools.preview?.lyrics ?? lyrics
+  const lyricSeconds = playback.positionSeconds - settings.lyricTools.offsetMs / 1000
   const words = useInlineTiming(
-    lyrics, lyricDisplay, playback.durationSeconds,
+    displayedLyrics, lyricDisplay, playback.durationSeconds, lyricSeconds,
   )
   const {
     stageRef, togglePin, pinnedAt,
@@ -240,7 +245,7 @@ export function PosterStageView({
     ...words,
     entranceAmount: atmosphere.entranceAmount,
     highlightTiming: parts,
-    seconds: playback.positionSeconds,
+    seconds: lyricSeconds,
     duration: playback.durationSeconds,
     reducedMotion,
   }
@@ -369,14 +374,14 @@ export function PosterStageView({
               {NeighbourVerse && layout.showLyrics && <NeighbourVerse {...verse} />}
               <LyricLineTransition
                 key={words.lyrics === lyrics ? 'previous' : 'previous-timed'}
-                index={lyricDisplay.activeIndex - 1}
+                index={words.display.activeIndex - 1}
                 kind="previous"
                 reducedMotion={reducedMotion || parts.entrance === 'still'}
                 text={verse.display.previousText}
               />
               <LyricLineTransition
                 key={words.lyrics === lyrics ? 'active' : 'active-timed'}
-                index={lyricDisplay.activeIndex}
+                index={words.display.activeIndex}
                 kind="active"
                 reducedMotion={reducedMotion || parts.entrance === 'still'}
                 text={text}
@@ -509,6 +514,7 @@ export function PosterStageView({
           changingTrack={queue.loadingIndex !== null}
           coverColorUnavailable={coverColorUnavailable}
           reducedMotion={reducedMotion}
+          songDuration={playback.durationSeconds}
           lyrics={lyrics}
           isFullscreen={isFullscreen}
           fullscreenError={fullscreenError}
