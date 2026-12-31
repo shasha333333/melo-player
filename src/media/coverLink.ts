@@ -72,8 +72,8 @@ export async function readCoverLink(text: string, signal: AbortSignal) {
   try {
     parts = await imageBytes(response)
   } catch (error) {
-    if (timeout.aborted) throw new Error('图片加载超时，请重试或选择本地图片。')
-    if (error instanceof TypeError) throw new Error('读取图片时连接中断，请重试。')
+    if (timeout.aborted) throw new Error('图片加载超时，请重试或选择本地图片。', { cause: error })
+    if (error instanceof TypeError) throw new Error('读取图片时连接中断，请重试。', { cause: error })
     throw error
   }
   const body = new Blob(parts)

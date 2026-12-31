@@ -1,3 +1,4 @@
+import { trackAllocation } from './rendererSetup'
 import type { Brush } from './painting'
 import { drawCover, Plate } from './surfaces'
 import type { Frame, Studio } from './studio'
@@ -77,8 +78,8 @@ export function gpuPass(
     return null
   }
   const shaders: WebGLShader[] = []
-  const program = gl.createProgram()
-  const tex = gl.createTexture()
+  let program: WebGLProgram | null = null
+  let tex: WebGLTexture | null = null
   let closed = false
   function dispose() {
     if (closed || !gl) return
@@ -96,8 +97,10 @@ export function gpuPass(
   }
   // A restored GL context has no program or textures. Retire the lost pass and
   // keep the mode-specific Canvas rendering path until the next normal rebuild.
-  canvas.addEventListener('webglcontextlost', dispose, { once: true })
   try {
+    canvas.addEventListener('webglcontextlost', dispose, { once: true })
+    program = gl.createProgram()
+    tex = gl.createTexture()
     if (!program || !tex) throw new Error('No GL program')
     for (const [kind, source] of [[gl.VERTEX_SHADER, vertexSource], [gl.FRAGMENT_SHADER, common + fragment]] as const) {
       const shader = gl.createShader(kind)
@@ -111,7 +114,8 @@ export function gpuPass(
     gl.linkProgram(program)
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('GL link')
     gl.useProgram(program)
-    const u = (name: string) => gl.getUniformLocation(program, name)
+    const linkedProgram = program
+    const u = (name: string) => gl.getUniformLocation(linkedProgram, name)
     const palette = { pigment: s.p.main, accent: s.p.accent, glint: s.p.light, shade: s.p.shade, ground: s.p.ground }
     for (const [name, color] of Object.entries(palette)) {
       const rgb = parseInt(color.slice(1), 16)
@@ -145,6 +149,7 @@ export function gpuPass(
     gl.uniform1i(u('art'), 0)
     const clock = u('clockData')
     const bands = u('bands')
+    trackAllocation({ dispose })
     return {
       draw(ctx, f) {
         if (closed) return false

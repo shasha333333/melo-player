@@ -337,6 +337,15 @@ export class MeloPlayerSession {
     }
 
     this.queueFiles = queueFiles
+    this.commitSong(file, value, queue, 'ready')
+  }
+
+  private commitSong(
+    file: File,
+    value: ResolvedSongFile,
+    queue: SongQueueState,
+    status: 'ready' | 'paused',
+  ): void {
     this.sourceFile = file
     this.embeddedCover = value.embeddedCover
     this.setState({
@@ -345,18 +354,16 @@ export class MeloPlayerSession {
       loadingFileName: null,
       errorMessage: null,
       theme: resolveTheme(this.state.theme.strategy, value.artwork.coverAnalysis),
-      motion: this.state.motion,
-      layout: this.state.layout,
       energy: 0,
-      reducedMotion: this.state.reducedMotion,
       lyrics: value.lyrics,
       lyricsError: null,
+      coverError: null,
       queue,
       song: {
         fileName: file.name,
         trackInfo: value.trackInfo,
         poster: createPosterCopy(value.trackInfo),
-        playback: { status: 'ready', positionSeconds: 0, durationSeconds: value.durationSeconds },
+        playback: { status, positionSeconds: 0, durationSeconds: value.durationSeconds },
         ...value.artwork,
       },
     })
@@ -444,32 +451,12 @@ export class MeloPlayerSession {
       return
     }
 
-    this.sourceFile = file
-    this.embeddedCover = resolved.value.embeddedCover
-    this.setState({
-      ...this.state,
-      errorMessage: null,
-      theme: resolveTheme(this.state.theme.strategy, resolved.value.artwork.coverAnalysis),
-      motion: this.state.motion,
-      layout: this.state.layout,
-      energy: 0,
-      reducedMotion: this.state.reducedMotion,
-      lyrics: resolved.value.lyrics,
-      lyricsError: null,
-      coverError: null,
-      queue: { ...this.state.queue, currentIndex: index, loadingIndex: null },
-      song: {
-        fileName: file.name,
-        trackInfo: resolved.value.trackInfo,
-        poster: createPosterCopy(resolved.value.trackInfo),
-        playback: {
-          status: 'paused',
-          positionSeconds: 0,
-          durationSeconds: resolved.value.durationSeconds,
-        },
-        ...resolved.value.artwork,
-      },
-    })
+    this.commitSong(
+      file,
+      resolved.value,
+      { ...this.state.queue, currentIndex: index, loadingIndex: null },
+      'paused',
+    )
 
     if (!shouldAutoplay) {
       return

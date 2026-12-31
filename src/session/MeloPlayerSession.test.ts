@@ -345,6 +345,8 @@ describe('MeloPlayerSession', () => {
         durationSeconds: audio.durationSeconds,
       },
       cover: null,
+      coverAnalysis: null,
+      coverLink: null,
       coverColorUnavailable: false,
     })
     expect(snapshots.length).toBeGreaterThanOrEqual(2)

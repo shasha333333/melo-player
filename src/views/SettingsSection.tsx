@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 
 import { SettingsIcon } from './SettingsIcon'
 
@@ -36,10 +36,12 @@ interface SettingsSectionProps {
 /** Leave the control tree mounted when folded so file choices, drafts and focus state survive. */
 export function SettingsSection({ name, title, summary, error, onReset, resetDisabled, children }: SettingsSectionProps) {
   const label = useId()
-  const [expanded, setExpanded] = useState(() => !collapsedGroups().has(name))
-  useEffect(() => {
+  const [expanded, setExpanded] = useState(() => !!error || !collapsedGroups().has(name))
+  const [previousError, setPreviousError] = useState(error)
+  if (previousError !== error) {
+    setPreviousError(error)
     if (error) setExpanded(true)
-  }, [error])
+  }
   return (
     <section className="panel-section settings-section" aria-labelledby={label}>
       <details

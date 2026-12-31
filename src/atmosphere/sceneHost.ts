@@ -1,3 +1,4 @@
+import { initializeRenderer } from './rendererSetup'
 import type { AtmosphereAudio } from './AtmosphereAudio'
 import { FrameClock, type Tick } from './frameClock'
 import type { Meter } from './meters'
@@ -20,7 +21,7 @@ export interface SceneEffects {
   visualizer: EffectModule | null
 }
 
-function attachment(isCoating = false) {
+function attachment() {
   let module: EffectModule | null = null
   let renderer: EffectRenderer | null = null
   function dispose() {
@@ -36,12 +37,10 @@ function attachment(isCoating = false) {
       module = next
       if (next) {
         try {
-          renderer = next.createEffect(studio)
+          renderer = initializeRenderer(() => next.createEffect(studio))
         } catch {
-          // An unavailable local surface must not interrupt the background.
-          if (studio.coverHost && isCoating) {
-            studio.coverHost.querySelector('canvas.atmo-lens')?.remove()
-          }
+          // The failed attachment has already released its surfaces.
+          renderer = null
         }
       }
       return true
@@ -65,7 +64,7 @@ export function mountScene(canvas: HTMLCanvasElement, options: SceneOptions) {
   const { definition, audio, palette, title, still } = options
   const { stereo = false, fps = 30 } = definition?.resources ?? {}
   const host = canvas.closest('.poster-stage')?.querySelector<HTMLElement>('.cover-frame') ?? null
-  const coating = attachment(true)
+  const coating = attachment()
   const visualizer = attachment()
   let studio: Studio | null = null
   let currentEffects: SceneEffects = { coating: null, visualizer: null }
@@ -89,8 +88,6 @@ export function mountScene(canvas: HTMLCanvasElement, options: SceneOptions) {
     studio = null
     renderer?.dispose()
     renderer = null
-    // A processor may throw before returning its handle, e.g. if its backing store was lost.
-    host?.querySelectorAll('canvas.atmo-lens').forEach((node) => node.remove())
   }
 
   function rebuild() {
@@ -104,19 +101,17 @@ export function mountScene(canvas: HTMLCanvasElement, options: SceneOptions) {
     const image = host?.querySelector<HTMLImageElement>('.cover-image')
     sampled = image?.complete && image.naturalWidth ? image : null
     sampledUrl = sampled?.currentSrc ?? ''
-    studio = {
+    const nextStudio = {
       ctx, p: palette, title, scale: density, low: economy, still,
       coverHost: host, cover: sampled,
     }
+    studio = nextStudio
     try {
-      renderer = definition?.create(studio) ?? null
+      renderer = definition ? initializeRenderer(() => definition.create(nextStudio)) : null
     } catch {
       if (!economy) {
         economy = true
         rebuild()
-      } else {
-        // Keep the secondary effects usable if the primary scene cannot initialize.
-        host?.querySelector('canvas.atmo-lens')?.remove()
       }
     }
   }

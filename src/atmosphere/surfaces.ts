@@ -1,3 +1,4 @@
+import { trackAllocation } from './rendererSetup'
 import { HEIGHT, WIDTH, type Brush } from './painting'
 import type { Studio } from './studio'
 
@@ -12,12 +13,13 @@ export class Plate {
     this.width = width
     this.height = height
     const canvas = document.createElement('canvas')
+    this.canvas = canvas
+    trackAllocation(this)
     canvas.width = Math.max(1, Math.round(width * density))
     canvas.height = Math.max(1, Math.round(height * density))
     const ctx = canvas.getContext('2d', { willReadFrequently: readback })
     if (!ctx) throw new Error('Canvas 2D unavailable')
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0)
-    this.canvas = canvas
     this.ctx = ctx
   }
 
@@ -26,6 +28,7 @@ export class Plate {
   }
 
   dispose() {
+    if (!this.canvas.width && !this.canvas.height) return
     this.canvas.remove()
     this.canvas.width = this.canvas.height = 0
   }

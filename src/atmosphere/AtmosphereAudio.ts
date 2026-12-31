@@ -53,7 +53,7 @@ export class AtmosphereAudio {
   private bus: Bus | null = null
   private effect: Effect | null = null
   private prepared: { factory: SoundFactory; amount: number } | null = null
-  private readonly tails = new Map<Effect, number>()
+  private tail: { effect: Effect; timer: number } | null = null
   private bufferOwner: SoundFactory | null = null
   private readonly buffers = new Map<string, AudioBuffer>()
 
@@ -75,14 +75,16 @@ export class AtmosphereAudio {
   get positionRevision() { return this.revision }
 
   markPositionChange() {
-    this.revision++
+    const revision = ++this.revision
     const effect = this.effect
     if (!effect?.path.resetOnSeek) return
-    // Crossfade a fresh transport-bound branch at the new media position.
-    // The old nodes can finish their short fade without feeding the new room.
-    this.release(effect)
-    this.effect = null
-    this.route(effect.factory, effect.amount)
+    // Coalesce synchronous seeks. Reset, pause or a new effect invalidates this request.
+    queueMicrotask(() => {
+      if (revision !== this.revision || this.effect !== effect) return
+      this.release(effect)
+      this.effect = null
+      this.route(effect.factory, effect.amount)
+    })
   }
 
   attach(ctx: AudioContext, source: AudioNode, position: () => number): AudioNode {
@@ -94,12 +96,15 @@ export class AtmosphereAudio {
   }
 
   private release(effect: Effect) {
+    // Keep only the most recent crossfade alongside the current signal path.
+    this.clearTail()
     fade(effect.wet, 0)
     const timer = window.setTimeout(() => {
-      this.tails.delete(effect)
+      if (this.tail?.effect !== effect) return
+      this.tail = null
       disconnect(effect)
     }, 240)
-    this.tails.set(effect, timer)
+    this.tail = { effect, timer }
   }
 
   setSound(factory: SoundFactory | null, amount: number, playing = true, prepare = false) {
@@ -111,7 +116,7 @@ export class AtmosphereAudio {
   /** Set the mix before the first audio quantum. Never start free-running noise here. */
   preparePlayback() {
     if (!this.prepared || this.effect) return
-    this.clearTails()
+    this.clearTail()
     this.route(this.prepared.factory, this.prepared.amount, true)
   }
 
@@ -159,19 +164,19 @@ export class AtmosphereAudio {
     return this.bus ? openMeter(this.bus.ctx, this.bus.source, stereo) : null
   }
 
-  private clearTails() {
-    for (const [effect, timer] of this.tails) {
-      window.clearTimeout(timer)
-      disconnect(effect)
-    }
-    this.tails.clear()
+  private clearTail() {
+    if (!this.tail) return
+    const { effect, timer } = this.tail
+    this.tail = null
+    window.clearTimeout(timer)
+    disconnect(effect)
   }
 
   /** Called after the media element stops. Do not carry a noise bed or impulse into another song. */
   reset() {
     this.revision++
     this.selectBuffers(null)
-    this.clearTails()
+    this.clearTail()
     if (this.effect) {
       disconnect(this.effect)
       this.effect = null
