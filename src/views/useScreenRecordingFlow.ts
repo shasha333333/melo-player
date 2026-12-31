@@ -1,4 +1,3 @@
-import { shortcutAction } from '../config/shortcuts'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import type { RecordingAudioTap } from '../media/HtmlAudioEngine'
@@ -96,7 +95,7 @@ export function useScreenRecordingFlow({
       }
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (shortcutAction(event) === 'dismiss') {
+      if (event.key === 'Escape') {
         flow.cancel()
       }
     }

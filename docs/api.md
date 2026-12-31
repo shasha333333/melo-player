@@ -69,6 +69,8 @@ console.log(display.activeText)
 
 ## 快捷键与可选项
 
+[配置编辑器](../src/views/config/ConfigPanel.tsx) 在 /config 编辑草稿。[runtime.ts](../src/config/runtime.ts) 校验导入数据、保存本地配置，并为菜单和随机操作提供可用选项。预览参数临时传给 useAtmosphere，持久化只读取播放偏好。
+
 - [shortcuts.ts](../src/config/shortcuts.ts) 定义播放器快捷键。每个动作可配置多个键名，字母用大写，组合键如 `Shift+M`。同一按键只能分配给一个动作。随机切歌和随机背景分别由 randomTrack 和 randomBackground 控制，整套随机搭配只通过按钮触发。
 - [options.ts](../src/config/options.ts) 定义设置分类、主题、效果分组、字体与导出选项。[modes.ts](../src/config/modes.ts) 定义内置预设、背景、可视化与听感。[mixOptions.ts](../src/config/mixOptions.ts) 定义布局、配色、歌词分项和随机锁定。修改显示名称时保留原有 ID，以兼容已保存的偏好和预设。
 

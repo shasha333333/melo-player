@@ -1,4 +1,3 @@
-import { shortcutAction } from '../config/shortcuts'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import type { RecordingFlowSnapshot, RecordingPlayback } from '../recording/recordingFlow'
@@ -97,7 +96,7 @@ export function useObsRecordingFlow({
       }
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (shortcutAction(event) === 'dismiss') {
+      if (event.key === 'Escape') {
         flow.cancel()
       }
     }

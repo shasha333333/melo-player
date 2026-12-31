@@ -1,3 +1,4 @@
+import { applyItem, available, defaults as configDefaults, type Group, type Item } from '../config/runtime'
 import { THEMES, EFFECTS, highlightOptions, captionOptions, FONT_FAMILIES, FONT_WEIGHTS } from '../config/options'
 import { SHORTCUTS } from '../config/shortcuts'
 import {
@@ -6,7 +7,7 @@ import {
 import { memo, useId, useState } from 'react'
 import { DEFAULT_WAVE, type WaveSettings, defaultLyricLevels, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
 import {
-  backgroundName, FINISHES, LYRIC_STYLES, MODE_GROUPS, type LyricStyle, type Mode,
+  backgroundName, FINISHES, MODE_GROUPS, type LyricStyle,
 } from '../config/modes'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import { DEFAULT_POSTER_LAYOUT, type LayoutToggleKey, type PosterLayoutSettings } from '../layout/posterLayout'
@@ -19,7 +20,7 @@ import {
 } from '../motion/posterMotion'
 import type { ThemeStrategy } from '../theme/posterTheme'
 import {
-  ARRANGEMENTS, COLOR_SETS, ENTRANCES, LINE_LAYOUTS, lyricStyles,
+  COLOR_SETS, ENTRANCES, LINE_LAYOUTS, lyricStyles,
   CAPTION_STYLES, HIGHLIGHTS, HIGHLIGHT_UNITS, TEXTURES, TIME_DRIVERS, timingHints,
 } from '../config/mixOptions'
 import { temperatureValue } from '../atmosphere/colorSet'
@@ -39,6 +40,47 @@ export interface AppearanceSettingsProps {
 }
 
 const defaults = preset('original')
+
+function ConfiguredChoice({ group, label, atmosphere }: {
+  group: Exclude<Group, 'lyrics'>
+  label: string
+  atmosphere: AtmosphereControls
+}) {
+  const id = useId()
+  const { preferences, applyMix } = atmosphere
+  const rows = available(group)
+  const current = preferences[group]
+  const power = group === 'colors' || group === 'arrangement' ? undefined
+    : group === 'visualizer' && current === 'wave' ? preferences.wave.opacity : preferences.strength[group]
+  const [picked, setPicked] = useState<Item | null>(null)
+  const selected = (picked && rows.includes(picked) && picked.id === current && (!picked.power || picked.power === power) ? picked : null)
+    ?? rows.find(row => row.id === current && row.power === power)
+    ?? rows.find(row => row.id === current && !row.power) ?? rows.find(row => row.id === current)
+  const token = (row: Item) => rows.find(other => other.id === row.id) === row ? row.id : row.id + ':' + rows.indexOf(row)
+  const background = group === 'background'
+  const grouped = background && rows.length === configDefaults.options.background.length &&
+    rows.every((row, i) => row.id === configDefaults.options.background[i].id && row.name === configDefaults.options.background[i].name)
+  return <div className="atmo-choice">
+    <label htmlFor={id}>{background ? '背景样式' : group === 'sound' ? '音效' :
+      group === 'visualizer' || group === 'coating' ? '样式' : label}</label>
+    <select id={id} aria-label={label} value={selected ? token(selected) : ''}
+      aria-keyshortcuts={background ? [...SHORTCUTS.nextBackground, ...SHORTCUTS.previousBackground].join(' ') : undefined}
+      onChange={event => {
+        const row = rows.find(item => token(item) === event.currentTarget.value)
+        if (row) {
+          setPicked(row)
+          applyMix(applyItem(preferences, group, row))
+        }
+      }}>
+      {!selected && <option value="" disabled>当前效果已停用</option>}
+      {grouped ? MODE_GROUPS.map(section => (
+        <optgroup key={section.label} label={'backgroundLabel' in section ? section.backgroundLabel : section.label}>
+          {section.entries.map(entry => <option key={entry.id} value={entry.id}>{backgroundName(entry.id)}</option>)}
+        </optgroup>
+      )) : rows.map(row => <option key={token(row)} value={token(row)}>{row.name}</option>)}
+    </select>
+  </div>
+}
 
 function Choice<K extends string>({ label, value, choices, onChange }: {
   label: string
@@ -146,8 +188,7 @@ export const AppearanceSettings = memo(function AppearanceSettings({
           applyMix({ ...preferences, colors: 'original', temperature: 'original' })
         }}>
         <Choice label="明暗主题" choices={THEMES} value={themeStrategy} onChange={onSelectTheme} />
-        <Choice label="画面配色" choices={COLOR_SETS} value={colors}
-          onChange={(value) => select('colors', value)} />
+        <ConfiguredChoice group="colors" label="画面配色" atmosphere={atmosphere} />
         <div className="slider-row settings-temperature">
           <div className="slider-meta">
             <label htmlFor={temperatureId}>色温</label>
@@ -163,8 +204,7 @@ export const AppearanceSettings = memo(function AppearanceSettings({
           select('arrangement', 'original')
           keys.forEach((key) => onSetLayoutVisibility(key, DEFAULT_POSTER_LAYOUT[key]))
         }}>
-        <Choice label="舞台布局" choices={ARRANGEMENTS} value={arrangement}
-          onChange={(value) => select('arrangement', value)} />
+        <ConfiguredChoice group="arrangement" label="舞台布局" atmosphere={atmosphere} />
         {arrangement !== 'original' && (
           <p className="panel-hint">没有同步歌词或隐藏歌词时，暂用经典海报。</p>
         )}
@@ -223,7 +263,9 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
   const setFont = (patch: Partial<LyricFont>) =>
     atmosphere.applyMix({ ...preferences, lyricFont: { ...font, ...patch } })
   const cinema = parts.lines === 'cinema'
-  const [shortcut, setShortcut] = useState<LyricStyle>('original')
+  const styles = available('lyrics')
+  const [styleIndex, setStyleIndex] = useState(0)
+  const shortcut = styles[styleIndex].id as LyricStyle
   const id = useId()
 
   function reset(key: keyof LyricLevels) {
@@ -328,7 +370,13 @@ export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }
       </SettingsSection>
 
       <SettingsSection name="lyric-shortcuts" title="快捷组合">
-        <Choice label="歌词样式" choices={LYRIC_STYLES} value={shortcut} onChange={setShortcut} />
+        <div className="atmo-choice">
+          <label htmlFor={id + '-style'}>歌词样式</label>
+          <select id={id + '-style'} value={styles.findIndex(row => row.id === shortcut) === styleIndex ? shortcut : shortcut + ':' + styleIndex}
+            onChange={event => setStyleIndex(event.currentTarget.selectedIndex)}>
+            {styles.map((style, i) => <option key={i} value={styles.findIndex(row => row.id === style.id) === i ? style.id : style.id + ':' + i}>{style.name}</option>)}
+          </select>
+        </div>
         <p className="panel-hint">应用后会替换本页的效果、强度和计时设置。</p>
         <button type="button" className="panel-btn"
           onClick={() => setLyrics(lyricStyles[shortcut], defaultLyricLevels)}>
@@ -366,7 +414,7 @@ export const EffectsSettings = memo(function EffectsSettings({
   onSetCoverShadowBreathAmplitude, onSetPaperGrainOpacity,
 }: VisualProps) {
   const panelId = useId()
-  const { preferences, select, setPercent } = atmosphere
+  const { preferences, setPercent } = atmosphere
   const { background, coating, visualizer, finish, strength } = preferences
   const sharedVu = background === 'vu' && strength.background > 0 && visualizer === 'vu'
   const windowOpacityPercent = motionPercent(motion.windowShadow.opacity)
@@ -387,33 +435,15 @@ export const EffectsSettings = memo(function EffectsSettings({
     <>
       <SettingsSection name="background" title="背景" summary={backgroundName(background)}
         {...layerReset(atmosphere, 'background')}>
-          <div className="atmo-choice">
-            <label htmlFor={panelId + '-scene'}>背景样式</label>
-            <select id={panelId + '-scene'} value={background} aria-label="背景" aria-keyshortcuts={[...SHORTCUTS.nextBackground, ...SHORTCUTS.previousBackground].join(' ')}
-              onChange={(event) => select('background', event.currentTarget.value as Mode)}>
-              {MODE_GROUPS.map((group) => (
-                <optgroup key={group.label} label={'backgroundLabel' in group ? group.backgroundLabel : group.label}>
-                  {group.entries.map(({ id }) => (
-                    <option key={id} value={id}>{backgroundName(id)}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
+          <ConfiguredChoice group="background" label="背景" atmosphere={atmosphere} />
           {background !== 'original' && (
             <MotionSlider id={panelId + '-scene-power'} label="背景强度" min={0} max={100}
               percent={strength.background} onChange={(value) => setPercent('background', value)} />
           )}
       </SettingsSection>
-      {EFFECTS.map(({ key, label, choices }) => (
+      {EFFECTS.map(({ key, label }) => (
         <SettingsSection key={key} name={key} title={label} {...layerReset(atmosphere, key)}>
-          <div className="atmo-choice">
-            <label htmlFor={panelId + key}>{key === 'sound' ? '音效' : '样式'}</label>
-            <select id={panelId + key} aria-label={label} value={preferences[key]}
-              onChange={(event) => select(key, event.currentTarget.value as typeof preferences[typeof key])}>
-              {Object.entries(choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </div>
+          <ConfiguredChoice group={key} label={label} atmosphere={atmosphere} />
           {key === 'visualizer' && visualizer === 'wave' ? (
             <WaveControls atmosphere={atmosphere} />
           ) : key === 'visualizer' && sharedVu ? (

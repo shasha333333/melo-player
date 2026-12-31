@@ -1,3 +1,5 @@
+import { EditorContext, useConfigRoute, type Preview } from './views/config/route'
+import { ConfigPanel } from './views/config/ConfigPanel'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import './App.css'
@@ -168,6 +170,20 @@ function PlayingPoster() {
 }
 
 export function App() {
+  const loaded = useSyncExternalStore(session.subscribe, () => session.getSnapshot().screen === 'poster')
+  const editing = useConfigRoute(loaded)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const theme = useSyncExternalStore(session.subscribe, () => session.getSnapshot().theme)
+  if (!editing && preview) setPreview(null)
+  return (
+    <EditorContext.Provider value={editing ? { preview } : null}>
+      <Player />
+      {editing && <ConfigPanel theme={theme} loaded={loaded} onPreview={setPreview} />}
+    </EditorContext.Provider>
+  )
+}
+
+function Player() {
   const snapshot = useSyncExternalStore(session.subscribe, appScreen)
   const [directoryState, setDirectoryState] = useState<AudioDirectoryState>(() =>
     audioDirectory.isSupported() ? { kind: 'none' } : { kind: 'unsupported' },

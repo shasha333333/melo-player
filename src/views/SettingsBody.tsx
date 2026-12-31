@@ -1,3 +1,5 @@
+import { openConfig } from './config/route'
+import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { categories } from '../config/options'
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 
@@ -137,6 +139,10 @@ export function SettingsBody(content: SettingsBodyProps) {
           aria-expanded={managing} aria-controls={id + 'manage'}
           onClick={() => setManaging(!managing)}>
           <SettingsIcon name={managing ? 'close' : 'settings'} />
+        </button>
+        <button type="button" aria-label="配置管理" title={`配置管理（${shortcutLabel('config')}）`}
+          aria-keyshortcuts={SHORTCUTS.config.join(' ')} onClick={openConfig}>
+          <SettingsIcon name="config" />
         </button>
       </div>
       <div className="settings-nav" role="tablist" aria-label="设置分类" hidden={managing}>

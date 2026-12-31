@@ -1,3 +1,4 @@
+import { applyItem, available, type Group, type Item } from '../config/runtime'
 import { shortcutAction } from '../config/shortcuts'
 import { FONT_STACKS, WEIGHTS } from './lyricFont'
 import {
@@ -7,7 +8,7 @@ import {
 import type { LoadedSong } from '../session/MeloPlayerSession'
 import type { Polarity } from '../theme/posterTheme'
 import type { AtmosphereAudio } from './AtmosphereAudio'
-import { backgroundName, MODES, type Finish, type Mode } from '../config/modes'
+import { backgroundName, type Finish, type Mode } from '../config/modes'
 import { colorSet } from './colorSet'
 import { readLocks, saveLocks, shuffleMix } from './mixLibrary'
 import { type Lock, type LyricParts } from '../config/mixOptions'
@@ -66,15 +67,18 @@ export function useAtmosphere(
   audio: AtmosphereAudio,
   locked: boolean,
   typingSelector: string,
+  preview: { group: Group; row: Item } | null,
 ) {
-  const [preferences, update] = useState(restorePreferences)
-  const { background, lyrics, sound, strength, coating, visualizer, finish } = preferences
+  const [saved, update] = useState(restorePreferences)
+  const preferences = useMemo(() => preview ? applyItem(saved, preview.group, preview.row, true) : saved,
+    [preview, saved])
+  const { background, sound, strength, coating, visualizer, finish } = preferences
   const [locks, setLocks] = useState(readLocks)
   const [cue, setCue] = useState('')
   const [error, setError] = useState<string | null>(null)
   const amount = strength.background / 100
   const soundAmount = strength.sound / 100
-  useDeferredPreference(preferences, rememberPreferences, [background, lyrics, sound, coating, visualizer].join('/'))
+  useDeferredPreference(saved, rememberPreferences, [saved.background, saved.lyrics, saved.sound, saved.coating, saved.visualizer].join('/'))
 
   const applyMix = useCallback((value: Preferences) => {
     setError(null)
@@ -115,20 +119,21 @@ export function useAtmosphere(
   }, [])
   const randomize = useCallback(() => {
     if (locks.includes('background')) return background
-    const choices = MODES.filter((entry) => entry.id !== 'original' && entry.id !== background)
+    const choices = available('background', true).filter(row => row.id !== 'original' && row.id !== background)
+    if (!choices.length) return background
     const choice = choices[Math.floor(Math.random() * choices.length)]
-    select('background', choice.id)
+    applyMix(applyItem(preferences, 'background', choice))
     return choice.id
-  }, [background, locks, select])
+  }, [background, locks, applyMix, preferences])
 
   function failed(layer: Exclude<Layer, 'lyrics'>, message: string) {
-    update((current) => ({ ...current, [layer]: 'original' }))
+    if (!preview) update((current) => ({ ...current, [layer]: 'original' }))
     setError(message)
     setCue(message)
   }
 
   function failedLyrics(patch: Partial<LyricParts>, message: string) {
-    update((current) => editLyrics(current, patch))
+    if (!preview) update((current) => editLyrics(current, patch))
     setError(message)
     setCue(message)
   }
@@ -206,11 +211,14 @@ export function useAtmosphere(
       setCue('背景已锁定，随机时保持不变')
       return
     }
-    const index = MODES.findIndex((option) => option.id === background)
+    const rows = available('background')
+    const index = rows.findIndex(row => row.id === background && row.power === strength.background)
+    const start = index < 0 ? rows.findIndex(row => row.id === background && !row.power) : index
     const step = action === 'previousBackground' ? -1 : 1
-    const id = action === 'randomBackground' ? randomize() : MODES[(index + step + MODES.length) % MODES.length].id
-    if (action !== 'randomBackground') select('background', id)
-    setCue(backgroundName(id) + (id !== 'original' && !amount ? ' · 0%' : ''))
+    const row = rows[((start < 0 && step < 0 ? 0 : start) + step + rows.length) % rows.length]
+    const id = action === 'randomBackground' ? randomize() : row.id
+    if (action !== 'randomBackground') applyMix(applyItem(preferences, 'background', row))
+    setCue((rows.find(item => item.id === id)?.name ?? backgroundName(background)) + (id !== 'original' && !amount ? ' · 0%' : ''))
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onKey(event)

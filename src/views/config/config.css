@@ -1,0 +1,117 @@
+/* Keep the poster's viewport-based typography and canvas in the same proportions. */
+#root:has(> .config-panel) {
+  --editor-width: clamp(340px, 28vw, 414px);
+  --preview-scale: tan(atan2(100vw - var(--editor-width) - 46px, 100vw));
+  background: #191816;
+}
+#root:has(> .config-panel) :is(.poster-stage, .app-shell) {
+  transform: translateX(calc((var(--editor-width) + 12px) / -2)) scale(var(--preview-scale));
+}
+#root:has(> .config-panel) .app-shell {
+  min-height: min(88vh, 620px);
+  overflow: auto;
+}
+.config-play {
+  position: absolute;
+  bottom: 5%;
+  left: calc(50% - var(--editor-width) / 2);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: #f4f2ec;
+  font: inherit;
+  font-size: 13px;
+  border: none;
+  cursor: pointer;
+}
+.config-play svg { width: 17px; height: 17px }
+.control-panel.settings-panel.config-panel {
+  position: fixed;
+  inset: 50% 16px auto auto;
+  transform: translateY(-50%);
+  width: var(--editor-width);
+  height: min(820px, 100dvh - 32px);
+  overflow-y: auto;
+  max-height: none;
+  z-index: 30;
+  color: var(--panel-ink);
+  background: var(--panel-bg);
+}
+.config-panel .settings-toolbar { justify-content: space-between; padding: 17px 5px 4px 9px }
+.config-panel small { font-size: 10px; letter-spacing: .14em; opacity: .66 }
+.config-panel h2 { margin: 3px 0; font-weight: 500; letter-spacing: .09em; font-size: 19px }
+.config-panel .settings-nav { grid-template-columns: 1fr 1fr }
+.config-panel button, .config-panel select, .config-item input:not([type=checkbox]) {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  accent-color: var(--panel-ink);
+}
+.config-panel button { padding: 4px 6px; border-radius: 5px }
+.config-panel button:disabled { opacity: .35 }
+.config-panel button:enabled:hover, .config-list button[aria-pressed=true] { background: var(--wash) }
+.config-note, .config-feedback { color: var(--soft-ink); font-size: 12px; margin: 6px 18px 9px }
+.settings-scroll .config-note { margin-inline: 0 }
+.config-line, .config-actions, .config-item > label, .config-panel footer, .config-select,
+.config-panel .config-line .toggle-row, .config-panel .config-actions .toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.config-line { min-height: 42px; border-bottom: 1px solid var(--rule) }
+.config-line > span { flex-shrink: 0 }
+.config-keys { display: flex; flex-wrap: wrap; margin-left: auto; gap: 4px; justify-content: end }
+.config-keys span { background: var(--wash); border-radius: 4px; font-size: 12px }
+.config-keys button + button { opacity: .6; padding-left: 1px }
+.config-select { padding: 14px 18px 4px }
+.config-select select { max-width: 47%; height: 28px }
+.config-panel .config-list { min-height: 78px }
+.config-list button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.config-list button span:first-child { cursor: grab; opacity: .48 }
+.config-list button span:last-child { font-size: 10px }
+.config-list small { margin-left: auto; letter-spacing: .02em; white-space: nowrap }
+.config-item, .config-panel footer { padding: 12px 16px; border-top: 1px solid var(--rule) }
+.config-item > label { margin-bottom: 10px }
+.config-item input { min-width: 0; width: 60% }
+.config-item input:not([type]) { cursor: text; border-bottom: 1px solid var(--rule); text-align: end }
+.config-panel .toggle-row input { width: 31px; cursor: pointer }
+.config-actions, .config-panel footer { font-size: 12px; flex-wrap: wrap }
+.config-actions button:first-of-type, .config-panel footer button:nth-last-child(2) { margin-left: auto }
+.config-panel button.config-save, .config-panel button.config-save:hover {
+  color: var(--bg-center);
+  background: var(--panel-ink);
+  padding: 7px 13px;
+}
+@media (max-width: 780px) {
+  #root:has(> .config-panel) { --preview-scale: min(.94, tan(atan2(33dvh, 56.25vw))) }
+  #root:has(> .config-panel) :is(.poster-stage, .app-shell) {
+    transform: translateY(-31dvh) scale(var(--preview-scale));
+  }
+  #root:has(> .config-panel) .app-shell { min-height: 0; height: 34dvh; justify-content: start }
+  .control-panel.settings-panel.config-panel {
+    inset: auto 8px 6px;
+    width: auto;
+    height: 60dvh;
+    transform: none;
+  }
+  .config-play { bottom: 61%; left: 50%; background: #191816bb; border-radius: 8px }
+  .config-panel .settings-toolbar { padding-block: 3px }
+  .config-panel header small { display: none }
+  .config-panel .settings-nav button { height: 30px }
+  .config-item, .config-panel footer { padding: 6px 9px }
+  .config-panel .config-select { padding-top: 4px }
+  .config-panel .config-note { margin-block: 2px }
+}

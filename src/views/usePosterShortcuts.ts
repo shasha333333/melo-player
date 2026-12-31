@@ -1,3 +1,4 @@
+import { openConfig } from './config/route'
 import { shortcutAction, shortcutLabel } from '../config/shortcuts'
 import { useEffect, useCallback, useEffectEvent, type Dispatch, type SetStateAction } from 'react'
 import type { SongQueueState } from '../queue/songQueue'
@@ -9,6 +10,7 @@ export const TYPING_SHORTCUT_IGNORE_SELECTOR =
 type Drawer = 'settings' | 'queue' | null
 
 interface Options {
+  editing: boolean
   recordingLocked: boolean
   isPureMode: boolean
   status: PlaybackStatus
@@ -26,7 +28,7 @@ interface Options {
 
 /** Subscribe once. Each key reads the committed playback and queue state for that instant. */
 export function usePosterShortcuts({
-  recordingLocked, isPureMode, status, openDrawer, queue,
+  editing, recordingLocked, isPureMode, status, openDrawer, queue,
   setOpenDrawer, setSearchQuery, setIsPureMode, setPureModeMessage,
   onPlay, onPause, onStartRecording, onSelectQueueEntry,
 }: Options) {
@@ -41,6 +43,7 @@ export function usePosterShortcuts({
   }, [onSelectQueueEntry, queue.currentIndex, queue.entries, queue.loadingIndex])
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (editing) return
     const action = shortcutAction(event)
     const isPlayback = action === 'playback'
     if (recordingLocked) {
@@ -79,7 +82,10 @@ export function usePosterShortcuts({
     }
     if (isPureMode) return
 
-    if (action === 'randomTrack') {
+    if (action === 'config') {
+      event.preventDefault()
+      openConfig()
+    } else if (action === 'randomTrack') {
       event.preventDefault()
       handleRandomQueueEntry()
     } else if (action === 'search') {

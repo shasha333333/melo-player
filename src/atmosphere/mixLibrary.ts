@@ -1,5 +1,5 @@
-import { COATINGS, LYRIC_STYLES, MODES, SOUNDS, VISUALIZERS } from '../config/modes'
-import { ARRANGEMENTS, COLOR_SETS, TEMPERATURES, lockKeys, type Lock } from '../config/mixOptions'
+import { available, groupKeys } from '../config/runtime'
+import { TEMPERATURES, lockKeys, type Lock } from '../config/mixOptions'
 import { decodePreferences, DEFAULT_WAVE, defaultLyricLevels, type Preferences } from './preferences'
 
 const LIBRARY = 'melo.mixes.v1'
@@ -49,16 +49,23 @@ function different<T extends string>(options: Record<T, string>, current: T) {
 // Generate before updating React state. A locked group includes its intensity.
 export function shuffleMix(current: Preferences, locks: readonly Lock[]): Preferences {
   const next = { ...current, strength: { ...current.strength } }
-  if (!locks.includes('background')) next.background = pick(MODES.map((m) => m.id), current.background)
-  if (!locks.includes('coating')) next.coating = different(COATINGS, current.coating)
-  if (!locks.includes('visualizer')) {
-    next.visualizer = different(VISUALIZERS, current.visualizer)
-    if (next.visualizer === 'wave' && !current.wave.opacity) {
-      next.wave = { ...current.wave, opacity: DEFAULT_WAVE.opacity }
+  for (const group of groupKeys) {
+    if (locks.includes(group)) continue
+    const choices = available(group, true).filter(row => row.id !== current[group])
+    if (!choices.length) continue
+    const row = choices[Math.floor(Math.random() * choices.length)]
+    Object.assign(next, { [group]: row.id })
+    if (group !== 'colors' && group !== 'arrangement') {
+      next.strength[group] = row.power ?? (current.strength[group] || 72)
     }
-  }
-  if (!locks.includes('lyrics')) {
-    next.lyrics = different(LYRIC_STYLES, current.lyrics)
+    if (group === 'visualizer' && row.id === 'wave') {
+      next.wave = { ...current.wave, opacity: row.power ?? (current.wave.opacity || DEFAULT_WAVE.opacity) }
+    }
+    if (group === 'colors') {
+      const t = current.temperature
+      next.temperature = different(TEMPERATURES, typeof t === 'number' ? (t < 0 ? 'cool' : 'warm') : t)
+    }
+    if (group !== 'lyrics') continue
     next.detail = null
     if (next.lyricLevels) {
       const { lines, entrance, glow, strip } = next.lyricLevels
@@ -71,19 +78,9 @@ export function shuffleMix(current: Preferences, locks: readonly Lock[]): Prefer
       }
     }
   }
-  if (!locks.includes('sound')) next.sound = different(SOUNDS, current.sound)
-  if (!locks.includes('arrangement')) next.arrangement = different(ARRANGEMENTS, current.arrangement)
-  if (!locks.includes('colors')) {
-    next.colors = different(COLOR_SETS, current.colors)
-    const t = current.temperature
-    next.temperature = different(TEMPERATURES, typeof t === 'number' ? (t < 0 ? 'cool' : 'warm') : t)
-  }
   if (!locks.includes('finish')) {
     const amount = () => Math.round(Math.random() * 70)
     next.finish = { grain: amount(), leak: amount(), matte: amount(), vignette: 25 + amount() }
-  }
-  for (const key of ['background', 'coating', 'visualizer', 'lyrics', 'sound'] as const) {
-    if (!locks.includes(key) && next.strength[key] === 0) next.strength[key] = 72
   }
   return next
 }

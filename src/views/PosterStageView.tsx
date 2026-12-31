@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { EditorContext } from './config/route'
 import { DESIGNS } from '../config/options'
 import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -164,7 +166,7 @@ export function PosterStageView({
       }
       setIsPureMode(pure)
       onRecordingActiveChange(pure)
-      setPureModeMessage(pure ? `正在录制歌词海报。按 ${shortcutLabel('dismiss')} 可取消录制。` : '已退出纯净模式。')
+      setPureModeMessage(pure ? '正在录制歌词海报。按 Esc 可取消录制。' : '已退出纯净模式。')
     },
     [onRecordingActiveChange],
   )
@@ -198,8 +200,10 @@ export function PosterStageView({
     captureCoverExport,
   })
   const recordingLocked = recording.locked
+  const editor = useContext(EditorContext)
+  const editing = !!editor && !recordingLocked
   const atmosphere = useAtmosphere(
-    song, theme.polarity, atmosphereAudio, recordingLocked, TYPING_SHORTCUT_IGNORE_SELECTOR,
+    song, theme.polarity, atmosphereAudio, recordingLocked || editing, TYPING_SHORTCUT_IGNORE_SELECTOR, editing ? editor.preview : null,
   )
   const { effects, finish } = atmosphere
   const waveVisible = atmosphere.visualizer === 'wave'
@@ -260,7 +264,7 @@ export function PosterStageView({
     recording.start()
   }
   const handleRandomQueueEntry = usePosterShortcuts({
-    recordingLocked, isPureMode, status: playback.status, openDrawer, queue,
+    editing, recordingLocked, isPureMode, status: playback.status, openDrawer, queue,
     setOpenDrawer, setSearchQuery, setIsPureMode, setPureModeMessage,
     onPlay, onPause, onStartRecording: startRecording, onSelectQueueEntry,
   })
@@ -420,7 +424,11 @@ export function PosterStageView({
         </div>
       )}
 
-      {!isPureMode && (
+      {editing && (
+        <button className="config-play" type="button" onClick={playback.status === 'playing' ? onPause : onPlay}
+          aria-label={actionLabel}><PlaybackIcon status={playback.status} /> {actionLabel}</button>
+      )}
+      {!isPureMode && !editing && (
         <SettingsDrawer
           {...settings}
           atmosphere={atmosphere.controls}
