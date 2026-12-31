@@ -1,11 +1,4 @@
-export const FONT_FAMILIES = {
-  original: '跟随排版', sans: '黑体', serif: '宋体', kai: '楷体',
-  fang: '仿宋', rounded: '圆体', mono: '等宽',
-}
-
-export const FONT_WEIGHTS = {
-  original: '跟随排版', light: '细体', regular: '常规', medium: '中等', bold: '粗体',
-}
+import type { FONT_FAMILIES, FONT_WEIGHTS } from '../config/options'
 
 export interface LyricFont {
   family: keyof typeof FONT_FAMILIES

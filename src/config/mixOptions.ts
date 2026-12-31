@@ -42,6 +42,13 @@ export const TIME_DRIVERS = {
   original: '自动匹配', stamps: '仅时间戳', estimate: '节奏估算', linear: '匀速推进',
 } as const
 
+export const timingHints = {
+  original: '优先用逐词时间戳，缺少或无效时按字数和标点估算。',
+  stamps: '只用增强 LRC 行内时间戳。没有有效标记的行保持静态。',
+  estimate: '根据本句时长、字数和标点分配时间，忽略行内标记。',
+  linear: '按本句时长均匀推进，忽略行内标记和标点停顿。',
+} satisfies Record<keyof typeof TIME_DRIVERS, string>
+
 export interface LyricParts {
   lines: keyof typeof LINE_LAYOUTS
   entrance: keyof typeof ENTRANCES

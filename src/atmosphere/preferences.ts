@@ -1,14 +1,15 @@
-import { DEFAULT_FONT, FONT_FAMILIES, FONT_WEIGHTS, isDefaultFont, type LyricFont } from './lyricFont'
+import { FONT_FAMILIES, FONT_WEIGHTS } from '../config/options'
+import { DEFAULT_FONT, isDefaultFont, type LyricFont } from './lyricFont'
 import {
   COATINGS, FINISHES, LYRIC_STYLES, MODES, SOUNDS, VISUALIZERS,
   type Coating, type Finish, type LyricStyle, type Mode, type Sound, type Visualizer,
-} from './modes'
+} from '../config/modes'
 
 import {
   ARRANGEMENTS, COLOR_SETS, TEMPERATURES, ENTRANCES, LINE_LAYOUTS,
   CAPTION_STYLES, HIGHLIGHTS, HIGHLIGHT_UNITS, TEXTURES, TIME_DRIVERS,
   lyricSelection, lyricStyles, type LyricParts,
-} from './mixOptions'
+} from '../config/mixOptions'
 
 const KEY = 'melo.atmosphere'
 const DEFAULT_PERCENT = 72

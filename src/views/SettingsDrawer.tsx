@@ -1,3 +1,4 @@
+import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { memo, useEffect, useId, useRef, type ReactNode } from 'react'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import type { LyricsState } from '../lyrics/lyrics'
@@ -250,7 +251,7 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
             {isFullscreen ? '退出全屏' : '全屏'}
           </button>
           <button className="panel-btn" type="button" onClick={onHideUi}
-            title="隐藏界面 (H)" aria-keyshortcuts="H">
+            title={`隐藏界面 (${shortcutLabel('pureMode')})`} aria-keyshortcuts={SHORTCUTS.pureMode.join(' ')}>
             <SettingsIcon name="hide" />
             隐藏界面
           </button>

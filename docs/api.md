@@ -67,12 +67,17 @@ console.log(display.activeText)
 
 `lyrics.kind` 有 `missing`、`unsynced`、`timed` 三态。无活动行时 `activeIndex` 为 -1，文字字段为 `null`。
 
+## 快捷键与可选项
+
+- [shortcuts.ts](../src/config/shortcuts.ts) 定义播放器快捷键。每个动作可配置多个键名，字母用大写，组合键如 `Shift+M`。同一按键只能分配给一个动作。随机切歌和随机背景分别由 randomTrack 和 randomBackground 控制，整套随机搭配只通过按钮触发。
+- [options.ts](../src/config/options.ts) 定义设置分类、主题、效果分组、字体与导出选项。[modes.ts](../src/config/modes.ts) 定义内置预设、背景、可视化与听感。[mixOptions.ts](../src/config/mixOptions.ts) 定义布局、配色、歌词分项和随机锁定。修改显示名称时保留原有 ID，以兼容已保存的偏好和预设。
+
 ## 外观、预设与氛围
 
 - `session.setThemeStrategy(strategy)` 接受 `follow-cover`、`light-paper` 或 `dark-gallery`。排版开关用 `setLayoutVisibility(key, visible)`。
 - 保存完整预设用 `session.savePresetAs(name, preferences)`。写回已关联的用户预设用 `session.savePreset(preferences)`。反馈见 `presetNotice` 和 `presetError`。
 - 应用完整预设时，[SettingsBody](../src/views/SettingsBody.tsx) 先调用 `session.applyPreset(id)` 应用外观，再将存在的 `preset.mix` 交给 `atmosphere.applyMix`。旧外观预设没有 `mix`。内置搭配用 `atmosphere.applyPreset(mode)`。
-- 增加模式时，在 [modes.ts](../src/atmosphere/modes.ts) 声明选项，在 [registry.ts](../src/atmosphere/registry.ts) 登记按需导入。按 [studio.ts](../src/atmosphere/studio.ts) 实现同步的 `create(studio)`，返回 `draw(frame)` 和 `dispose()`。初始化失败时宿主回收已登记的画板与 GPU 通道，成功后的释放由渲染器负责。
+- 增加模式时，在 [modes.ts](../src/config/modes.ts) 声明选项，在 [registry.ts](../src/atmosphere/registry.ts) 登记按需导入。按 [studio.ts](../src/atmosphere/studio.ts) 实现同步的 `create(studio)`，返回 `draw(frame)` 和 `dispose()`。初始化失败时宿主回收已登记的画板与 GPU 通道，成功后的释放由渲染器负责。
 
 ## 导出 PNG 与录制
 

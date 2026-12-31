@@ -1,3 +1,4 @@
+import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { memo, useMemo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 
 import type { SongQueueState } from '../queue/songQueue'
@@ -131,8 +132,8 @@ export const QueueDrawer = memo(function QueueDrawer({
             type="button"
             className="queue-random-toggle"
             aria-label="随机播放"
-            aria-keyshortcuts="R"
-            title="随机播放（R）"
+            aria-keyshortcuts={SHORTCUTS.randomTrack.join(' ')}
+            title={`随机播放（${shortcutLabel('randomTrack')}）`}
             disabled={!canRandomSelect}
             onClick={onRandomSelect}
           >
@@ -199,7 +200,7 @@ export const QueueDrawer = memo(function QueueDrawer({
         ) : queue.origin === 'single' && queue.entries.length <= 1 ? (
           <p className="queue-hint queue-hint--muted">授权音乐文件夹后可显示整个目录。</p>
         ) : null}
-        <p className="queue-hint">↑ ↓ 切歌 · / 搜索 · R 随机 · Esc 收起</p>
+        <p className="queue-hint">{shortcutLabel('previousTrack')} {shortcutLabel('nextTrack')} 切歌 · {shortcutLabel('search')} 搜索 · {shortcutLabel('randomTrack')} 随机 · {shortcutLabel('dismiss')} 收起</p>
       </section>
     </aside>
   )

@@ -1,4 +1,4 @@
-import type { Coating, LyricStyle, Scene, Sound, Visualizer } from './modes'
+import type { Coating, LyricStyle, Scene, Sound, Visualizer } from '../config/modes'
 import type { EffectModule, LyricModule, ModeModule, SoundModule } from './studio'
 
 // Explicit imports keep the original poster free of mode code. Only the selected scene loads.

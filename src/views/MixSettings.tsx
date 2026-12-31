@@ -1,4 +1,5 @@
-import { LOCK_LABELS, lockKeys } from '../atmosphere/mixOptions'
+import { shortcutLabel } from '../config/shortcuts'
+import { LOCK_LABELS, lockKeys } from '../config/mixOptions'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import { SettingsSection } from './SettingsSection'
 
@@ -17,7 +18,7 @@ export function MixSettings({ controls }: { controls: AtmosphereControls }) {
           </label>
         ))}
       </div>
-      <p className="panel-hint panel-hint--muted">点击顶部随机按钮应用，按 N 只随机背景。</p>
+      <p className="panel-hint panel-hint--muted">点击顶部随机按钮应用，按 {shortcutLabel('randomBackground')} 只随机背景。</p>
     </SettingsSection>
   )
 }

@@ -1,3 +1,4 @@
+import { shortcutAction, shortcutLabel } from '../config/shortcuts'
 import { useEffect, useCallback, useEffectEvent, type Dispatch, type SetStateAction } from 'react'
 import type { SongQueueState } from '../queue/songQueue'
 import type { PlaybackStatus } from '../session/MeloPlayerSession'
@@ -40,17 +41,17 @@ export function usePosterShortcuts({
   }, [onSelectQueueEntry, queue.currentIndex, queue.entries, queue.loadingIndex])
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    const key = event.key.toLowerCase()
-    const isSpace = event.code === 'Space'
+    const action = shortcutAction(event)
+    const isPlayback = action === 'playback'
     if (recordingLocked) {
-      if (key === 'h' || key === 'v' || isSpace) event.preventDefault()
+      if (action === 'pureMode' || action === 'record' || isPlayback) event.preventDefault()
       return
     }
     if (event.repeat || event.defaultPrevented || event.isComposing ||
         event.ctrlKey || event.metaKey || event.altKey) return
 
     const target = event.target
-    if (key === 'h') {
+    if (action === 'pureMode') {
       if (target instanceof HTMLElement && (
         target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT' || target.isContentEditable
@@ -58,41 +59,41 @@ export function usePosterShortcuts({
       const nextPure = !isPureMode
       if (nextPure) setOpenDrawer(null)
       setIsPureMode(nextPure)
-      setPureModeMessage(nextPure ? '已进入纯净模式，按 H 键恢复控制界面。' : '已退出纯净模式。')
+      setPureModeMessage(nextPure ? `已进入纯净模式，按 ${shortcutLabel('pureMode')} 键恢复控制界面。` : '已退出纯净模式。')
       return
     }
 
-    if (!isPureMode && openDrawer === 'queue' && event.key === 'Escape') {
+    if (!isPureMode && openDrawer === 'queue' && action === 'dismiss') {
       event.preventDefault()
       setOpenDrawer(null)
       return
     }
     if (target instanceof Element && target.closest(TYPING_SHORTCUT_IGNORE_SELECTOR)) return
-    if (isSpace || key === 'v') {
-      if (isSpace && (event.shiftKey || (target instanceof Element && target.closest('summary, .settings-panel button')))) return
+    if (isPlayback || action === 'record') {
+      if (isPlayback && target instanceof Element && target.closest('summary, .settings-panel button')) return
       event.preventDefault()
-      if (key === 'v') onStartRecording()
+      if (action === 'record') onStartRecording()
       else if (status === 'playing') onPause()
       else onPlay()
       return
     }
     if (isPureMode) return
 
-    if (key === 'r') {
+    if (action === 'randomTrack') {
       event.preventDefault()
       handleRandomQueueEntry()
-    } else if (key === '/') {
+    } else if (action === 'search') {
       event.preventDefault()
       setOpenDrawer('queue')
       setSearchQuery((current) => current ?? '')
       document.querySelector<HTMLInputElement>('.queue-search')?.focus()
-    } else if (key === 'l' || key === 'q') {
+    } else if (action === 'queue') {
       event.preventDefault()
       setOpenDrawer((current) => current === 'queue' ? null : 'queue')
-    } else if (openDrawer === 'queue' && (key === 'arrowup' || key === 'arrowdown')) {
+    } else if (openDrawer === 'queue' && (action === 'previousTrack' || action === 'nextTrack')) {
       event.preventDefault()
       const anchor = queue.loadingIndex ?? queue.currentIndex
-      const next = anchor + (key === 'arrowup' ? -1 : 1)
+      const next = anchor + (action === 'previousTrack' ? -1 : 1)
       if (next >= 0 && next < queue.entries.length) onSelectQueueEntry(next)
     }
   })

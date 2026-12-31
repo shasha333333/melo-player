@@ -1,10 +1,11 @@
+import { DESIGNS, TYPEFACES, CAPTIONS, PAPERS, SOURCES } from '../config/options'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { CoverCardInput } from '../export/coverCard'
 import { formatTimecode } from './formatTimecode'
 import {
-  CAPTIONS, COVER_LAYOUT_FIELDS, DESIGNS, PAPERS, SOURCES, TYPEFACES,
+  COVER_LAYOUT_FIELDS,
   needsArtwork, usesScene, type CoverLayout,
 } from '../export/coverLayout'
 import { coverToBlob } from '../media/coverBlob'

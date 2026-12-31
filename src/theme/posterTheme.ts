@@ -1,5 +1,7 @@
 
-export type ThemeStrategy = 'follow-cover' | 'light-paper' | 'dark-gallery'
+import type { THEMES } from '../config/options'
+
+export type ThemeStrategy = keyof typeof THEMES
 export type Polarity = 'light-paper' | 'dark-gallery'
 export type TitleFont = 'default' | 'editorial'
 

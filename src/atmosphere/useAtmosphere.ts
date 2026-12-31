@@ -1,3 +1,4 @@
+import { shortcutAction } from '../config/shortcuts'
 import { FONT_STACKS, WEIGHTS } from './lyricFont'
 import {
   useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, useSyncExternalStore,
@@ -6,10 +7,10 @@ import {
 import type { LoadedSong } from '../session/MeloPlayerSession'
 import type { Polarity } from '../theme/posterTheme'
 import type { AtmosphereAudio } from './AtmosphereAudio'
-import { backgroundName, MODES, type Finish, type Mode } from './modes'
+import { backgroundName, MODES, type Finish, type Mode } from '../config/modes'
 import { colorSet } from './colorSet'
 import { readLocks, saveLocks, shuffleMix } from './mixLibrary'
-import { type Lock, type LyricParts } from './mixOptions'
+import { type Lock, type LyricParts } from '../config/mixOptions'
 import { paletteFor } from './painting'
 import { useDeferredPreference } from '../storage/useDeferredPreference'
 import { editLyrics, lyricSettings, type LyricLevels, preset, rememberPreferences, restorePreferences, type Layer, type Option, type Preferences } from './preferences'
@@ -191,24 +192,24 @@ export function useAtmosphere(
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (locked || event.defaultPrevented || event.isComposing || event.repeat ||
         event.ctrlKey || event.altKey || event.metaKey) return
-    const key = event.key.toLowerCase()
-    if (key !== 'm' && key !== 'n' && key !== '0') return
+    const action = shortcutAction(event)
+    if (action !== 'nextBackground' && action !== 'previousBackground' &&
+        action !== 'randomBackground' && action !== 'resetMix') return
     if (event.target instanceof Element && event.target.closest(typingSelector)) return
-    if (event.shiftKey && key !== 'm') return
     event.preventDefault()
-    if (key === '0') {
+    if (action === 'resetMix') {
       applyPreset('original')
       setCue('已还原全部视听设置')
       return
     }
-    if (key === 'n' && locks.includes('background')) {
+    if (action === 'randomBackground' && locks.includes('background')) {
       setCue('背景已锁定，随机时保持不变')
       return
     }
     const index = MODES.findIndex((option) => option.id === background)
-    const step = event.shiftKey ? -1 : 1
-    const id = key === 'n' ? randomize() : MODES[(index + step + MODES.length) % MODES.length].id
-    if (key !== 'n') select('background', id)
+    const step = action === 'previousBackground' ? -1 : 1
+    const id = action === 'randomBackground' ? randomize() : MODES[(index + step + MODES.length) % MODES.length].id
+    if (action !== 'randomBackground') select('background', id)
     setCue(backgroundName(id) + (id !== 'original' && !amount ? ' · 0%' : ''))
   })
   useEffect(() => {

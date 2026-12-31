@@ -1,8 +1,9 @@
+import { categories } from '../config/options'
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { readLibrary, writeLibrary } from '../atmosphere/mixLibrary'
-import { lockKeys } from '../atmosphere/mixOptions'
-import { MODES, MODE_GROUPS, type Mode } from '../atmosphere/modes'
+import { lockKeys } from '../config/mixOptions'
+import { MODES, MODE_GROUPS, type Mode } from '../config/modes'
 import { matchingPreset } from '../atmosphere/preferences'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import type { AppearanceSettingsProps } from './AppearanceSettings'
@@ -10,14 +11,6 @@ import { MixSettings } from './MixSettings'
 import { PresetSettings, type PresetSettingsProps } from './PresetSettings'
 import { SettingsIcon } from './SettingsIcon'
 import { SettingsSection } from './SettingsSection'
-
-const categories = [
-  { key: 'song', label: '歌曲' },
-  { key: 'appearance', label: '画面' },
-  { key: 'effects', label: '效果' },
-  { key: 'lyrics', label: '歌词' },
-  { key: 'output', label: '导出' },
-] as const
 
 interface SettingsBodyProps {
   song: ReactNode
@@ -34,7 +27,7 @@ function loadLegacyMixes() {
 
 export function SettingsBody(content: SettingsBodyProps) {
   const id = useId()
-  const [current, setCurrent] = useState(1)
+  const [current, setCurrent] = useState(() => categories.findIndex(({ key }) => key === 'appearance'))
   const [managing, setManaging] = useState(false)
   const [legacy, setLegacy] = useState(loadLegacyMixes)
   const [legacyError, setLegacyError] = useState('')

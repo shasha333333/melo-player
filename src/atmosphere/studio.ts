@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { LyricDisplay, LyricsState } from '../lyrics/lyrics'
-import type { LyricParts } from './mixOptions'
+import type { LyricParts } from '../config/mixOptions'
 import type { WaveSettings } from './preferences'
 import type { Brush, Palette } from './painting'
 

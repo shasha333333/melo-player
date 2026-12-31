@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { lockKeys, lyricSelection, lyricStyles } from './mixOptions'
+import { lockKeys, lyricSelection, lyricStyles } from '../config/mixOptions'
 import { shuffleMix } from './mixLibrary'
 import { colorSet } from './colorSet'
 import { paletteFor } from './painting'

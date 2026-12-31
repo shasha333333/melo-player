@@ -1,3 +1,5 @@
+import { DESIGNS } from '../config/options'
+import { SHORTCUTS, shortcutLabel } from '../config/shortcuts'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import type { AtmosphereAudio } from '../atmosphere/AtmosphereAudio'
@@ -26,7 +28,7 @@ import type { ObsRecordingMarkerTarget } from '../recording/obsRecordingFlow'
 import { buildObsFileName } from '../recording/recordingFile'
 import type { ResolvedTheme, ThemeTokens } from '../theme/posterTheme'
 import { TITLE_FONT } from '../theme/posterTheme'
-import { COVER_LAYOUT_DEFAULTS, DESIGNS, needsArtwork, usesScene } from '../export/coverLayout'
+import { COVER_LAYOUT_DEFAULTS, needsArtwork, usesScene } from '../export/coverLayout'
 import { CoverTuner } from './CoverTuner'
 import { formatTimecode } from './formatTimecode'
 import { LyricLineTransition } from './LyricLineTransition'
@@ -162,7 +164,7 @@ export function PosterStageView({
       }
       setIsPureMode(pure)
       onRecordingActiveChange(pure)
-      setPureModeMessage(pure ? '正在录制歌词海报。按 Esc 可取消录制。' : '已退出纯净模式。')
+      setPureModeMessage(pure ? `正在录制歌词海报。按 ${shortcutLabel('dismiss')} 可取消录制。` : '已退出纯净模式。')
     },
     [onRecordingActiveChange],
   )
@@ -186,7 +188,7 @@ export function PosterStageView({
   const hideUi = useCallback(() => {
     setOpenDrawer(null)
     setIsPureMode(true)
-    setPureModeMessage('已进入纯净模式，按 H 键恢复控制界面。')
+    setPureModeMessage(`已进入纯净模式，按 ${shortcutLabel('pureMode')} 键恢复控制界面。`)
   }, [])
   const recording = useObsRecordingFlow({
     playback: recordingPlayback,
@@ -454,8 +456,8 @@ export function PosterStageView({
               className="poster-record"
               type="button"
               aria-label="录制视频"
-              aria-keyshortcuts="V"
-              title="使用 OBS 一键录制歌词海报视频（快捷键 V）"
+              aria-keyshortcuts={SHORTCUTS.record.join(' ')}
+              title={`使用 OBS 一键录制歌词海报视频（快捷键 ${shortcutLabel('record')}）`}
               aria-busy={
                 recording.snapshot.phase === 'requesting-screen' ||
                 recording.snapshot.phase === 'preparing'

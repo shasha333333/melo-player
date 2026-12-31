@@ -52,6 +52,7 @@ export const MODE_GROUPS = [
   },
   {
     label: 'VI · 歌词与听感',
+    backgroundLabel: 'VI · 舞台与场景',
     entries: [
       { id: 'spring', name: '弹簧景深歌词', hint: '主句弹性合焦，邻句向两侧虚化' },
       { id: 'orbit', name: '径向环绕歌词', hint: '上句与当前句沿封面两侧弧线排布' },

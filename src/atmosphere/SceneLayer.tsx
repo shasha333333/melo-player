@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { LoadedSong } from '../session/MeloPlayerSession'
 import type { AtmosphereAudio } from './AtmosphereAudio'
-import type { Scene } from './modes'
+import type { Scene } from '../config/modes'
 import { grainTile, type Palette } from './painting'
 import { mountScene, type SceneEffects } from './sceneHost'
 import type { ModeModule, VerseProps } from './studio'

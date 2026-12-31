@@ -1,5 +1,5 @@
-import { COATINGS, LYRIC_STYLES, MODES, SOUNDS, VISUALIZERS } from './modes'
-import { ARRANGEMENTS, COLOR_SETS, TEMPERATURES, lockKeys, type Lock } from './mixOptions'
+import { COATINGS, LYRIC_STYLES, MODES, SOUNDS, VISUALIZERS } from '../config/modes'
+import { ARRANGEMENTS, COLOR_SETS, TEMPERATURES, lockKeys, type Lock } from '../config/mixOptions'
 import { decodePreferences, DEFAULT_WAVE, defaultLyricLevels, type Preferences } from './preferences'
 
 const LIBRARY = 'melo.mixes.v1'

@@ -1,11 +1,13 @@
+import { THEMES, EFFECTS, highlightOptions, captionOptions, FONT_FAMILIES, FONT_WEIGHTS } from '../config/options'
+import { SHORTCUTS } from '../config/shortcuts'
 import {
-  DEFAULT_FONT, FONT_FAMILIES, FONT_STACKS, FONT_WEIGHTS, WEIGHTS, isDefaultFont, type LyricFont,
+  DEFAULT_FONT, FONT_STACKS, WEIGHTS, isDefaultFont, type LyricFont,
 } from '../atmosphere/lyricFont'
 import { memo, useId, useState } from 'react'
 import { DEFAULT_WAVE, type WaveSettings, defaultLyricLevels, finishes, lyricSettings, preset, type Layer, type LyricLevels } from '../atmosphere/preferences'
 import {
-  backgroundName, COATINGS, FINISHES, LYRIC_STYLES, MODE_GROUPS, SOUNDS, VISUALIZERS, type LyricStyle, type Mode,
-} from '../atmosphere/modes'
+  backgroundName, FINISHES, LYRIC_STYLES, MODE_GROUPS, type LyricStyle, type Mode,
+} from '../config/modes'
 import type { AtmosphereControls } from '../atmosphere/useAtmosphere'
 import { DEFAULT_POSTER_LAYOUT, type LayoutToggleKey, type PosterLayoutSettings } from '../layout/posterLayout'
 import {
@@ -18,8 +20,8 @@ import {
 import type { ThemeStrategy } from '../theme/posterTheme'
 import {
   ARRANGEMENTS, COLOR_SETS, ENTRANCES, LINE_LAYOUTS, lyricStyles,
-  CAPTION_STYLES, HIGHLIGHTS, HIGHLIGHT_UNITS, TEXTURES, TIME_DRIVERS,
-} from '../atmosphere/mixOptions'
+  CAPTION_STYLES, HIGHLIGHTS, HIGHLIGHT_UNITS, TEXTURES, TIME_DRIVERS, timingHints,
+} from '../config/mixOptions'
 import { temperatureValue } from '../atmosphere/colorSet'
 import { SettingsSection } from './SettingsSection'
 
@@ -36,7 +38,6 @@ export interface AppearanceSettingsProps {
   readonly onSetLayoutVisibility: (key: LayoutToggleKey, visible: boolean) => void
 }
 
-const THEMES = { 'follow-cover': '跟随封面', 'light-paper': '亮纸', 'dark-gallery': '暗场' }
 const defaults = preset('original')
 
 function Choice<K extends string>({ label, value, choices, onChange }: {
@@ -215,15 +216,6 @@ function layerReset(atmosphere: AtmosphereControls, key: Exclude<Layer, 'lyrics'
   }
 }
 
-const highlightOptions = { off: '关闭', ...HIGHLIGHTS }
-const captionOptions = { off: '关闭', ...CAPTION_STYLES }
-const timingHints = {
-  original: '优先用逐词时间戳，缺少或无效时按字数和标点估算。',
-  stamps: '只用增强 LRC 行内时间戳。没有有效标记的行保持静态。',
-  estimate: '根据本句时长、字数和标点分配时间，忽略行内标记。',
-  linear: '按本句时长均匀推进，忽略行内标记和标点停顿。',
-}
-
 export function LyricSettings({ atmosphere }: { atmosphere: AtmosphereControls }) {
   const { preferences, setLyrics } = atmosphere
   const { parts, levels } = lyricSettings(preferences)
@@ -369,12 +361,6 @@ function WaveControls({ atmosphere }: { atmosphere: AtmosphereControls }) {
   )
 }
 
-const EFFECTS = [
-  { key: 'coating', label: '封面效果', choices: COATINGS },
-  { key: 'visualizer', label: '可视化', choices: VISUALIZERS },
-  { key: 'sound', label: '听感', choices: SOUNDS },
-] as const
-
 export const EffectsSettings = memo(function EffectsSettings({
   atmosphere, motion, reducedMotion, onSetMotionEnabled, onSetWindowShadowOpacity,
   onSetCoverShadowBreathAmplitude, onSetPaperGrainOpacity,
@@ -403,10 +389,10 @@ export const EffectsSettings = memo(function EffectsSettings({
         {...layerReset(atmosphere, 'background')}>
           <div className="atmo-choice">
             <label htmlFor={panelId + '-scene'}>背景样式</label>
-            <select id={panelId + '-scene'} value={background} aria-label="背景" aria-keyshortcuts="M Shift+M"
+            <select id={panelId + '-scene'} value={background} aria-label="背景" aria-keyshortcuts={[...SHORTCUTS.nextBackground, ...SHORTCUTS.previousBackground].join(' ')}
               onChange={(event) => select('background', event.currentTarget.value as Mode)}>
-              {MODE_GROUPS.map((group, index) => (
-                <optgroup key={group.label} label={index === 6 ? 'VI · 舞台与场景' : group.label}>
+              {MODE_GROUPS.map((group) => (
+                <optgroup key={group.label} label={'backgroundLabel' in group ? group.backgroundLabel : group.label}>
                   {group.entries.map(({ id }) => (
                     <option key={id} value={id}>{backgroundName(id)}</option>
                   ))}

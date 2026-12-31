@@ -1,11 +1,4 @@
-export const DESIGNS = {
-  classic: '经典居中', poster: '满版海报', spine: '唱片侧标',
-  still: '歌词剧照', vinyl: '黑胶唱套', type: '无图排印',
-} as const
-export const TYPEFACES = { serif: '衬线', sans: '无衬线' } as const
-export const CAPTIONS = { auto: '艺术家或专辑', album: '专辑', subtitle: '副标题', none: '隐藏' } as const
-export const PAPERS = { theme: '跟随主题', light: '亮纸', dark: '暗场' } as const
-export const SOURCES = { artwork: '专辑图', scene: '氛围定格' } as const
+import { DESIGNS, TYPEFACES, CAPTIONS, PAPERS, SOURCES } from '../config/options'
 
 /** 可视化调整的封面参数，单位为 1440×1080 画布上的像素 */
 export interface CoverLayout {
