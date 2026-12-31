@@ -77,6 +77,13 @@ export class ObsBackend implements RecordingBackend {
   }
 
   async stop() {
+    // The playback clock can reach ended before the last samples reach OBS.
+    // Keep the final poster frame visible while the capture buffer drains.
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return this.stopRecording()
+  }
+
+  private async stopRecording() {
     const { outputPath } = await this.obs.call('StopRecord')
     // StopRecord 的响应会早于 OBS 真正结束输出/释放 outputActive；
     // 等 GetRecordStatus 确认停止，避免紧接着再点录制时误报「OBS 正在录制」。
@@ -97,7 +104,7 @@ export class ObsBackend implements RecordingBackend {
   }
 
   cancel() {
-    return this.stop()
+    return this.stopRecording()
   } // UI 提示:「已停止,残留文件:{outputPath},需手动删除」
 
   dispose() {
