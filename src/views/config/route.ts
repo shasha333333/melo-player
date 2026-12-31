@@ -1,20 +1,32 @@
-import { createContext, useEffect, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { shortcutAction } from '../../config/shortcuts'
 import type { Group, Item } from '../../config/runtime'
 
 export type Preview = { group: Group; row: Item }
 export const EditorContext = createContext<{ preview: Preview | null } | null>(null)
 
-function subscribe(update: () => void) {
-  window.addEventListener('popstate', update)
-  window.addEventListener('melo-route', update)
-  return () => {
-    window.removeEventListener('popstate', update)
-    window.removeEventListener('melo-route', update)
-  }
+function isConfigRoute() {
+  return location.pathname === '/config'
 }
+
 export function useConfigRoute(loaded: boolean) {
-  const editing = useSyncExternalStore(subscribe, () => location.pathname === '/config')
+  const [editing, setEditing] = useState(isConfigRoute)
+  useLayoutEffect(() => {
+    function update() {
+      // Back already changed the URL. Ask the mounted editor before switching views.
+      if (!isConfigRoute() && !window.dispatchEvent(new Event('melo-leave-config', { cancelable: true }))) {
+        openConfig()
+        return
+      }
+      setEditing(isConfigRoute())
+    }
+    window.addEventListener('popstate', update)
+    window.addEventListener('melo-route', update)
+    return () => {
+      window.removeEventListener('popstate', update)
+      window.removeEventListener('melo-route', update)
+    }
+  }, [])
   useEffect(() => {
     if (editing || loaded) return
     function handleKey(event: KeyboardEvent) {
@@ -35,10 +47,39 @@ export function openConfig() {
   history.pushState({ fromPlayer: true }, '', '/config')
   window.dispatchEvent(new Event('melo-route'))
 }
-export function closeConfig() {
+function closeConfig() {
   if (history.state?.fromPlayer) history.back()
   else {
     history.replaceState(null, '', '/')
     window.dispatchEvent(new Event('melo-route'))
   }
+}
+
+const discardMessage = '配置尚未保存，确定放弃修改并离开吗？'
+
+export function useConfigExit(dirty: boolean) {
+  const leaving = useRef(false)
+  useLayoutEffect(() => {
+    if (!dirty) return
+    function unload(event: BeforeUnloadEvent) {
+      if (leaving.current) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    function back(event: Event) {
+      if (!leaving.current && !window.confirm(discardMessage)) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', unload)
+    window.addEventListener('melo-leave-config', back)
+    return () => {
+      window.removeEventListener('beforeunload', unload)
+      window.removeEventListener('melo-leave-config', back)
+    }
+  }, [dirty])
+
+  return useCallback((saved = false) => {
+    if (leaving.current || (!saved && dirty && !window.confirm(discardMessage))) return
+    leaving.current = true
+    closeConfig()
+  }, [dirty])
 }

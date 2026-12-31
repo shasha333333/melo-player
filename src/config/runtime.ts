@@ -103,3 +103,17 @@ export function applyItem(current: Preferences, group: Group, row: Item, preview
   }
   return next
 }
+
+// Validate the live mix separately from the editor preview and stored presets.
+export function reconcileMix(current: Preferences): Preferences {
+  let next = current
+  for (const group of groupKeys) {
+    if (group === 'lyrics' && current.detail) continue
+    const rows = config.options[group]
+    if (rows.some(row => row.enabled && row.id === current[group])) continue
+    const fallback = rows.find(row => row.enabled && row.id === 'original')
+      ?? rows.find(row => row.enabled)
+    if (fallback) next = applyItem(next, group, fallback)
+  }
+  return next
+}

@@ -1,4 +1,4 @@
-import { applyItem, available, type Group, type Item } from '../config/runtime'
+import { applyItem, available, config, reconcileMix, type Group, type Item } from '../config/runtime'
 import { shortcutAction } from '../config/shortcuts'
 import { FONT_STACKS, WEIGHTS } from './lyricFont'
 import {
@@ -69,7 +69,12 @@ export function useAtmosphere(
   typingSelector: string,
   preview: { group: Group; row: Item } | null,
 ) {
-  const [saved, update] = useState(restorePreferences)
+  const [saved, update] = useState(() => reconcileMix(restorePreferences()))
+  const [appliedConfig, setAppliedConfig] = useState(config)
+  if (config !== appliedConfig) {
+    setAppliedConfig(config)
+    update(reconcileMix(saved))
+  }
   const preferences = useMemo(() => preview ? applyItem(saved, preview.group, preview.row, true) : saved,
     [preview, saved])
   const { background, sound, strength, coating, visualizer, finish } = preferences
@@ -82,7 +87,7 @@ export function useAtmosphere(
 
   const applyMix = useCallback((value: Preferences) => {
     setError(null)
-    update(value)
+    update(reconcileMix(value))
   }, [])
   const applyPreset = useCallback((id: Mode) => applyMix(preset(id)), [applyMix])
   const changeLocks = useCallback((next: Lock[]) => {
@@ -107,7 +112,7 @@ export function useAtmosphere(
   }, [])
   const select = useCallback(<K extends Option>(layer: K, id: Preferences[K]) => {
     setError(null)
-    update((current) => ({ ...current, [layer]: id }))
+    update((current) => reconcileMix({ ...current, [layer]: id }))
   }, [])
   const setPercent = useCallback((layer: Layer | Finish, value: number) => {
     if (!Number.isFinite(value)) return
