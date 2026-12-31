@@ -61,9 +61,10 @@
 
 ```bash
 npm ci
-npm run dev       # 默认 http://localhost:5173
-npm run build     # 类型检查 + 生产构建到 dist/
-npm run preview   # 默认 http://127.0.0.1:4173
+npm install opencc-js   # 封面检索繁简归一化依赖（未安装时回退到内置单字映射）
+npm run dev             # 默认 http://localhost:5173
+npm run build           # 类型检查 + 生产构建到 dist/
+npm run preview         # 默认 http://127.0.0.1:4173
 ```
 
 ### 录制配置

@@ -28,6 +28,7 @@
     "mp4-muxer": "^5.2.2",
     "music-metadata": "^13.6.1",
     "obs-websocket-js": "^5.0.8",
+    "opencc-js": "^1.4.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
