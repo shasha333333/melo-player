@@ -1,6 +1,7 @@
 # 舞台实时预览
 
 Status: ready-for-agent
+Resolution: implemented
 
 ## 验收条件
 

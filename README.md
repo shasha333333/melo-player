@@ -2,7 +2,7 @@
 
 把一首本地歌曲放进浏览器，封面、歌名和同步歌词就能组成一张 16∶9 的动态海报。可以把它投到副屏上听歌，也可以用本机 OBS 把完整播放过程录成视频。
 
-[开发接口速查](docs/api.md) · [模块边界](docs/architecture.md) · [开发进度](docs/progress.md)
+当前版本 **v1.0.0-rc.1** · [版本记录](docs/CHANGELOG.md) · [开发接口速查](docs/api.md) · [模块边界](docs/architecture.md) · [开发进度](docs/progress.md)
 
 ## 第一次打开
 
@@ -28,10 +28,17 @@
 
 详细行为见 [docs/features.md](docs/features.md)。
 
-## 快捷键
+## 配置与记忆
+
+按默认键 `K` 或点击设置顶部的配置管理图标进入 `/config`。在「快捷键」录入、清除或停用按键。在「可选项」按已启用和未启用筛选，点击预览，保存后生效。JSON 导入和恢复默认先更新草稿，导出范围限快捷键与可选项。
+
+使用同一浏览器和站点地址可恢复偏好、导出设置、页面位置和选项筛选。切换端口或清除网站数据会影响恢复。配置草稿、录制状态、纯净模式和剧照定格不自动恢复。静态托管请把 `/config` 回退到 `index.html`。
+
+## 默认快捷键
 
 | 按键 | 作用 |
 | --- | --- |
+| `K` | 打开或关闭配置管理 |
 | `Space` | 播放 / 暂停 |
 | `R` | 随机切换到队列中的另一首歌（单曲时无操作） |
 | `L` / `Q` | 开关播放队列 |
@@ -69,6 +76,8 @@ npm run preview   # 默认 http://127.0.0.1:4173
 2. 填入本机 OBS 的 WebSocket 地址、密码和场景名。配置文件已被 Git 忽略。
 3. 在本机运行或重启 `npm run dev`，选歌后按 `V` 录制。
 
+录制完成横幅显示 5 秒后自动收起，可提前关闭。取消和错误信息保留到手动关闭或下一次录制。录制时 `Esc` 始终可取消。
+
 如果按 `V` 后提示缺少配置，先检查文件名和启动命令。开发服务器会向浏览器提供配置内容，请勿向其他设备开放，也不要把密码写入示例文件。
 
 ## 开发目录
@@ -76,6 +85,7 @@ npm run preview   # 默认 http://127.0.0.1:4173
 | 位置 | 用途 |
 | --- | --- |
 | [src/App.tsx](src/App.tsx) 与 [src/session/](src/session/) | 组装浏览器依赖，管理选歌、播放、队列和编辑状态 |
+| [src/config/](src/config/) 与 [配置编辑器](src/views/config/) | 默认值、快捷键、选项校验、本地保存与预览 |
 | [src/views/](src/views/) 与 [src/atmosphere/](src/atmosphere/) | 海报、设置面板、视觉渲染与听感 |
 | [src/export/](src/export/) 与 [src/recording/](src/recording/) | 封面 PNG 与 OBS 录制 |
 | [docs/](docs/) 与 [.scratch/](.scratch/) | 使用说明、接口、架构决策与分功能票据 |
@@ -111,7 +121,7 @@ npm run preview   # 默认 http://127.0.0.1:4173
 - [模块边界](docs/architecture.md) · [后续想法与限制](docs/atmosphere-ideas.md)
 - [术语表](GLOSSARY.md)
 - [架构决策](docs/adr/)
-- 规格与票据：[alpha](.scratch/melo-player-alpha/spec.md)、[屏幕录制](.scratch/melo-player-screen-recording/spec.md)、[队列与进度条](.scratch/melo-player-queue-progress/spec.md)、[观赏模式与听感](.scratch/melo-player-atmosphere/spec.md)、[自定义视听搭配](.scratch/melo-player-mix/spec.md)、[4∶3 封面](.scratch/melo-player-cover/spec.md)
+- 规格与票据：[配置管理](.scratch/config-editor/spec.md) · [封版清单](.scratch/release-1.0/spec.md) · [alpha](.scratch/melo-player-alpha/spec.md)、[屏幕录制](.scratch/melo-player-screen-recording/spec.md)、[队列与进度条](.scratch/melo-player-queue-progress/spec.md)、[观赏模式与听感](.scratch/melo-player-atmosphere/spec.md)、[自定义视听搭配](.scratch/melo-player-mix/spec.md)、[4∶3 封面](.scratch/melo-player-cover/spec.md)
 
 ## 不在当前范围
 

@@ -1,6 +1,7 @@
 # 内部路由与入口
 
 Status: ready-for-agent
+Resolution: implemented
 
 ## 验收条件
 

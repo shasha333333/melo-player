@@ -1,6 +1,7 @@
 # 选项管理与随机池
 
 Status: ready-for-agent
+Resolution: implemented
 
 ## 验收条件
 

@@ -1,6 +1,7 @@
 # 快捷键与本地草稿
 
 Status: ready-for-agent
+Resolution: implemented
 
 ## 验收条件
 
