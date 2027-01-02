@@ -36,16 +36,30 @@ it('keeps native lines and translations out of inference', () => {
   expect(windows.map(line => line.text)).toEqual(['好啊'])
 })
 
-function controller(align: AlignmentPorts['engine']['align']) {
+function controller(align: AlignmentPorts['engine']['align'], read: AlignmentPorts['storage']['read'] = async () => undefined) {
   const write = vi.fn(async () => {})
   const app = new AlignmentController({
-    identify: async () => 'song:version', decode: async () => new Float32Array(64000),
-    engine: { connect: async () => ({ revision: 'test', refine: true }), align, disconnect() {} },
-    storage: { read: async () => undefined, write, clear: async () => {} }, preference() {},
+    identify: async () => 'song:version', decode: async () => new Float32Array(96000),
+    engine: { connect: async () => ({ revision: 'test', compatibleRevisions: ['old'], refine: true }), align, disconnect() {} },
+    storage: { read, write, clear: async () => {} }, preference() {},
   }, true)
   app.select(source)
   return { app, write }
 }
+
+it('keeps compatible cached lines and identifies estimates only on the retried line', async () => {
+  const align = vi.fn(async () => [{ ...spans[0], estimated: true }, spans[1]])
+  const { app } = controller(align, async () => ({ revision: 'old', lines: { 1000: { base: spans } } }))
+  app.select({ ...source, offsetMs: 0, durationMs: 6000, lyrics: {
+    ...source.lyrics, lines: [...source.lyrics.lines, { timeMs: 3500, text: '再见' }],
+  } })
+  await vi.waitFor(() => expect(app.snapshot().busy).toBe(false))
+  await app.connect('test')
+  await app.generate()
+  expect(align).toHaveBeenCalledOnce()
+  expect(app.snapshot().done).toBe(2)
+  expect(app.diagnostics()).toContain('lrcMs=3500 clipMs=2500 ok units=2 estimatedUnits=1')
+})
 
 it.each(['change', 'record'] as const)('discards late results on %s', async action => {
   let finish!: (value: typeof spans) => void

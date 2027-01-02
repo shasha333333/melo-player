@@ -48,7 +48,7 @@ export function validate(line: LineWindow, input: unknown, reject?: (reason: str
       reject?.(reason + ' unit=' + (spans.length + 1))
       return
     }
-    spans.push({ from, to, startMs, endMs })
+    spans.push({ from, to, startMs, endMs, ...(item.estimated === true ? { estimated: true } : {}) })
     index = to
     time = endMs
   }

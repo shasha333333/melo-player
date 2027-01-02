@@ -14,6 +14,7 @@ export interface AlignmentSessionPort {
 
 /** Half-open UTF-16 offsets in source text. Times are relative to the submitted clip. */
 export interface Span {
+  readonly estimated?: boolean
   readonly from: number
   readonly to: number
   readonly startMs: number
@@ -34,8 +35,14 @@ export interface AlignmentRequest {
   readonly mode: 'base' | 'refine'
 }
 
+export interface EngineCapabilities {
+  revision: string
+  compatibleRevisions?: readonly string[]
+  refine: boolean
+}
+
 export interface AlignmentEngine {
-  connect(code: string, signal: AbortSignal): Promise<{ revision: string; refine: boolean }>
+  connect(code: string, signal: AbortSignal): Promise<EngineCapabilities>
   /** A rejection skips just this line. A transport failure aborts the batch. */
   align(request: AlignmentRequest, signal: AbortSignal): Promise<readonly Span[] | { rejection: string }>
   disconnect(): void

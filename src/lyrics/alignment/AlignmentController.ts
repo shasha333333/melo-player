@@ -10,6 +10,7 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
   private key = ''
   private cache: TimingCache = { revision: '', lines: {} }
   private revision = ''
+  private compatibleRevisions: readonly string[] = []
   private task?: AbortController
   private now = 0
   private deferred?: LineWindow
@@ -148,6 +149,7 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
     const info = await this.ports.engine.connect(code.trim(), signal)
     signal.throwIfAborted()
     this.revision = info.revision
+    this.compatibleRevisions = info.compatibleRevisions ?? []
     this.update({ connected: true, canRefine: info.refine, message: '已连接本机引擎' })
   })
 
@@ -193,6 +195,7 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
     const target = this.current()
     if (!this.key) await this.restore(source, signal)
     signal.throwIfAborted()
+    if (this.compatibleRevisions.includes(this.cache.revision)) this.cache.revision = this.revision
     if (this.cache.revision !== this.revision) {
       if (refine) return this.update({ message: '请先生成当前版本的时间轴' })
       this.cache = { revision: this.revision, lines: {} }
@@ -226,7 +229,9 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
         this.update({ failed: this.state.failed + 1 })
         continue
       }
-      this.report.push(prefix + 'ok units=' + spans.length)
+      const estimated = spans.flatMap((span, i) => span.estimated ? [i + 1] : [])
+      this.report.push(prefix + 'ok units=' + spans.length +
+        (estimated.length ? ' estimatedUnits=' + estimated.join(',') : ''))
       if (refine) this.cache.lines[line.timeMs].refined = spans
       else this.cache.lines[line.timeMs] = { base: spans }
       if (line === this.current() && this.now > line.start) this.deferred = line

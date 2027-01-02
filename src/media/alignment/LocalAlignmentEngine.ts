@@ -49,7 +49,9 @@ export class LocalAlignmentEngine implements AlignmentEngine {
     signal.throwIfAborted()
     this.code = code
     this.revision = data.revision
-    return { revision: this.revision, refine: data.refine === true }
+    const compatibleRevisions = Array.isArray(data.compatibleRevisions)
+      ? data.compatibleRevisions.filter((value: unknown) => typeof value === 'string') : []
+    return { revision: this.revision, compatibleRevisions, refine: data.refine === true }
   }
 
   async align({ text, pcm, mode }: AlignmentRequest, signal: AbortSignal): Promise<readonly Span[] | { rejection: string }> {

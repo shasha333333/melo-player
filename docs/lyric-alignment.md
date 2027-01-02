@@ -34,3 +34,5 @@
 - 403 表示来源或配对失败，413 表示体积超限，422 表示此句无法处理，429 表示忙，500 表示推理错误。浏览器遇到 422 只跳过该句，遇到 429 重试一次。服务不记录请求内容。
 - 422 响应的 reason 表示首个拒绝原因，如 zero_duration（起止相同）、overlap（重叠）、past_end（越界）、word_mismatch（无法匹配原文）。可选的 unit 从 1 开始，startMs、endMs 和 previousEndMs 相对切片起点。浏览器可复制本次任务的诊断日志，lrcMs 为原行时间，clipMs 为实际切片长度。
 - 详见[架构决策](adr/0006-optional-local-lyric-alignment.md)和[类型契约](../src/lyrics/alignment/contracts.ts)。
+
+引擎 v2 的 capabilities 增加可选的 compatibleRevisions，允许保留 v1 已通过校验的结果。仅在引擎明确声明兼容时复用旧版本。单句 spans 中可选的 estimated 为 true 表示该单元由零时长修正得到。客户端仍逐项检查时间范围与文字覆盖。
