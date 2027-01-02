@@ -331,6 +331,7 @@ describe('MeloPlayerSession', () => {
       reducedMotion: false,
       ghostLineFrame: { visible: false, points: [] },
       lyrics: { kind: 'missing' },
+      lyricTools: { hasLink: false, offsetMs: 0, preview: null, results: [], searching: null, source: '' },
       lyricDisplay: { activeIndex: -1, activeText: null, previousText: null },
       lyricsError: null,
       coverError: null,

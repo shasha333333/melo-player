@@ -4,10 +4,12 @@ import { getChineseConverter, type Converter } from '../media/chineseText'
 import { EMPTY_LYRIC_DISPLAY, resolveLyricDisplay, type LyricDisplay, type LyricsState } from '../lyrics/lyrics'
 import { displayLines, useDisplayFilter } from '../lyrics/displayFilter'
 import { readLine } from '../lyrics/inlineStamps'
+import type { Timeline } from '../lyrics/alignment/contracts'
 
 /** Display-only projection. The editor and sidecar always use the original text. */
 export function useInlineTiming(
   lyrics: LyricsState, display: LyricDisplay, duration: number, seconds: number,
+  timeline?: Timeline,
 ) {
   const filter = useDisplayFilter()
   const [loaded, setLoaded] = useState<{ script: string; convert: Converter } | null>(null)
@@ -32,9 +34,12 @@ export function useInlineTiming(
   }, [duration, lyrics, convert, filter])
   if (!projection) return { lyrics, display, stamps: undefined }
   const current = seconds < 0 ? EMPTY_LYRIC_DISPLAY : resolveLyricDisplay(projection.lyrics, seconds)
+  const line = projection.lyrics.lines[current.activeIndex]
+  const aligned = line && filter.language !== 'translation' ? timeline?.get(line.timeMs) : undefined
   return {
     lyrics: projection.lyrics,
     display: { ...current, activeText: current.activeText || null, previousText: current.previousText || null },
     stamps: projection.stamps[current.activeIndex],
+    spans: aligned && line.text.split('\n')[0] === aligned.text ? aligned.spans : undefined,
   }
 }

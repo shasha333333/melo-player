@@ -9,6 +9,7 @@ import type { AtmosphereAudio } from '../atmosphere/AtmosphereAudio'
 import type { VerseProps } from '../atmosphere/studio'
 import { GrainLayer, SceneLayer } from '../atmosphere/SceneLayer'
 import { useInlineTiming } from '../atmosphere/inlineTiming'
+import { useAlignment } from './alignmentContext'
 import '../atmosphere/arrangements.css'
 import { useAtmosphere } from '../atmosphere/useAtmosphere'
 import { useStageTypesetting } from './useStageTypesetting'
@@ -185,9 +186,11 @@ export function PosterStageView({
     return buildObsFileName({ title, artist, album })
   }, [])
   const displayedLyrics = settings.lyricTools.preview?.lyrics ?? lyrics
+  const { actions: alignment, state: aligned } = useAlignment()
   const lyricSeconds = playback.positionSeconds - settings.lyricTools.offsetMs / 1000
   const words = useInlineTiming(
     displayedLyrics, lyricDisplay, playback.durationSeconds, lyricSeconds,
+    settings.lyricTools.preview ? undefined : aligned?.timeline,
   )
   const {
     stageRef, togglePin, pinnedAt,
@@ -207,6 +210,10 @@ export function PosterStageView({
     captureCoverExport,
   })
   const recordingLocked = recording.locked
+  useLayoutEffect(() => {
+    alignment?.lock(recordingLocked)
+    return () => { if (recordingLocked) alignment?.lock(false) }
+  }, [alignment, recordingLocked])
   const editor = useContext(EditorContext)
   const editing = !!editor && !recordingLocked
   const atmosphere = useAtmosphere(

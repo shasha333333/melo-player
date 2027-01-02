@@ -56,6 +56,7 @@ export interface InlineStamp {
 }
 
 export interface VerseProps {
+  spans?: readonly import('../lyrics/alignment/contracts').Span[]
   entranceAmount?: number
   highlightTiming?: Pick<LyricParts, 'unit' | 'driver' | 'offsetMs'>
   stamps?: readonly InlineStamp[]

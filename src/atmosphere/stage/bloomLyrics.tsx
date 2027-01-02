@@ -3,6 +3,7 @@ import { clamp } from '../painting'
 import type { InlineStamp, VerseProps } from '../studio'
 import { graphemes, verseTiming } from '../verseTiming'
 import { endingHold } from './timing'
+import { rangeTiming } from '../../lyrics/alignment/timeline'
 
 const defaults = {
   maxDuration: 7.1,
@@ -29,6 +30,7 @@ const wordSegmenter = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
 
 interface LineProps {
+  spans?: VerseProps['spans']
   unit: Timing['unit']
   driver: Timing['driver']
   text: string
@@ -126,7 +128,7 @@ function unitTiming(parts: string[], length: number, marks: readonly InlineStamp
   return { starts, widths }
 }
 
-const Characters = memo(function Characters({ text, length, stamps, unit, driver }: LineProps) {
+const Characters = memo(function Characters({ text, length, stamps, spans, unit, driver }: LineProps) {
   const characters = useMemo(() => {
     const timed = driver === 'original' || driver === 'stamps'
     const marks = timed ? stamps ?? [] : []
@@ -141,7 +143,8 @@ const Characters = memo(function Characters({ text, length, stamps, unit, driver
     }
     const parts = splitUnits(text, unit, marks)
     const group = Math.max(1, Math.ceil(parts.length / defaults.maxGlyphs))
-    const { starts, widths } = unitTiming(parts, length, marks, driver)
+    const { starts, widths } = driver === 'original' && !marks.length && spans
+      ? rangeTiming(parts, spans) : unitTiming(parts, length, marks, driver)
     const result = []
     for (let i = 0; i < parts.length; i += group) {
       const copy = parts.slice(i, i + group).join('')
@@ -153,7 +156,7 @@ const Characters = memo(function Characters({ text, length, stamps, unit, driver
       result.push(<span key={i} style={style}>{copy}</span>)
     }
     return result
-  }, [text, length, stamps, unit, driver])
+  }, [text, length, stamps, spans, unit, driver])
   return <>{characters}</>
 })
 
@@ -165,7 +168,7 @@ export function InlineVerse(props: VerseProps) {
   return (
     <span className="melo-glyphs" data-unit={unit}
       style={{ '--sweep': age - offsetMs / 1000 } as CSSProperties}>
-      <Characters text={text} length={length} stamps={props.stamps} unit={unit} driver={driver} />
+      <Characters text={text} length={length} stamps={props.stamps} spans={props.spans} unit={unit} driver={driver} />
     </span>
   )
 }

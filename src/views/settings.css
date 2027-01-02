@@ -1138,3 +1138,21 @@
 .lyric-offset { padding-top: 8px; border-top: 1px solid var(--rule) }
 .lyric-nudges { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px }
 .lyric-nudges .panel-btn { min-width: 0; padding: 5px 0; font-size: 11px }
+.alignment-controls {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.alignment-controls input[type='password'] {
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  padding: 6px;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}

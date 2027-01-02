@@ -7,6 +7,7 @@ import type { TrackInfo, TrackInfoField } from '../session/MeloPlayerSession'
 import { AppearanceSettings, EffectsSettings, LyricSettings, type AppearanceSettingsProps } from './AppearanceSettings'
 import { CoverEditor, type CoverEditorProps } from './CoverEditor'
 import { LyricsEditor } from './LyricsEditor'
+import { AlignmentSettings } from './AlignmentSettings'
 import type { PresetSettingsProps } from './PresetSettings'
 import { SettingsIcon } from './SettingsIcon'
 import { SettingsBody } from './SettingsBody'
@@ -167,6 +168,10 @@ const SettingsForm = memo(function SettingsForm(props: SettingsFormProps) {
               onReplaceLyricsFile={onReplaceLyricsFile}
               onClearLyricsError={onClearLyricsError}
             />
+            <AlignmentSettings disabled={controlsLocked || props.changingTrack || !!props.lyricTools.preview}
+              onHighlight={() => props.atmosphere.setLyrics({
+                glow: true, highlight: 'fill', unit: 'original', driver: 'original',
+              })} />
           </>
         }
         appearance={<AppearanceSettings {...visual} />}

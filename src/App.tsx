@@ -21,13 +21,17 @@ import type { AudioFileSource } from './session/ports'
 import type { ObsRecordingMarkerTarget } from './recording/obsRecordingFlow'
 import { PosterStageView } from './views/PosterStageView'
 import { StartView } from './views/StartView'
+import { createBrowserAlignment } from './media/alignment/browser'
+import { AlignmentContext } from './views/alignmentContext'
 
 const lyricsFileReader = new TextLyricsFileReader()
 const audioDirectory = new BrowserAudioDirectory(lyricsFileReader)
 const lastPlayedStorage = new BrowserLastPlayedStorage()
 const audioEngine = new HtmlAudioEngine()
 let currentAudioFileSource: AudioFileSource = 'file-picker'
+const alignment = createBrowserAlignment()
 const session = new MeloPlayerSession({
+  alignment,
   mediaInspector: new MusicMetadataInspector(),
   audioEngine,
   coverAnalyzer: new CanvasCoverAnalyzer(),
@@ -187,7 +191,7 @@ export function App() {
   if (!editing && preview) setPreview(null)
   return (
     <EditorContext.Provider value={editing ? { preview } : null}>
-      <Player />
+      <AlignmentContext.Provider value={alignment}><Player /></AlignmentContext.Provider>
       {editing && <ConfigPanel theme={theme} loaded={loaded} onPreview={setPreview} />}
     </EditorContext.Provider>
   )

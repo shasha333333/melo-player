@@ -4,13 +4,15 @@
 
 ## 关键生命周期
 
+- **本机逐字对齐**　浏览器在 [App](../src/App.tsx) 注入[对齐接口](../src/lyrics/alignment/contracts.ts)。播放会话提供正式歌词与时钟，协调器管理任务和不可变行结果，浏览器适配器负责音频与存储。[本机引擎](lyric-alignment.md)只处理单句。录制锁定时取消未完成任务，保留已发布的时间轴。
+
 - **歌曲装载**　首次选歌与队列切换共用 `resolveSongFile` 和 `commitSong`。前者解析标签、封面、音频时长与歌词，后者一次提交歌曲和海报快照。入口负责判断请求是否过期。首次选歌枚举目录并进入 `ready`，队列切换先进入 `paused` 再按原意图续播。
 - **画布与 GPU**　[rendererSetup.ts](../src/atmosphere/rendererSetup.ts) 只在背景或附加效果工厂的同步调用期间登记分配。返回空值或抛错时先逆序释放，再由宿主决定是否降级。成功后渲染器自行管理资源，包括首次绘制时延迟分配的画板。新增资源的释放函数应能安全重复调用。
 - **音效**　[AtmosphereAudio](../src/atmosphere/AtmosphereAudio.ts) 保留原声路径。黑胶与房间效果在微任务中按最后一次有效定位重建，已有的淡出支路被下一次淡出取代，定时器在 240 毫秒后触发回收。重置会取消待处理定位并清理支路和定时器。
 
 ## 模块索引
 
-项目遵循 [ADR-0001](adr/0001-local-first-browser-architecture.md)：纯浏览器单页应用，无后端，不依赖运行时 CDN。支持搜索 iTunes 封面和 LRCLIB 同步歌词、加载已保存直链和手动导入；[ADR-0004](adr/0004-chunked-webcodecs-recording.md) 取代了早先“不做视频输出”的决定：仍不写确定性逐帧渲染器，曾提供 `getDisplayMedia` + WebCodecs + `mp4-muxer` 的实时屏幕录制；当前录制按钮已改用本机开发模式下的 OBS（[ADR-0005](adr/0005-obs-websocket-recording-backend.md)），内置实现保留未接入。
+项目遵循 [ADR-0001](adr/0001-local-first-browser-architecture.md)：核心播放是浏览器单页应用，不依赖后端或运行时 CDN。[ADR-0006](adr/0006-optional-local-lyric-alignment.md) 允许用户主动配对本机推理引擎，按句生成显示时间。支持搜索 iTunes 封面和 LRCLIB 同步歌词、加载已保存直链和手动导入；[ADR-0004](adr/0004-chunked-webcodecs-recording.md) 取代了早先“不做视频输出”的决定：仍不写确定性逐帧渲染器，曾提供 `getDisplayMedia` + WebCodecs + `mp4-muxer` 的实时屏幕录制；当前录制按钮已改用本机开发模式下的 OBS（[ADR-0005](adr/0005-obs-websocket-recording-backend.md)），内置实现保留未接入。
 
 - `src/atmosphere/` 管理可切换的观赏层。[注册表](../src/atmosphere/registry.ts)分别按需加载背景、封面折射、可视化、歌词组件和音效工厂，[舞台宿主](../src/atmosphere/sceneHost.ts)管理高清画布、降级和清理。`frameClock.ts` 以会话播放位置为时钟，显式定位会重置积累状态。各模块按需声明封面、标题、双声道和帧率，`SceneLayer` 复用一次帧计算和采样，按需启用立体声。附加表盘、波形和镜片只分配局部画布，静态颗粒由 `GrainLayer` 平铺。漏光和遮幅用 CSS 叠加，暗角复用原舞台节点。`inlineTiming.ts` 为所有舞台歌词样式投影行内时间，保留编辑用原文。`useAtmosphere` 分别管理各项选择的异步加载与回退，只有背景占用主画布。`preferences.ts` 兼容 v1 至 v3 的 `melo.atmosphere` 偏好，按 v4 保存当前搭配。`src/config/mixOptions.ts` 将歌词快捷样式分解成排版、动画、高亮、文字质感、背景和时间驱动。`mixLibrary.ts` 读写锁定项，只在随机操作时跳过锁定项。`colorSet.ts` 在背景配色映射之后处理固定色板与色温，保留主题明暗。`PosterStageView` 根据同步歌词可见性选择实际布局，`arrangements.css` 适配分栏和沉浸舞台。`AtmosphereAudio` 复用原有音频上下文，效果支路独立淡入淡出，静默输入不会自行发声的处理链可在开播前就绪。具体边界见[氛围文档](atmosphere.md)。
 - `src/media/searchLyrics.ts` 通过 LRCLIB 的 `/api/search` 获取候选，调用现有 LRC 解析器，返回同步歌词和 `/api/get/{id}` 地址。会话层取消被切歌或手动操作取代的请求，仅在应用成功后将地址写入 localStorage，键由原文件名、大小和修改时间组成。

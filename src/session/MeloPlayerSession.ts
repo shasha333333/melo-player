@@ -142,6 +142,7 @@ export interface MeloPlayerSessionState {
 }
 
 export interface MeloPlayerSessionPorts {
+  readonly alignment?: import('../lyrics/alignment/contracts').AlignmentSessionPort
   readonly mediaInspector: MediaInspector
   readonly audioEngine: AudioEngine
   readonly coverAnalyzer: CoverAnalyzer
@@ -1345,6 +1346,7 @@ export class MeloPlayerSession {
     const { durationSeconds, status } = song.playback
     const targetSeconds = clampPosition(seconds, durationSeconds)
     this.ports.audioEngine.seek(targetSeconds)
+    this.ports.alignment?.position(targetSeconds * 1000, true)
 
     let nextStatus: PlaybackStatus
     if (targetSeconds >= durationSeconds) {
@@ -1621,11 +1623,26 @@ export class MeloPlayerSession {
   }
 
   private setState(next: MeloPlayerSessionStateInput): void {
+    const previous = this.state
     const appearanceChanged =
       next.presets !== this.state.presets ||
       next.workingAppearance !== this.state.workingAppearance ||
       next.associatedPresetId !== this.state.associatedPresetId
     this.state = resolveSessionState(next)
+    const alignment = this.ports.alignment
+    if (alignment) {
+      const playback = next.song?.playback
+      if (previous.lyrics !== next.lyrics || previous.lyricTools.offsetMs !== next.lyricTools.offsetMs ||
+        previous.queue.loadingIndex !== next.queue.loadingIndex || previous.screen !== next.screen ||
+        previous.song?.playback.durationSeconds !== playback?.durationSeconds) {
+        alignment.select(this.sourceFile && playback && next.queue.loadingIndex === null &&
+          next.screen === 'poster' && next.lyrics.kind === 'timed' ? {
+            file: this.sourceFile, lyrics: next.lyrics, offsetMs: next.lyricTools.offsetMs,
+            durationMs: Math.floor(playback.durationSeconds * 1000),
+          } : null)
+      }
+      if (playback) alignment.position(playback.positionSeconds * 1000)
+    }
     if (appearanceChanged) {
       this.persistAppearance()
     }
