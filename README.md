@@ -60,7 +60,9 @@
 
 ## 安装与运行
 
-Windows 首次运行 `npm ci` 安装依赖后，双击 [Melo Player.cmd](scripts/Melo%20Player.cmd) 即可启动开发服务并打开默认浏览器。可以右键把它发送到桌面创建快捷方式。再次双击会复用已运行的播放器服务。关闭浏览器后服务仍在运行，关闭对应的终端窗口即可停止。若其他程序占用 5173 端口，请先释放端口。
+Windows 首次运行 `npm ci` 安装依赖后，在项目根目录用 PowerShell 运行一次 `.\scripts\build-launcher.ps1`，生成 `scripts\Melo Player.exe`。保留 EXE 在原目录，可为它创建桌面快捷方式。双击后会在后台启动开发服务并打开默认浏览器。关闭网页后，右键系统托盘里的 M 图标选择「退出并停止服务」。如果已有播放器在运行，EXE 只打开网页，服务仍由原来的进程管理。
+
+也可以双击 [Melo Player.cmd](scripts/Melo%20Player.cmd) 在终端中启动，关闭终端即可停止。
 
 ```bash
 npm ci

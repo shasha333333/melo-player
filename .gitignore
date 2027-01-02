@@ -4,6 +4,7 @@ node_modules/
 # Build output
 dist/
 dist-ssr/
+scripts/Melo Player.exe
 coverage/
 *.tsbuildinfo
 
