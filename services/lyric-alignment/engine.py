@@ -3,21 +3,32 @@ import gc
 import time
 
 
+class LineRejected(ValueError):
+    """Only fixed codes and numeric timing details may leave the engine."""
+    def __init__(self, reason, **numbers):
+        super().__init__(reason)
+        self.details = {"reason": reason, **numbers}
+
+
 def map_words(text, items, duration_ms):
     """Map sequential matching words back to JS UTF-16 positions without guessing."""
     cursor = previous_end = 0
     spans = []
-    for word, start, end in items:
+    for index, (word, start, end) in enumerate(items, 1):
         pos = text.find(word, cursor)
         if not word or pos < 0 or any(c.isalnum() for c in text[cursor:pos]):
-            raise ValueError("unaligned word")
+            raise LineRejected("word_mismatch", unit=index)
         cursor = pos + len(word)
         start_ms, end_ms = round(start * 1000), round(end * 1000)
         # The final Qwen timestamp is quantized to 80 ms.
         if cursor == len(text) and end_ms <= duration_ms + 80:
             end_ms = min(end_ms, duration_ms)
         if not previous_end <= start_ms < end_ms <= duration_ms:
-            raise ValueError("invalid time")
+            reason = ("overlap" if start_ms < previous_end else
+                      "zero_duration" if end_ms == start_ms else
+                      "reversed" if end_ms < start_ms else "past_end")
+            raise LineRejected(reason, unit=index, startMs=start_ms, endMs=end_ms,
+                               previousEndMs=previous_end)
         previous_end = end_ms
         spans.append({
             "from": len(text[:pos].encode("utf-16-le")) // 2,
@@ -25,7 +36,7 @@ def map_words(text, items, duration_ms):
             "startMs": start_ms, "endMs": end_ms,
         })
     if not spans or any(c.isalnum() for c in text[cursor:]):
-        raise ValueError("incomplete transcript")
+        raise LineRejected("incomplete", unit=len(spans) + 1)
     return spans
 
 
@@ -55,7 +66,7 @@ class Engine:
 
         x = np.frombuffer(pcm, dtype="<f4").copy()
         if not np.isfinite(x).all() or np.max(np.abs(x)) < 1e-5:
-            raise ValueError("invalid audio")
+            raise LineRejected("invalid_audio")
         if self.model is None:
             torch.set_num_threads(4)
             self.model = Qwen3ForcedAligner.from_pretrained(

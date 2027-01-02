@@ -21,25 +21,39 @@ export function planLines({ lyrics, durationMs, offsetMs }: AlignmentSource) {
 }
 
 // Validate cached and live data identically. Offsets always refer to the untouched UTF-16 string.
-export function validate(line: LineWindow, input: unknown): readonly Span[] | undefined {
-  if (!Array.isArray(input) || !input.length || input.length > line.text.length) return
+export function validate(line: LineWindow, input: unknown, reject?: (reason: string) => void): readonly Span[] | undefined {
+  if (!Array.isArray(input) || !input.length || input.length > line.text.length) {
+    reject?.('invalid_count')
+    return
+  }
   const boundaries = new Set(Array.from(segmenter.segment(line.text), s => s.index))
   boundaries.add(line.text.length)
   let index = 0
   let time = 0
   const spans: Span[] = []
   for (const item of input) {
-    if (!item || typeof item !== 'object') return
+    if (!item || typeof item !== 'object') {
+      reject?.('invalid_span')
+      return
+    }
     const { from, to, startMs, endMs } = item
-    if (![from, to, startMs, endMs].every(Number.isSafeInteger) ||
-      !boundaries.has(from) || !boundaries.has(to) || from < index || to <= from ||
-      startMs < time || endMs <= startMs || endMs > line.end - line.start ||
-      sung.test(line.text.slice(index, from)) || !sung.test(line.text.slice(from, to))) return
+    const reason = ![from, to, startMs, endMs].every(Number.isSafeInteger) ? 'invalid_number'
+      : !boundaries.has(from) || !boundaries.has(to) ? 'grapheme_boundary'
+      : from < index || to <= from ? 'text_range'
+      : startMs < time ? 'overlap'
+      : endMs <= startMs ? 'invalid_duration'
+      : endMs > line.end - line.start ? 'past_end'
+      : sung.test(line.text.slice(index, from)) || !sung.test(line.text.slice(from, to)) ? 'word_mismatch' : ''
+    if (reason) {
+      reject?.(reason + ' unit=' + (spans.length + 1))
+      return
+    }
     spans.push({ from, to, startMs, endMs })
     index = to
     time = endMs
   }
   if (!sung.test(line.text.slice(index))) return spans
+  reject?.('incomplete')
 }
 
 export function rangeTiming(parts: string[], spans: readonly Span[]) {

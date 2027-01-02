@@ -2,6 +2,18 @@ import type { AlignmentEngine, AlignmentRequest, Span } from '../../lyrics/align
 
 const endpoint = 'http://127.0.0.1:4198/v1/'
 
+// Never include raw service responses, credentials or lyric text in a shareable log.
+function rejected(data: unknown) {
+  const reasons = ['word_mismatch', 'overlap', 'zero_duration', 'reversed', 'past_end',
+    'incomplete', 'invalid_audio', 'no_separator', 'invalid_input']
+  if (!data || typeof data !== 'object') return 'HTTP 422（旧引擎未返回原因，请重启引擎）'
+  const fields = data as Record<string, unknown>
+  const reason = fields.reason
+  if (typeof reason !== 'string' || !reasons.includes(reason)) return 'HTTP 422'
+  return [reason, ...['unit', 'startMs', 'endMs', 'previousEndMs']
+    .filter(key => Number.isSafeInteger(fields[key])).map(key => key + '=' + fields[key])].join(' ')
+}
+
 export class LocalAlignmentEngine implements AlignmentEngine {
   private code = ''
   private revision = ''
@@ -40,7 +52,7 @@ export class LocalAlignmentEngine implements AlignmentEngine {
     return { revision: this.revision, refine: data.refine === true }
   }
 
-  async align({ text, pcm, mode }: AlignmentRequest, signal: AbortSignal): Promise<readonly Span[] | null> {
+  async align({ text, pcm, mode }: AlignmentRequest, signal: AbortSignal): Promise<readonly Span[] | { rejection: string }> {
     const requestId = crypto.randomUUID()
     const form = new FormData()
     form.set('metadata', JSON.stringify({ requestId, text, sampleRate: 16000, refine: mode === 'refine' }))
@@ -51,7 +63,7 @@ export class LocalAlignmentEngine implements AlignmentEngine {
       signal.throwIfAborted()
       response = await this.request('align', this.code, signal, form)
     }
-    if (response.status === 422) return null
+    if (response.status === 422) return { rejection: rejected(await response.json().catch(() => null)) }
     if (response.status === 403) throw new Error('配对已失效，请重新配对')
     if (response.status === 429) throw new Error('本机引擎忙，请稍后继续')
     if (!response.ok) throw new Error('本机推理失败，请检查引擎后重试')
@@ -59,6 +71,6 @@ export class LocalAlignmentEngine implements AlignmentEngine {
     if (data.requestId !== requestId || data.engineRevision !== this.revision)
       throw new Error('引擎版本已变化，请重新配对')
     this.cold = false
-    return Array.isArray(data.spans) ? data.spans : null
+    return Array.isArray(data.spans) ? data.spans : { rejection: 'missing_spans' }
   }
 }

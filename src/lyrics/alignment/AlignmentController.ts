@@ -14,6 +14,7 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
   private now = 0
   private deferred?: LineWindow
   private listeners = new Set<() => void>()
+  private report: string[] = []
   private state: Snapshot = {
     enabled: false, connected: false, canRefine: false, busy: false, locked: false,
     total: 0, done: 0, skipped: 0, failed: 0, volatile: false, message: '', timeline: new Map(),
@@ -24,6 +25,13 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
   }
 
   snapshot = () => this.state
+  diagnostics = () => {
+    const { total, done, failed, skipped, busy } = this.state
+    return ['Melo alignment / v1 · ms',
+      'total=' + total + ' aligned=' + done + ' skipped=' + skipped + ' failed=' + failed +
+        ' running=' + busy + ' offsetMs=' + (this.source?.offsetMs ?? 0),
+      ...this.report].join('\n')
+  }
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
     return () => { this.listeners.delete(fn) }
@@ -76,6 +84,7 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
 
   select(source: AlignmentSource | null) {
     this.stop()
+    this.report = []
     this.source = source
     this.key = ''
     this.deferred = undefined
@@ -149,6 +158,7 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
     this.deferred = undefined
     this.cache = { revision: '', lines: {} }
     this.update({ timeline: new Map(), done: 0, failed: 0 })
+    this.report = []
     const ok = await this.ports.storage.clear(key.split(':')[0]).then(() => true, () => false)
     signal.throwIfAborted()
     this.update({ message: ok ? '已清除本曲结果' : '已清除内存结果，本地存储不可用' })
@@ -191,6 +201,7 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
     const pending = refine ? this.windows.filter(w => w === target && this.cache.lines[w.timeMs])
       : this.windows.filter(w => !this.cache.lines[w.timeMs])
     if (!pending.length) return this.update({ message: refine ? '请定位到已有基础结果的行' : '本曲已完成' })
+    this.report = ['mode=' + mode + ' queued=' + pending.length + ' cached=' + this.state.done]
     this.update({ failed: 0 })
     const audio = await this.ports.decode(source, signal)
     signal.throwIfAborted()
@@ -199,14 +210,23 @@ export class AlignmentController implements AlignmentSessionPort, AlignmentContr
       const [line] = pending.splice(Math.max(index, 0), 1)
       this.update({ message: refine ? '正在精修本句…' : '正在逐行对齐…' })
       const pcm = audio.slice(line.start * 16, line.end * 16)
+      const prefix = 'lrcMs=' + line.timeMs + ' clipMs=' + (line.end - line.start) + ' '
       const raw = pcm.length === (line.end - line.start) * 16
-        ? await this.ports.engine.align({ text: line.text, pcm, mode }, signal) : null
+        ? await this.ports.engine.align({ text: line.text, pcm, mode }, signal).catch(error => {
+          if (!signal.aborted) this.report.push(prefix + 'transport_error')
+          throw error
+        }) : undefined
       signal.throwIfAborted()
-      const spans = validate(line, raw)
+      let failure = 'audio:short_clip'
+      if (raw && 'rejection' in raw) failure = 'engine:' + raw.rejection
+      const spans = raw && !('rejection' in raw)
+        ? validate(line, raw, reason => { failure = 'browser:' + reason }) : undefined
       if (!spans) {
+        this.report.push(prefix + failure)
         this.update({ failed: this.state.failed + 1 })
         continue
       }
+      this.report.push(prefix + 'ok units=' + spans.length)
       if (refine) this.cache.lines[line.timeMs].refined = spans
       else this.cache.lines[line.timeMs] = { base: spans }
       if (line === this.current() && this.now > line.start) this.deferred = line

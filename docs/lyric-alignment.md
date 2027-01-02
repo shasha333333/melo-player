@@ -32,4 +32,5 @@
 - `POST /v1/align` 接收 multipart 表单。metadata 是 JSON 字符串，包含 requestId（UUID）、text（单句原词）、sampleRate（16000）与 refine（布尔）。pcm 是 0.2 至 15 秒的小端单声道 float32，按整毫秒切片。每次只执行一行。
 - 响应包含 requestId、engineRevision、inferenceMs 和 spans。每个范围含 from、to、startMs、endMs。文字使用 UTF-16 索引，时间相对该段音频，全部左闭右开。修改模型或算法时同步更新引擎 revision，修改浏览器切片策略时更新存储键版本。
 - 403 表示来源或配对失败，413 表示体积超限，422 表示此句无法处理，429 表示忙，500 表示推理错误。浏览器遇到 422 只跳过该句，遇到 429 重试一次。服务不记录请求内容。
+- 422 响应的 reason 表示首个拒绝原因，如 zero_duration（起止相同）、overlap（重叠）、past_end（越界）、word_mismatch（无法匹配原文）。可选的 unit 从 1 开始，startMs、endMs 和 previousEndMs 相对切片起点。浏览器可复制本次任务的诊断日志，lrcMs 为原行时间，clipMs 为实际切片长度。
 - 详见[架构决策](adr/0006-optional-local-lyric-alignment.md)和[类型契约](../src/lyrics/alignment/contracts.ts)。

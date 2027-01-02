@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import UUID
 
-from engine import Engine
+from engine import Engine, LineRejected
 
 HOST = "127.0.0.1"
 PORT = 4198
@@ -87,13 +87,15 @@ class Handler(BaseHTTPRequestHandler):
             data, pcm = parse_line(self.headers.get("Content-Type", ""), self.rfile.read(size))
             engine = self.server.engine
             if data["refine"] and not engine.capabilities()["refine"]:
-                return self.reply(422)
+                return self.reply(422, {"reason": "no_separator"})
             start = time.monotonic()
             spans = engine.align(data["text"], pcm, data["refine"])
             self.reply(200, dict(requestId=data["requestId"], engineRevision=engine.revision,
                                  spans=spans, inferenceMs=round((time.monotonic() - start) * 1000)))
+        except LineRejected as exc:
+            self.reply(422, exc.details)
         except (ValueError, KeyError, TypeError):
-            self.reply(422)
+            self.reply(422, {"reason": "invalid_input"})
         except (ConnectionError, TimeoutError):
             pass
         except Exception as exc:

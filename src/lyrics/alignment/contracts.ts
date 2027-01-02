@@ -36,8 +36,8 @@ export interface AlignmentRequest {
 
 export interface AlignmentEngine {
   connect(code: string, signal: AbortSignal): Promise<{ revision: string; refine: boolean }>
-  /** A null result skips just this line. A transport failure aborts the batch. */
-  align(request: AlignmentRequest, signal: AbortSignal): Promise<readonly Span[] | null>
+  /** A rejection skips just this line. A transport failure aborts the batch. */
+  align(request: AlignmentRequest, signal: AbortSignal): Promise<readonly Span[] | { rejection: string }>
   disconnect(): void
 }
 
@@ -88,6 +88,7 @@ export interface AlignmentSnapshot {
 }
 
 export interface AlignmentControls {
+  diagnostics(): string
   snapshot(): Readonly<AlignmentSnapshot>
   subscribe(listener: () => void): () => void
   enable(enabled: boolean): void

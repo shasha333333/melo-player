@@ -2,6 +2,27 @@ import { useState } from 'react'
 import { SettingsSection } from './SettingsSection'
 import { useAlignment } from './alignmentContext'
 
+function CopyDiagnostics({ read }: { read: () => string }) {
+  const [copied, setCopied] = useState(false)
+  const [manual, setManual] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(read())
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setManual(true)
+    }
+  }
+  return <>
+    <button type="button" className="panel-btn" onClick={copy}>
+      {copied ? '诊断日志已复制' : '复制诊断日志'}
+    </button>
+    {manual && <textarea className="lyrics-editor" aria-label="诊断日志" readOnly
+      value={read()} onFocus={event => event.currentTarget.select()} />}
+  </>
+}
+
 export function AlignmentSettings({ disabled, onHighlight }: { disabled: boolean; onHighlight: () => void }) {
   const { actions, state } = useAlignment()
   const [code, setCode] = useState('')
@@ -35,6 +56,7 @@ export function AlignmentSettings({ disabled, onHighlight }: { disabled: boolean
             <button type="button" className="panel-btn" disabled={busy || (!total && !state.skipped)}
               onClick={() => void actions.clear()}>清除本曲结果</button>
           </div>
+          {!busy && total > 0 && <CopyDiagnostics read={actions.diagnostics} />}
           {done > 0 && <div className="lyrics-actions">
             <button type="button" className="panel-btn" disabled={busy || !state.canRefine}
               onClick={() => void actions.generate('refine')}>精修本句拖音</button>
